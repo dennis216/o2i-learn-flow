@@ -64,7 +64,10 @@ export function verifyPracticeOptionOrder({ sql, asUser, tids }) {
   assert.throws(() => rpc(other, 'get_question_practice', `'${first.id}'`));
   assert.throws(() => asUser(student, `UPDATE public.question_practice_items SET option_order=NULL WHERE session_id='${first.id}'`));
   // Grading follows option IDs whatever the display position; Review keeps the order.
-  const [right, wrong] = [first.questions[0], first.questions[1] ?? first.questions[0]];
+  // Grade only well-formed questions; Arena's invalid fixtures (no unique correct option) can be issued in sets.
+  const gradable = first.questions.filter(q => q.options.filter(o => correctIds.has(o.id)).length === 1);
+  assert.ok(gradable.length >= 1, 'Need a gradable question');
+  const [right, wrong] = [gradable[0], gradable[1] ?? gradable[0]];
   const rightOption = right.options.find(o => correctIds.has(o.id)), wrongOption = wrong.options.find(o => !correctIds.has(o.id));
   let submitted = rpc(student, 'submit_question_practice', `'${first.id}','${right.question_id}','${rightOption.id}',9`);
   assert.equal(submitted.questions.find(q => q.question_id === right.question_id).attempt.is_correct, true);
