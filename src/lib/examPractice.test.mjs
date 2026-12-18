@@ -85,3 +85,28 @@ for (const track of ['amc10','amc12']) {
     assert.equal(new Set(all.map(q => q.source)).size, 100);
   });
 }
+
+for (const track of ['precalculus','sat','amc10','amc12']) {
+  test(track + ' has four complete mixed units with unique source exercises', async () => {
+    const { practiceUnits, mixedRound } = await import('./practiceUnits.ts');
+    const units = practiceUnits(track,english);
+    assert.equal(units.length,4);
+    const urls = new Set();
+    for (const {topics} of units) {
+      assert.ok(topics.length >= 2);
+      const groups = topics.map(t => t.questions.map(q => {
+        urls.add(q.url);
+        assert.ok(q.answer && (q.problem?.stem || q.expression));
+        if (q.choices) assert.ok(q.choices.includes(q.answer));
+        if (track === 'sat') assert.equal(q.choices.length,4);
+        if (q.problem) assert.ok(q.problem.choices['ABCDE'.indexOf(q.answer)]);
+        return urls.size;
+      }));
+      const round = mixedRound(groups);
+      assert.equal(round.length,100);
+      assert.equal(new Set(round).size,100);
+      assert.ok(groups.every(g => round.slice(0,groups.length).some(id => g.includes(id))));
+    }
+    assert.equal(urls.size,400);
+  });
+}

@@ -7,7 +7,7 @@ type LocalTranslator = { translate: (text: string) => Promise<string>; destroy: 
 type Engine = { create: (options: { sourceLanguage: string; targetLanguage: string }) => Promise<LocalTranslator> };
 
 // Keep account questions on this device. Preserve math and Markdown image URLs.
-export default function QuestionTranslation({ stem, options }: { stem: string; options: { key: string; text: string }[] }) {
+export default function QuestionTranslation({ stem, options, guide }: { stem: string; guide?: string; options: { key: string; text: string }[] }) {
   const { language, t } = useLanguage();
   const [translation, setTranslation] = useState('');
   const [busy, setBusy] = useState(false);
@@ -15,6 +15,7 @@ export default function QuestionTranslation({ stem, options }: { stem: string; o
   if (language !== 'zh') return null;
   const engine = (window as Window & { Translator?: Engine }).Translator;
   async function translate() {
+    if (failed && guide) { setFailed(false); return; }
     if (translation) { setTranslation(''); return; }
     if (!engine) { setFailed(true); return; }
     setBusy(true);
@@ -43,9 +44,9 @@ export default function QuestionTranslation({ stem, options }: { stem: string; o
   }
   return <div className="space-y-2">
     <Button type="button" variant="outline" size="sm" disabled={busy} onClick={translate}>
-      {busy ? t('Preparing translation…', '正在准备翻译…') : translation ? t('Show English', '切回英文') : t('Translate', '显示中文翻译')}
+      {busy ? t('Preparing translation…', '正在准备翻译…') : (translation || (failed && guide)) ? t('Show English', '切回英文') : t('Translate', '显示中文翻译')}
     </Button>
-    {failed && <p role="status">{t('Local translation is unavailable in this browser.', '当前浏览器无法使用本地翻译。')}</p>}
+    {failed && <p role="status">{guide || t('Local translation is unavailable in this browser.', '当前浏览器无法使用本地翻译。')}</p>}
     {translation && <MarkdownWithMath content={translation} strictMath className="overflow-x-auto" />}
   </div>;
 }

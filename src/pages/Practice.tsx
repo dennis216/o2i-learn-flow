@@ -9,12 +9,15 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { supabase } from '@/integrations/supabase/client';
 import { continuousPracticePath, endContinuousPractice, loadOpenContinuousPractice, loadPracticeHome, type OpenContinuousPractice, type PracticeTopic, type RecentPracticeAnswer } from '@/lib/studentPractice';
-import { practiceTopicCards, practiceTopicGroups } from '@/lib/practiceTopics';
+import { practiceTopicGroups } from '@/lib/practiceTopics';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import SignInPrompt from '@/components/SignInPrompt';
 import PageHeader from '@/components/PageHeader';
 import FilterChips from '@/components/FilterChips';
 
+import { PRACTICE_CAPTURE_PREFIX } from '@/lib/practiceCapture';
+import { AccountQuiz } from './Quiz';
+const ignoreCourse = () => undefined;
 const PrecalculusPractice = lazy(() => import('@/components/PrecalculusPractice'));
 
 const LINK = 'rounded-sm py-2 font-medium text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
@@ -36,11 +39,13 @@ function AccountPractice() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
-  const [unit, setUnit] = useState<number | null>(null);
+  const [mix, setMix] = useState<{ id: string; topic: string }[]>([]);
+  const [score, setScore] = useState<number[]>([]);
+  const { user } = useAuth();
   const [open, setOpen] = useState<OpenContinuousPractice | null>(null), [ending, setEnding] = useState(false), [openError, setOpenError] = useState('');
   const navigate = useNavigate();
   const { t, locale } = useLanguage();
-  const { units, cards } = practiceTopicCards(topics, unit);
+
   useEffect(() => {
     let active = true; setBusy(true); setError('');
     void loadPracticeHome(supabase).then(data => { if (active) { setTopics(data.topics); setHistory(data.history); } })
@@ -50,6 +55,15 @@ function AccountPractice() {
     void loadOpenContinuousPractice(supabase).then(value => { if (active) setOpen(value); }).catch(() => { if (active) setOpen(null); });
     return () => { active = false; };
   }, [retry]);
+  if (mix.length || score.length) return <section className="space-y-5">
+    <Button variant="outline" onClick={() => { setMix([]); setScore([]); setRetry(n => n+1); }}>← {t('Practice by topic', '按知识点练习')}</Button>
+    <p>{mix.length ? t('Mixed unit practice', '单元总练习') : t('Final score', '本轮得分')} {score.length > 0 && <>· {score.reduce((a,b) => a+b, 0)} / {score.length}</>}</p>
+    {mix.length > 0 && <AccountQuiz key={mix[0].id} topicId={mix[0].topic} sessionId={mix[0].id}
+      onCourseLoaded={ignoreCourse} onNextSet={ignoreCourse} rotate={(more, correct) => {
+        setScore([...score, Number(correct)]);
+        setMix(more ? [...mix.slice(1), mix[0]] : mix.slice(1));
+      }} />}
+  </section>;
   if (busy) return <p role="status">{t('Loading published topics and your saved answers…', '正在加载题目和答题记录…')}</p>;
   if (error) return <div role="alert" className="space-y-3"><p>{t('Could not load your practice data.', '练习数据加载失败。')} {error}</p><Button onClick={() => setRetry(n => n + 1)}>{t('Retry', '重试')}</Button></div>;
   const resume = open && continuousPracticePath({ sessionId: open.id, topicId: open.topic_id, courseId: open.course_id });
@@ -76,11 +90,7 @@ function AccountPractice() {
     </div>
     <div className="grid gap-10 lg:grid-cols-[1fr_300px]">
       <section className="min-w-0"><h2 className="mb-4 text-xl font-semibold">{t('Practice by topic', '按知识点练习')}</h2>
-        <FilterChips className="mb-5" label={t('Filter topics by unit', '按单元筛选知识点')} value={unit} onChange={setUnit}
-          options={[{ value: null, label: t('All', '全部') }, ...units.map(value => ({ value, label: t(`Unit ${value}`, `第 ${value} 单元`) }))]} />
-        {unit === null ? (
-          // All: one foldable row per Unit; opening a Unit shows the same cards as its own filter.
-          <Accordion type="multiple" className="border-t">
+        <Accordion type="multiple" className="border-t">
             {practiceTopicGroups(topics).map(group => {
               const questions = group.topics.reduce((sum, topic) => sum + topic.question_count, 0);
               return <AccordionItem key={group.unit ?? 'other'} value={String(group.unit ?? 'other')} >
@@ -88,11 +98,19 @@ function AccountPractice() {
                   <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">{group.unit === null ? t('Other topics', '其他知识点') : t(`Unit ${group.unit}`, `第 ${group.unit} 单元`)}
                     <span className="text-sm font-normal text-muted-foreground">{t(`${group.topics.length} ${group.topics.length === 1 ? 'Topic' : 'Topics'} · ${questions} ${questions === 1 ? 'question' : 'questions'}`, `${group.topics.length} 个知识点 · ${questions} 道题`, `${group.topics.length} temas · ${questions} preguntas`)}</span></span>
                 </AccordionTrigger>
-                <AccordionContent className="pt-1"><TopicCards topics={group.topics} /></AccordionContent>
+                <AccordionContent className="pt-1"><TopicCards topics={group.topics} />
+                  {group.unit !== null && group.topics.some(topic => topic.question_count > 0) && <Button className="mt-4" variant="outline" onClick={() => {
+                    const queue = group.topics.filter(topic => topic.question_count > 0).map(topic => {
+                      const id = crypto.randomUUID();
+                      try { sessionStorage.setItem(`${PRACTICE_CAPTURE_PREFIX}${user!.id}:${id}:new`, 'true'); } catch { /* Timing will be marked incomplete. */ }
+                      return { id, topic: topic.id, order: Math.random() };
+                    });
+                    setMix(queue.sort((a,b) => a.order - b.order));
+                  }}>{t('Mixed unit practice', '单元总练习')}</Button>}</AccordionContent>
               </AccordionItem>;
             })}
           </Accordion>
-        ) : <TopicCards topics={cards} />}
+
       </section>
       <section><h2 className="mb-4 text-xl font-semibold">{t('Recent answers', '最近的答题记录')}</h2>
         {history.length ? <ul className="divide-y border-y">{history.map(answer =>
@@ -131,7 +149,7 @@ export default function Practice() {
     <PageHeader icon={Target} tone="teal" title={track === 'ab' ? <PracticeLabel heading en="Quick Practice" zh="快速练习" /> : <PracticeLabel heading {...names[track]} />} description={track === 'precalculus'
       ? t('Choose a unit or try five questions. Submit each answer for feedback.', '选择单元或先练五题，提交后查看结果和解题方法。')
       : track === 'amc10' || track === 'amc12' ? t('Choose a year and practice by topic or in contest order.', '选择年份，按知识点练习或按原卷顺序答题。')
-      : track !== 'ab' ? t('Read the paper and check answers here.', '原卷和答案在同一页，可直接对照。') : t('Get instant feedback, with questions that adapt to how you do.', '每道题作答后即可查看结果，后续题目的难度会根据你的表现调整。')} />
+      : track !== 'ab' ? t('Practice SAT Math skills with OpenStax textbook exercises.', '用 OpenStax 教材练习 SAT 数学知识点。') : t('Get instant feedback, with questions that adapt to how you do.', '每道题作答后即可查看结果，后续题目的难度会根据你的表现调整。')} />
     {preview && <FilterChips
       className="mb-6 [&>button]:h-auto [&>button]:rounded-xl [&>button]:py-2"
       label={t('Practice track', '练习专栏')}
