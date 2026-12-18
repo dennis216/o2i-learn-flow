@@ -1,4 +1,4 @@
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import PrecalculusModels from '@/components/PrecalculusModels';
 import React, { useState, useEffect, Suspense } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -26,25 +26,14 @@ function toGeoGebraEmbed(url: string): string {
 }
 
 export default function Playground() {
-  const [params] = useSearchParams();
-  const { t } = useLanguage();
+  const [params, setParams] = useSearchParams();
   const preview = import.meta.env.DEV || ['brian.o2i-website.pages.dev', 'test-work.o2i-website.pages.dev'].includes(window.location.hostname);
-  if (preview && params.get('track') === 'precalculus') return (
-    <div className="mx-auto min-h-[70vh] max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <Link to="/playground" className="mb-6 inline-block text-primary underline">← {t('Interactive models', '互动模型')}</Link>
-      <PrecalculusModels />
-    </div>
-  );
-  return <Gallery preview={preview} />;
-}
-
-function Gallery({ preview }: { preview: boolean }) {
   const [entries, setEntries] = useState<PlaygroundEntry[]>([]);
   const { language, t } = useLanguage();
   const [loading, setLoading] = useState(true);
   const [selectedEntry, setSelectedEntry] = useState<PlaygroundEntry | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [activeFilter, setActiveFilter] = useState<string>('all');
+  const activeFilter = params.get('track') ?? 'all';
 
   useEffect(() => { fetchEntries(); }, []);
 
@@ -104,49 +93,48 @@ function Gallery({ preview }: { preview: boolean }) {
     }
   };
 
-  const groups = [...new Set(entries.map(e => e.group_label))];
-  const filtered = activeFilter === 'all' ? entries : entries.filter(e => e.group_label === activeFilter);
-
-  // Group by group_label, then by sub_topic
-  const grouped: Record<string, Record<string, PlaygroundEntry[]>> = {};
-  filtered.forEach(entry => {
-    if (!grouped[entry.group_label]) grouped[entry.group_label] = {};
-    const st = entry.sub_topic || 'Other';
-    if (!grouped[entry.group_label][st]) grouped[entry.group_label][st] = [];
-    grouped[entry.group_label][st].push(entry);
-  });
-
-
+  const groups = [
+    { value: 'all', label: t('All', '全部') },
+    { value: 'precalculus', label: t('Precalculus', '预备微积分') },
+    { value: 'ab', label: t('Calculus AB', '微积分 AB') },
+    { value: 'bc', label: t('Calculus BC', '微积分 BC') },
+  ];
+  function category(entry: PlaygroundEntry) {
+    const label = entry.group_label;
+    if (/pre[- ]?calc|预备微积分/i.test(label)) return 'precalculus';
+    if (/\bBC\b|微积分\s*BC/i.test(label)) return 'bc';
+    if (/\bAB\b|calc|微积分/i.test(label)) return 'ab';
+    return 'other';
+  }
+  const sections = preview
+    ? [...groups.slice(1), {value:'other', label:t('Other models', '其他模型')}]
+    : [...new Set(entries.map(e => e.group_label))].map(label => ({value:label, label}));
+  const filters = preview ? groups : [groups[0], ...sections];
+  const selected = filters.some(g => g.value === activeFilter) ? activeFilter : 'all';
   return (
     <div className={`mx-auto min-h-[70vh] max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8 ${language === 'zh' ? 'break-keep [overflow-wrap:anywhere]' : ''}`}>
       <PageHeader icon={FlaskConical} tone="purple" title={t('Interactive models', '互动模型')} description={t('Explore a concept by moving a point or changing a value in GeoGebra.', '拖动图形、调整参数，看看数学规律如何变化。')} />
 
-      {preview && <Link className="mb-6 inline-block rounded-xl border bg-card px-5 py-4 font-semibold text-primary" to="/playground?track=precalculus">{t('Precalculus', '预备微积分')} · {t('Interactive models', '互动模型')} →</Link>}
-      {loading ? <Loader2 className="h-8 w-8 animate-spin" /> : entries.length === 0 ? preview ? null : (
-        <p className="py-10 text-lg text-muted-foreground">{t('There are no models available yet.', '暂时还没有可用的互动模型。')}</p>
-      ) : (
-        <>
-          {groups.length > 1 && <FilterChips className="mb-8" label={t('Filter by unit', '按单元筛选')} value={activeFilter} onChange={setActiveFilter}
-            options={[{ value: 'all', label: t('All', '全部') }, ...groups.map(g => ({ value: g, label: g }))]} />}
-
-          {Object.entries(grouped).map(([group, subTopics]) => (
-            <section key={group} className="mb-12">
-              <h2 className="mb-5 text-2xl font-bold tracking-tight text-foreground">{group}</h2>
-              {Object.entries(subTopics).map(([subTopic, items]) => (
-                <div key={subTopic} className="mb-8">
-                  {subTopic !== 'Other' && <h3 className="mb-3 font-semibold text-muted-foreground">{subTopic}</h3>}
-                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                    {items.map(entry => (
-                      <PlaygroundCard key={entry.id} entry={entry} onOpen={() => { setSelectedEntry(entry); setModalOpen(true); }} />
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </section>
-          ))}
-        </>
-      )}
-
+      {filters.length > 1 && <FilterChips className="mb-8" label={t('Interactive models', '互动模型')} value={selected}
+        options={filters} onChange={value => setParams(value === 'all' ? {} : { track: value })} />}
+      {sections.map(({value, label}) => {
+        if (selected !== 'all' && selected !== value) return null;
+        const items = entries.filter(e => (preview ? category(e) : e.group_label) === value);
+        const builtIn = preview && value === 'precalculus';
+        if (!items.length && !builtIn && (loading || selected === 'all')) return null;
+        return <section key={value} className="mb-12">
+          {builtIn ? <PrecalculusModels /> : <h2 className="mb-5 text-2xl font-bold">{label}</h2>}
+          {!builtIn && !items.length && <p>{t('There are no models available yet.', '暂时还没有可用的互动模型。')}</p>}
+          {(preview ? [''] : [...new Set(items.map(item => item.sub_topic))]).map(sub => <div className="mb-8" key={sub}>
+            {sub && <h3 className="mb-3 font-semibold text-muted-foreground">{sub}</h3>}
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {items.filter(item => preview || item.sub_topic === sub).map(entry => <PlaygroundCard key={entry.id} entry={entry} onOpen={() => { setSelectedEntry(entry); setModalOpen(true); }} />)}
+            </div>
+          </div>)}
+        </section>;
+      })}
+      {!preview && !loading && !entries.length && <p>{t('There are no models available yet.', '暂时还没有可用的互动模型。')}</p>}
+      {loading && selected !== 'precalculus' && <Loader2 className="h-8 w-8 animate-spin" />}
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent className="max-w-6xl w-[95vw] h-[90vh] flex flex-col p-0">
           <DialogHeader className="p-4 border-b flex-shrink-0">

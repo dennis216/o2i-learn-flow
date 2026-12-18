@@ -1,3 +1,4 @@
+import { calculusTopic } from '@/lib/calculusLabels';
 import PrecalculusPractice from '@/components/PrecalculusPractice';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -20,7 +21,7 @@ function TopicCards({ topics }: { topics: PracticeTopic[] }) {
   const { t } = useLanguage();
   return <div className="grid gap-2 md:grid-cols-2">{topics.map(topic =>
     <Link key={topic.id} to={continuousPracticePath({ topicId: topic.id })} className="flex min-w-0 items-baseline justify-between gap-4 rounded-xl bg-[hsl(var(--education-teal)/0.07)] px-4 py-3 transition-colors hover:bg-[hsl(var(--education-teal)/0.15)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <span className="min-w-0 break-words font-semibold text-foreground">{topic.code} · {topic.title}</span>
+      <span className="min-w-0 break-words font-semibold text-foreground">{topic.code} · {calculusTopic(t, topic.code, topic.title)}</span>
       <span className="shrink-0 text-sm text-muted-foreground">{t(`${topic.question_count} ${topic.question_count === 1 ? 'question' : 'questions'}`, `${topic.question_count} 道题`, `${topic.question_count} ${topic.question_count === 1 ? 'pregunta' : 'preguntas'}`)}</span>
     </Link>
   )}</div>;
@@ -58,7 +59,7 @@ function AccountPractice() {
   };
   return <>
     {open && <div role="status" className="mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl bg-accent/15 p-4 sm:px-5">
-      <p className="font-medium">{t('You have an unfinished practice session', '你有一次未完成的练习')} ({open.topic_code ? `Topic ${open.topic_code}` : t('Free practice', '自由练习')} · {t(`${open.answered_count} answered`, `已答 ${open.answered_count} 题`)})</p>
+      <p className="font-medium">{t('You have an unfinished practice session', '你有一次未完成的练习')} ({open.topic_code ? t('Topic', '知识点') + ' ' + open.topic_code : t('Free practice', '自由练习')} · {t(`${open.answered_count} answered`, `已答 ${open.answered_count} 题`)})</p>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2"><Button asChild><Link to={resume!}>{t('Continue', '继续')}</Link></Button><button type="button" disabled={ending} onClick={() => void endOpen()} className={`${LINK} disabled:opacity-50`}>{t('Finish and review', '结束练习，查看结果')}</button></div>
       {openError && <p role="alert" className="w-full text-destructive">{openError}</p>}
     </div>}
@@ -93,7 +94,7 @@ function AccountPractice() {
       <section><h2 className="mb-4 text-xl font-semibold">{t('Recent answers', '最近的答题记录')}</h2>
         {history.length ? <ul className="divide-y border-y">{history.map(answer =>
           <li key={answer.id}><Link to={`/quiz?session=${answer.session_id}&question=${answer.question_id}`} className="block py-3 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <p className="text-sm font-medium text-foreground">{answer.topic_code} · {answer.topic_title}</p>
+            <p className="text-sm font-medium text-foreground">{answer.topic_code} · {calculusTopic(t, answer.topic_code, answer.topic_title)}</p>
             <p className="mt-0.5 flex items-baseline justify-between gap-3 text-sm"><span className={`font-semibold ${answer.is_correct ? 'text-[hsl(var(--education-green))]' : 'text-destructive'}`}>{answer.is_correct ? t('Correct', '正确') : t('Incorrect', '错误')}</span><span className="text-xs text-muted-foreground">{new Date(answer.submitted_at).toLocaleDateString(locale)}</span></p>
           </Link></li>
         )}</ul> : <p className="text-muted-foreground">{t('Your answers will appear here once you start practicing.', '完成练习后，可以在这里查看答题记录。')}</p>}
@@ -123,7 +124,7 @@ export default function Practice() {
   return <div className={`mx-auto min-h-[70vh] max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8 ${language === 'zh' ? 'break-keep [overflow-wrap:anywhere]' : ''}`}>
     <PageHeader icon={Target} tone="teal" title={names[track]} description={track === 'precalculus'
       ? t('Choose a unit or try five questions. Check your work against the answers.', '选择单元或先练五题，写完后对照参考答案自评。')
-      : track !== 'ab' ? t('Use the original paper and answer here. Scores are not saved.', '打开原卷读题，在这里选答案。本轮成绩不保存。') : t('Get instant feedback, with questions that adapt to how you do.', '每道题作答后即可查看结果，后续题目的难度会根据你的表现调整。')} />
+      : track !== 'ab' ? t('Read the paper and check answers here.', '原卷和答案在同一页，可直接对照。') : t('Get instant feedback, with questions that adapt to how you do.', '每道题作答后即可查看结果，后续题目的难度会根据你的表现调整。')} />
     {preview && <FilterChips
       className="mb-6"
       label={t('Practice track', '练习专栏')}

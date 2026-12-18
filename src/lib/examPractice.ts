@@ -12,8 +12,8 @@ export function examTopics(track: Exclude<Track, 'precalculus'>, t: (en: string,
   const sat = track === 'sat';
   const ten = track === 'amc10';
   const paper = sat ? 'https://satsuite.collegeboard.org/media/pdf/digital-sat-sample-questions.pdf'
-    : ten ? 'https://ivyleaguecenter.org/wp-content/uploads/2022/11/2022-amc-10a-problems-and-answers-new.pdf'
-    : 'https://ivyleaguecenter.org/wp-content/uploads/2022/11/2022-amc-12a-problems-and-answers.pdf';
+    : ten ? 'https://live.poshenloh.com/images/past-contests/pdf/amc10-2022A-exam.pdf'
+    : 'https://live.poshenloh.com/images/past-contests/pdf/amc12-2022A-exam.pdf';
   const name = sat ? 'College Board · Digital SAT Math' : ten ? 'MAA · 2022 AMC 10A' : 'MAA · 2022 AMC 12A';
   // Each reference stores the original number, PDF page and keyed choice.
   const topic = (title: string, refs: [number, number, string][]) => ({
@@ -22,9 +22,9 @@ export function examTopics(track: Exclude<Track, 'precalculus'>, t: (en: string,
       source: name + ' · #' + n,
       url: paper + '#page=' + page,
       solution: sat ? paper + '#page=' + (page + Number([3, 7, 9].includes(n)))
-        : paper + '#page=12',
-      prompt: /^[-0-9]/.test(answer) ? t('Open the paper and enter a number or fraction.', '打开原卷后，输入数字或分数。') : t('Open the paper and select your answer here.', '打开原卷，按题号找到题目，再回到这里选择答案。'),
-      expression: 'PDF · p. ' + page + ' · #' + n,
+        : (ten ? 'https://ivyleaguecenter.org/wp-content/uploads/2022/11/2022-amc-10a-problems-and-answers-new.pdf' : 'https://ivyleaguecenter.org/wp-content/uploads/2022/11/2022-amc-12a-problems-and-answers.pdf') + '#page=12',
+      prompt: t('Question', '第') + ' ' + n + t(' · Page ', ' 题 · 原卷第 ') + page + t(' of the paper', ' 页'),
+      expression: '',
       answer,
     })),
   });
@@ -39,14 +39,14 @@ export function examTopics(track: Exclude<Track, 'precalculus'>, t: (en: string,
   const numbers = t('Number theory and arithmetic', '数论与算术');
   const counting = t('Counting, logic and statistics', '计数、逻辑与统计');
   return ten ? [
-    topic(algebra, [[3,1,'E'],[6,2,'A'],[11,4,'C'],[16,7,'D'],[20,8,'E']]),
-    topic(geometry, [[5,2,'C'],[10,4,'E'],[13,6,'C'],[15,6,'D'],[18,7,'A'],[21,8,'B'],[23,10,'B'],[25,11,'E']]),
-    topic(numbers, [[1,1,'D'],[2,1,'B'],[4,2,'E'],[7,3,'B'],[19,8,'C']]),
-    topic(counting, [[8,3,'D'],[9,3,'D'],[12,5,'A'],[14,6,'E'],[17,7,'D'],[22,9,'D'],[24,10,'E']]),
+    topic(algebra, [[3,2,'E'],[6,4,'A'],[11,7,'C'],[16,10,'D'],[20,12,'E']]),
+    topic(geometry, [[5,3,'C'],[10,6,'E'],[13,9,'C'],[15,10,'D'],[18,11,'A'],[21,13,'B'],[23,14,'B'],[25,16,'E']]),
+    topic(numbers, [[1,1,'D'],[2,2,'B'],[4,3,'E'],[7,4,'B'],[19,12,'C']]),
+    topic(counting, [[8,5,'D'],[9,5,'D'],[12,8,'A'],[14,9,'E'],[17,11,'D'],[22,14,'D'],[24,15,'E']]),
   ] : [
-    topic(algebra, [[2,1,'E'],[8,4,'A'],[11,5,'E'],[14,6,'C'],[15,6,'D'],[17,7,'A'],[21,9,'E'],[22,9,'A']]),
-    topic(geometry, [[3,1,'B'],[5,2,'C'],[12,5,'B'],[13,6,'A'],[18,8,'A'],[20,9,'B'],[25,11,'E']]),
-    topic(numbers, [[1,1,'D'],[4,2,'B'],[16,7,'D'],[23,10,'D']]),
-    topic(counting, [[6,3,'D'],[7,3,'D'],[9,4,'A'],[10,5,'E'],[19,8,'D'],[24,10,'E']]),
+    topic(algebra, [[2,2,'E'],[8,5,'A'],[11,7,'E'],[14,9,'C'],[15,9,'D'],[17,10,'A'],[21,12,'E'],[22,13,'A']]),
+    topic(geometry, [[3,2,'B'],[5,3,'C'],[12,8,'B'],[13,8,'A'],[18,11,'A'],[20,12,'B'],[25,14,'E']]),
+    topic(numbers, [[1,1,'D'],[4,3,'B'],[16,10,'D'],[23,13,'D']]),
+    topic(counting, [[6,4,'D'],[7,4,'D'],[9,6,'A'],[10,7,'E'],[19,11,'D'],[24,14,'E']]),
   ];
 }
