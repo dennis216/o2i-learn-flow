@@ -1,5 +1,7 @@
 // Student-facing Spanish UI. Course, question and video content stays in its source language.
 export const spanish: Readonly<Record<string, string>> = {
+  "Review missed questions": "Repasar errores",
+  "Sign in for AB or try Precalculus without an account.": "Inicia sesión para practicar AB o prueba Precálculo sin cuenta.",
   "Function composition": "Composición de funciones",
   "Logarithms": "Logaritmos",
   "Unit circle": "Circunferencia unitaria",

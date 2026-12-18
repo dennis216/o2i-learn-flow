@@ -71,7 +71,23 @@ function DraggableOwl() {
   const wanderRef = useRef(0);
   const posRef = useRef(pos);
   posRef.current = pos;
-  const busy = speaking || dragging || angry;
+  const [reaction, setReaction] = useState<boolean | null>(null);
+  const { search, pathname } = useLocation();
+  useEffect(() => {
+    let timer: number;
+    const react = (event: Event) => {
+      setReaction((event as CustomEvent<boolean>).detail);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setReaction(null), 1400);
+    };
+    window.addEventListener('o2i:precal-answer', react);
+    return () => {
+      window.removeEventListener('o2i:precal-answer', react);
+      window.clearTimeout(timer);
+      setReaction(null);
+    };
+  }, [pathname, search]);
+  const busy = speaking || dragging || angry || reaction !== null;
   useEffect(() => {
     setFrame(OWL);
     setMood('');
@@ -207,12 +223,15 @@ function DraggableOwl() {
     >
       <PixelOwl
         scale={scale}
-        sprite={frame}
+        sprite={reaction === true ? OWL_HAPPY : reaction === false ? OWL_LOOK_LEFT : frame}
         className={`drop-shadow-[2px_3px_0_rgba(29,43,83,0.25)] transition-transform duration-150 ${dragging ? '-rotate-6 scale-110' : angry ? 'rotate-6 scale-110 saturate-150'
+          : reaction === true ? 'motion-safe:animate-bounce'
+          : reaction === false ? 'motion-safe:-rotate-6'
           : mood === 'walk' ? 'motion-safe:animate-[owl-waddle_0.44s_steps(2,end)_infinite]'
           : mood === 'preen' ? 'motion-safe:animate-[owl-preen_0.52s_steps(2,end)_infinite]'
           : 'motion-safe:animate-[owl-bob_2.4s_steps(2,end)_infinite]'}`}
       />
+      {reaction === true && !angry && <span aria-hidden="true" className="absolute -top-2 left-0 text-xl text-primary motion-safe:animate-pulse">✦</span>}
       {angry && <span aria-hidden="true" className="absolute -right-1 -top-2 text-xl font-bold text-destructive">!</span>}
     </div>
     </>

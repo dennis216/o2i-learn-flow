@@ -14,8 +14,8 @@ export default function PrecalculusPractice() {
     },
     {
       topic: t('Logarithms', '对数'),
-      given: '2ˣ = 32', find: 'x', choices: ['5', '16', '4'],
-      correct: 0, explanation: '32 = 2 × 2 × 2 × 2 × 2 = 2⁵',
+      given: '2⁵ = 32', find: 'log₂(32)', choices: ['5', '16', '4'],
+      correct: 0, explanation: 'log₂(32) = log₂(2⁵) = 5',
     },
     {
       topic: t('Unit circle', '单位圆'),
@@ -33,15 +33,27 @@ export default function PrecalculusPractice() {
       correct: 0, explanation: '3 → 6 → 12 → 24 → 48',
     },
   ];
-  const question = questions[index];
+  const [review, setReview] = useState<number[] | null>(null);
+  const round = review ? review.map(i => questions[i]) : questions;
+  const question = round[index];
+  const missed = answers.flatMap((answer, i) => answer === round[i].correct ? [] : [review?.[i] ?? i]);
+  function start(ids: number[] | null) {
+    setReview(ids);
+    setAnswers([]);
+    setIndex(0);
+  }
   const answered = answers.length > index;
-  const last = index === questions.length - 1;
-  const score = answers.filter((answer, i) => answer === questions[i].correct).length;
+  const last = index === round.length - 1;
+  const score = answers.length - missed.length;
 
   return (
-    <section className="max-w-3xl space-y-5 rounded-2xl border bg-card p-5 sm:p-8">
+    <section className="mb-24 max-w-3xl space-y-5 rounded-2xl border bg-card p-5 sm:p-8">
+      <div className="flex gap-2" aria-hidden="true">
+        {round.map((item, i) => <span key={item.find} className={`h-1.5 flex-1 rounded-full ${i < answers.length ? 'bg-primary' : i === index ? 'bg-primary/40' : 'bg-muted'}`} />)}
+      </div>
       <div aria-live="polite">
-        <p className="text-sm font-medium text-muted-foreground">{index + 1} / {questions.length} · {question.topic}</p>
+        {review && <p className="mb-2 font-semibold text-primary">{t('Review missed questions', '错题重练')}</p>}
+        <p className="text-sm font-medium text-muted-foreground">{index + 1} / {round.length} · {question.topic}</p>
         <h2 className="mt-3 text-xl font-semibold">{question.given}</h2>
         <p className="mt-2 text-lg">{question.find} = ?</p>
       </div>
@@ -49,7 +61,10 @@ export default function PrecalculusPractice() {
         {question.choices.map((choice, i) => (
           <Button key={choice} variant={answers[index] === i ? 'default' : 'outline'}
             className="h-12 text-lg disabled:opacity-100" disabled={answered}
-            onClick={() => setAnswers([...answers, i])}>
+            onClick={() => {
+              setAnswers([...answers, i]);
+              window.dispatchEvent(new CustomEvent('o2i:precal-answer', { detail: i === question.correct }));
+            }}>
             {choice}
           </Button>
         ))}
@@ -59,12 +74,17 @@ export default function PrecalculusPractice() {
           ? t('Correct!', '答对了！')
           : t('Correct answer', '正确答案') + ' · ' + question.choices[question.correct]}</p>
         <p>{question.explanation}</p>
-        {last && <p className="font-semibold">{t('Final score', '本轮得分')} · {score} / {questions.length}</p>}
+        {last && <p className="font-semibold">{t('Final score', '本轮得分')} · {score} / {round.length}</p>}
       </div>}
-      {answered && <Button onClick={() => {
-        if (last) setAnswers([]);
-        setIndex(last ? 0 : index + 1);
-      }}>{last ? t('Restart quiz', '重新练习') : t('Next problem', '下一题')}</Button>}
+      {answered && <div className="flex flex-wrap gap-3">
+        {last && missed.length > 0 && <Button onClick={() => start(missed)}>
+          {t('Review missed questions', '错题重练')} · {missed.length}
+        </Button>}
+        <Button variant={last && missed.length ? 'outline' : 'default'}
+          onClick={() => last ? start(null) : setIndex(index + 1)}>
+          {last ? t('Restart quiz', '重新练习') : t('Next problem', '下一题')}
+        </Button>
+      </div>}
     </section>
   );
 }
