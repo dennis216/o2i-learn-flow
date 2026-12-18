@@ -1,5 +1,6 @@
+import PrecalculusPractice from '@/components/PrecalculusPractice';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Target } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
@@ -100,14 +101,37 @@ function AccountPractice() {
     </div>
   </>;
 }
+const practicePreviewHosts = new Set([
+  'brian.o2i-website.pages.dev',
+  'test-work.o2i-website.pages.dev',
+]);
+
 export default function Practice() {
   const { user, loading } = useAuth();
   const { language, t } = useLanguage();
-  if (!loading && !user) return <div className="min-h-[70vh]"><SignInPrompt icon={Target} tile="teal" returnTo="/practice"
+  const [params, setParams] = useSearchParams();
+  const preview = import.meta.env.DEV || practicePreviewHosts.has(window.location.hostname);
+  const track = preview && params.get('track') === 'precalculus' ? 'precalculus' : 'ab';
+  if (!loading && !user) return <div className="min-h-[70vh]"><SignInPrompt icon={Target} tile="teal" returnTo={track === 'precalculus' ? '/practice?track=precalculus' : '/practice'}
     title={t('Quick Practice', '快速练习')}
     description={t('Sign in to practice at your level and keep a record of your progress.', '登录后即可开始练习。题目难度会随作答情况调整，答题记录也会保存下来，方便复习。')} /></div>;
   return <div className={`mx-auto min-h-[70vh] max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8 ${language === 'zh' ? 'break-keep [overflow-wrap:anywhere]' : ''}`}>
-    <PageHeader icon={Target} tone="teal" title={t('Quick Practice', '快速练习')} description={t('Get instant feedback, with questions that adapt to how you do.', '每道题作答后即可查看结果，后续题目的难度会根据你的表现调整。')} />
-    {loading || !user ? <p role="status">{t('Checking your account…', '正在确认登录状态…')}</p> : <AccountPractice key={user.id} />}
+    <PageHeader icon={Target} tone="teal" title={t('Quick Practice', '快速练习')} description={track === 'precalculus' ? t('Five questions with worked solutions. Scores are not saved.', '共 5 题，每题附解题步骤。成绩不会保存。') : t('Get instant feedback, with questions that adapt to how you do.', '每道题作答后即可查看结果，后续题目的难度会根据你的表现调整。')} />
+    {preview && <FilterChips
+      className="mb-6"
+      label={t('Practice track', '练习专栏')}
+      value={track}
+      options={[
+        { value: 'ab', label: t('AP Calculus AB', 'AP 微积分 AB') },
+        { value: 'precalculus', label: t('Precalculus', '预备微积分') },
+      ]}
+      onChange={nextTrack => {
+        const next = new URLSearchParams(params);
+        if (nextTrack === 'precalculus') next.set('track', nextTrack);
+        else next.delete('track');
+        setParams(next);
+      }}
+    />}
+    {loading || !user ? <p role="status">{t('Checking your account…', '正在确认登录状态…')}</p> : track === 'precalculus' ? <PrecalculusPractice key={user.id} /> : <AccountPractice key={user.id} />}
   </div>;
 }
