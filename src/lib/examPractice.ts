@@ -1,5 +1,13 @@
+import { satPractice } from './satPapers.ts';
+import { amcPapers, type AmcProblem } from './amcPapers.ts';
+
 export type Track = 'precalculus' | 'sat' | 'amc10' | 'amc12';
 export type Question = {
+  problem?: AmcProblem;
+  choices?: string[];
+  promptChinese?: string;
+  method?: string[];
+  number?: number;
   source: string;
   url: string;
   solution: string;
@@ -8,45 +16,48 @@ export type Question = {
   answer: string;
 };
 
-export function examTopics(track: Exclude<Track, 'precalculus'>, t: (en: string, zh: string) => string) {
-  const sat = track === 'sat';
-  const ten = track === 'amc10';
-  const paper = sat ? 'https://satsuite.collegeboard.org/media/pdf/digital-sat-sample-questions.pdf'
-    : ten ? 'https://live.poshenloh.com/images/past-contests/pdf/amc10-2022A-exam.pdf'
-    : 'https://live.poshenloh.com/images/past-contests/pdf/amc12-2022A-exam.pdf';
-  const name = sat ? 'College Board · Digital SAT Math' : ten ? 'MAA · 2022 AMC 10A' : 'MAA · 2022 AMC 12A';
+export function examTopics(track: Exclude<Track, 'precalculus'>, t: (en: string, zh: string) => string, year = 2022) {
+  if (track !== 'sat') {
+    const years = year ? [year] : [2025, 2024, 2023, 2022];
+    const algebra = t('Algebra and functions', '代数与函数');
+    const geometry = t('Geometry', '几何');
+    const numbers = t('Number theory and arithmetic', '数论与算术');
+    const counting = t('Counting, logic and statistics', '计数、逻辑与统计');
+    return [algebra, geometry, numbers, counting].map((title, group) => ({
+      title,
+      questions: years.flatMap(year => (amcPapers[track + '-' + year + 'A'] ?? []).flatMap((problem, i) => problem.topic !== group ? [] : [{
+        number: i + 1,
+        source: 'MAA · ' + year + ' AMC ' + track.slice(3) + 'A · #' + (i+1),
+        url: 'https://live.poshenloh.com/past-contests/' + track + '/' + year + 'A#problem-' + (i+1),
+        prompt: '', expression: '', solution: '', answer: problem.answer, problem,
+      }])),
+    }));
+  }
+  const paper = 'https://satsuite.collegeboard.org/media/pdf/digital-sat-sample-questions.pdf';
+  const name = 'College Board · Digital SAT Math';
   // Each reference stores the original number, PDF page and keyed choice.
+  const guides = [
+    '按所给函数求 4f(2) − g(2)。','根据一次方程求指定变量。','从图中判断一次函数的性质。','判断哪个点满足 y < −4x + 4。',
+    '解释正多边形周长方程中系数 6 的含义。','根据两家商店单价和总价，求购买了多少品脱黑莓。','求 g(x) = x² + 55 的最小值。','根据图像经过的两点求指数函数中的未知数。',
+    '判断 (x − 1)² = −4 有几个不同实根。','选择与原式等价的表达式。','函数初值为 86，每步减少 80%，求第二步的值。','直线与抛物线只有一个交点，求正系数 b。',
+    '从拟合直线读取 x = 32 时的预测值。','根据红色物品和条纹物品的占比求百分比。','根据木块质量和密度求立方体棱长，精确到百分之一米。','利用图中角度关系求未知量。','利用直角三角形的边角关系求值。','根据圆的条件求指定量。',
+  ];
   const topic = (title: string, refs: [number, number, string][]) => ({
     title,
     questions: refs.map(([n, page, answer]) => ({
       source: name + ' · #' + n,
       url: paper + '#page=' + page,
-      solution: sat ? paper + '#page=' + (page + Number([3, 7, 9].includes(n)))
-        : (ten ? 'https://ivyleaguecenter.org/wp-content/uploads/2022/11/2022-amc-10a-problems-and-answers-new.pdf' : 'https://ivyleaguecenter.org/wp-content/uploads/2022/11/2022-amc-12a-problems-and-answers.pdf') + '#page=12',
-      prompt: t('Question', '第') + ' ' + n + t(' · Page ', ' 题 · 原卷第 ') + page + t(' of the paper', ' 页'),
+      solution: paper + '#page=' + (page + Number([3, 7, 9].includes(n))),
+      prompt: 'Question ' + n + ' · Page ' + page, promptChinese: guides[n-1],
       expression: '',
       answer,
     })),
   });
-  if (sat) return [
+  const topics = [
     topic(t('Linear functions and inequalities', '一次函数与不等式'), [[1,11,'C'],[2,11,'-32'],[3,11,'A'],[4,12,'D'],[5,12,'A'],[6,13,'C']]),
     topic(t('Nonlinear functions and expressions', '非线性函数与代数式'), [[7,13,'C'],[8,14,'C'],[9,14,'D'],[10,15,'A'],[11,15,'3.44'],[12,16,'6']]),
     topic(t('Data, percentages and ratios', '数据、百分数与比例'), [[13,16,'C'],[14,17,'B'],[15,17,'B']]),
     topic(t('Geometry and trigonometry', '几何与三角'), [[16,18,'B'],[17,18,'B'],[18,19,'D']]),
   ];
-  const algebra = t('Algebra and functions', '代数与函数');
-  const geometry = t('Geometry', '几何');
-  const numbers = t('Number theory and arithmetic', '数论与算术');
-  const counting = t('Counting, logic and statistics', '计数、逻辑与统计');
-  return ten ? [
-    topic(algebra, [[3,2,'E'],[6,4,'A'],[11,7,'C'],[16,10,'D'],[20,12,'E']]),
-    topic(geometry, [[5,3,'C'],[10,6,'E'],[13,9,'C'],[15,10,'D'],[18,11,'A'],[21,13,'B'],[23,14,'B'],[25,16,'E']]),
-    topic(numbers, [[1,1,'D'],[2,2,'B'],[4,3,'E'],[7,4,'B'],[19,12,'C']]),
-    topic(counting, [[8,5,'D'],[9,5,'D'],[12,8,'A'],[14,9,'E'],[17,11,'D'],[22,14,'D'],[24,15,'E']]),
-  ] : [
-    topic(algebra, [[2,2,'E'],[8,5,'A'],[11,7,'E'],[14,9,'C'],[15,9,'D'],[17,10,'A'],[21,12,'E'],[22,13,'A']]),
-    topic(geometry, [[3,2,'B'],[5,3,'C'],[12,8,'B'],[13,8,'A'],[18,11,'A'],[20,12,'B'],[25,14,'E']]),
-    topic(numbers, [[1,1,'D'],[4,3,'B'],[16,10,'D'],[23,13,'D']]),
-    topic(counting, [[6,4,'D'],[7,4,'D'],[9,6,'A'],[10,7,'E'],[19,11,'D'],[24,14,'E']]),
-  ];
+  return topics.map((group, i) => ({ ...group, questions: [...group.questions, ...satPractice(i)] }));
 }

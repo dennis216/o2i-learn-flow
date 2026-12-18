@@ -1,32 +1,37 @@
+import { methods, review } from './precalReview.ts';
 // Numerical exercise data from Jay Abramson et al., OpenStax Precalculus 2e.
 // Section, exercise number and fragment identify each source. Instructions are condensed.
 // Exercise adaptations: CC BY-NC-SA 4.0, https://creativecommons.org/licenses/by-nc-sa/4.0/
 export function textbook(t: (en: string, zh: string) => string) {
+  const pair = (en: string, zh: string) => [en, zh];
   const prompts = [
-    t('Write in vertex form.', '化为顶点式。'),
-    t('Find the extreme value and its location.', '求极值及其对应的 x。'),
-    t('Find the degree and leading coefficient.', '求次数和首项系数。'),
-    t('Find the limits at −∞ and +∞, in order.', '依次写出 x 趋向负无穷和正无穷时的极限。'),
-    t('Find all real zeros.', '求所有实零点。'),
-    t('Find the domain, vertical and horizontal asymptotes.', '求定义域、垂直渐近线和水平渐近线。'),
-    t('Identify growth or decay and the rate.', '判断增长或衰减，求相应速率。'),
-    t('Find the exponential curve through both points.', '求经过这两点的指数函数。'),
-    t('Convert to exponential form.', '改写为指数式。'),
-    t('Convert to logarithmic form.', '改写为对数式。'),
-    t('Combine into one logarithm.', '合并为一个对数。'),
-    t('Expand the logarithm.', '展开对数。'),
-    t('Solve over the real numbers.', '求实数解。'),
-    t('Convert to degrees.', '换算为角度。'),
-    t('Convert to radians.', '换算为弧度。'),
-    t('Find the exact value.', '求精确值。'),
-    t('Sketch two cycles and find amplitude and period.', '画出两个周期，求振幅和周期。'),
-    t('Convert to Cartesian coordinates.', '转换为直角坐标。'),
-    t('Convert to polar coordinates with r > 0 and 0 ≤ θ < 2π.', '转换为极坐标，取 r > 0，0 ≤ θ < 2π。'),
-    t('Eliminate the parameter t.', '消去参数 t。'),
-    t('Find the unit vector in this direction.', '求同方向的单位向量。'),
-    t('Find magnitude and direction in radians.', '求模长和方向角（弧度）。'),
-    t('Solve for (x, y).', '求解方程组。'),
-    t('Find the inverse if it exists. Semicolons separate rows.', '求逆矩阵（若存在）。分号表示换行。'),
+    pair('Write in vertex form.', '化为顶点式。'),
+    pair('Find the extreme value and its location.', '求极值及其对应的 x。'),
+    pair('Find the degree and leading coefficient.', '求次数和首项系数。'),
+    pair('Find the limits at −∞ and +∞, in order.', '依次写出 x 趋向负无穷和正无穷时的极限。'),
+    pair('Find all real zeros.', '求所有实零点。'),
+    pair('Find the domain, vertical and horizontal asymptotes.', '求定义域、垂直渐近线和水平渐近线。'),
+    pair('Identify growth or decay and the rate.', '判断增长或衰减，求相应速率。'),
+    pair('Find the exponential curve through both points.', '求经过这两点的指数函数。'),
+    pair('Convert to exponential form.', '改写为指数式。'),
+    pair('Convert to logarithmic form.', '改写为对数式。'),
+    pair('Combine into one logarithm.', '合并为一个对数。'),
+    pair('Expand the logarithm.', '展开对数。'),
+    pair('Solve over the real numbers.', '求实数解。'),
+    pair('Convert to degrees.', '换算为角度。'),
+    pair('Convert to radians.', '换算为弧度。'),
+    pair('Find the exact value.', '求精确值。'),
+    pair('Sketch two cycles and find amplitude and period.', '画出两个周期，求振幅和周期。'),
+    pair('Convert to Cartesian coordinates.', '转换为直角坐标。'),
+    pair('Convert to polar coordinates with r > 0 and 0 ≤ θ < 2π.', '转换为极坐标，取 r > 0，0 ≤ θ < 2π。'),
+    pair('Eliminate the parameter t.', '消去参数 t。'),
+    pair('Find the unit vector in this direction.', '求同方向的单位向量。'),
+    pair('Find magnitude and direction in radians.', '求模长和方向角（弧度）。'),
+    pair('Solve for (x, y).', '求解方程组。'),
+    pair('Find the inverse if it exists. Semicolons separate rows.', '求逆矩阵（若存在）。分号表示换行。'),
+    pair('Solve over the complex numbers.', '求所有复数解。'),
+    pair('Find the reference angle in the same units.', '求参考角，保持角度单位不变。'),
+    pair('Use an inverse matrix to solve the system.', '用逆矩阵解方程组。'),
   ];
   const sections = [
     {
@@ -70,6 +75,16 @@ export function textbook(t: (en: string, zh: string) => string) {
       ],
     },
     {
+      title: t('Complex roots', '复数根'), section: '3-2-quadratic-functions',
+      items: [
+        [27, 'fs-id1165135347298', 24, 'x² = −8', '±2i√2'],
+        [29, 'fs-id1165134227567', 24, 'x² + 27 = 0', '±3i√3'],
+        [31, 'fs-id1165134548047', 24, 'x² − 4x + 5 = 0', '2 ± i'],
+        [33, 'fs-id1165132983864', 24, 'x² − 4x + 13 = 0', '2 ± 3i'],
+        [35, 'fs-id1165133291917', 24, 'x² − 10x + 26 = 0', '5 ± i'],
+      ],
+    },
+    {
       title: t('Exponential growth and decay', '指数增长与衰减'), section: '4-1-exponential-functions',
       items: [
         [15, 'fs-id1165135252048', 6, '220(1.06)ˣ', '↗ +6%'],
@@ -107,6 +122,16 @@ export function textbook(t: (en: string, zh: string) => string) {
         [15, 'fs-id1165137788907', 12, '−8 · 10^(p + 7) − 7 = −24', 'p = log₁₀(17/8) − 7'],
         [17, 'fs-id1165137832283', 12, 'e^(−3k) + 6 = 44', 'k = −ln(38)/3'],
         [21, 'fs-id1165137433688', 12, 'e^(2x) − eˣ − 132 = 0', 'x = ln(12)'],
+      ],
+    },
+    {
+      title: t('Solving logarithms', '解对数方程'), section: '4-3-logarithmic-functions',
+      items: [
+        [27, 'fs-id1165137482919', 12, 'log₂(x) = −3', 'x = 1/8'],
+        [29, 'fs-id1165137389073', 12, 'log₃(x) = 3', 'x = 27'],
+        [31, 'fs-id1165137627690', 12, 'log₉(x) = 1/2', 'x = 3'],
+        [33, 'fs-id1165135613168', 12, 'log₆(x) = −3', 'x = 1/216'],
+        [35, 'fs-id1165137736080', 12, 'ln(x) = 2', 'x = e²'],
       ],
     },
     {
@@ -150,6 +175,16 @@ export function textbook(t: (en: string, zh: string) => string) {
       ],
     },
     {
+      title: t('Reference angles', '参考角'), section: '5-2-unit-circle-sine-and-cosine-functions',
+      items: [
+        [23, 'fs-id1165137610936', 25, '240°', '60°'],
+        [25, 'fs-id1165135487247', 25, '100°', '80°'],
+        [27, 'fs-id1165134151220', 25, '135°', '45°'],
+        [29, 'fs-id1165135645974', 25, '2π/3', 'π/3'],
+        [31, 'fs-id1165134566554', 25, '−11π/3', 'π/3'],
+      ],
+    },
+    {
       title: t('Parametric equations', '参数方程'), section: '8-6-parametric-equations',
       items: [
         [7, 'fs-id1165137585396', 19, 'x = 5 − t, y = 8 − 2t', 'y = 2x − 2'],
@@ -189,14 +224,27 @@ export function textbook(t: (en: string, zh: string) => string) {
         [21, 'fs-id1165133141439', 23, '[0, 1, −3; 4, 1, 0; 1, 0, 5]', '[−5, 5, −3; 20, −3, 12; 1, −1, 4] / 17'],
       ],
     },
+    {
+      title: t('Matrix systems', '矩阵方程组'), section: '9-7-solving-systems-with-inverses',
+      items: [
+        [27, 'fs-id1165134319666', 26, '5x − 6y = −61, 4x + 3y = −2', '(−5, 6)'],
+        [29, 'fs-id1165131884588', 26, '3x − 2y = 6, −x + 5y = −2', '(2, 0)'],
+        [31, 'fs-id1165135205038', 26, '−3x − 4y = 9, 12x + 4y = −6', '(1/3, −5/2)'],
+        [33, 'fs-id1165131958337', 26, '8x/5 − 4y/5 = 2/5, −8x/5 + y/5 = 7/10', '(−2/3, −11/6)'],
+        [35, 'fs-id1165132079352', 26, '3x − 2y + 5z = 21, 5x + 4y = 37, x − 2y − 5z = 5', '(7, 1/2, 1/5)'],
+      ],
+    },
   ] as const;
-  return sections.map(({ title, section, items }) => ({
+  return sections.map(({ title, section, items }, topic) => ({
     title,
-    questions: items.map(([n, id, prompt, expression, answer]) => ({
+    questions: items.map(([n, id, prompt, expression, answer], index) => ({
+      choices: review(topic, index, answer, items.map(item => item[4])),
+      method: methods[topic],
+      promptChinese: prompts[prompt][1],
       source: 'OpenStax · ' + section.split('-').slice(0, 2).join('.') + ' · #' + n,
       url: 'https://openstax.org/books/precalculus-2e/pages/' + section + '#' + id,
       solution: 'https://openstax.org/books/precalculus-2e/pages/chapter-' + section[0] + '#' + id + '-solution',
-      prompt: prompts[prompt], expression, answer,
+      prompt: prompts[prompt][0], expression, answer,
     })),
   }));
 }

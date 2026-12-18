@@ -1,37 +1,87 @@
+import { amcFigures } from './amcFigures.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { examTopics } from './examPractice.ts';
 import { textbook } from './precalculus.ts';
 
 const english = en => en;
-test('four textbook units have four topics of five distinct linked exercises each', () => {
+test('four textbook units have five topics of five distinct linked exercises each', () => {
   const topics = textbook(english);
-  assert.equal(topics.length, 16);
+  assert.equal(topics.length, 20);
   const urls = new Set();
   for (const topic of topics) {
     assert.equal(topic.questions.length, 5);
     for (const q of topic.questions) {
       assert.ok(q.expression && q.prompt && q.answer);
       assert.equal(new URL(q.solution).hash, new URL(q.url).hash + '-solution');
+      assert.equal(new Set(q.choices).size, 4);
+      assert.ok(q.choices.includes(q.answer));
+      assert.ok(q.promptChinese && q.method[1]);
       urls.add(q.url);
     }
   }
-  assert.equal(urls.size, 80);
+  assert.equal(urls.size, 100);
 });
 
 for (const [track, key] of Object.entries({
   sat: ['C','-32','A','D','A','C','C','C','D','A','3.44','6','C','B','B','B','B','D'],
-  amc10: [...'DBEECABDDECACEDDDACEBDBEE'],
+  amc10: [...'DBEECABDDECACEDDDACEBDBEB'],
   amc12: [...'DEBBCDDAAEEBACDDAADBEADEE'],
 })) {
   test(track + ' covers each source number with the keyed choice', () => {
-    const sorted = examTopics(track, english).flatMap(t => t.questions)
+    const sorted = examTopics(track, english).flatMap(t => t.questions).filter(q => track !== 'sat' || q.source.includes('Digital SAT'))
       .sort((a, b) => Number(a.source.split('#')[1]) - Number(b.source.split('#')[1]));
     assert.equal(sorted.length, key.length);
     sorted.forEach((q, i) => {
       assert.ok(q.source.endsWith('#' + (i+1)));
-      assert.match(q.url, /\.pdf#page=\d+$/);
+      if (track === 'sat') assert.match(q.url, /\.pdf#page=\d+$/);
       assert.equal(q.answer, key[i], q.source);
     });
+  });
+}
+
+for (const [track, year, key] of [
+  ['amc10',2025,'EBDAECEBCCEDDBADEBAACBDCA'],
+  ['amc12',2025,'EBABDBCEEBABDDCDACECAECCE'],
+  ['amc10',2022,'DBEECABDDECACEDDDACEBDBEB'],
+  ['amc12',2022,'DEBBCDDAAEEBACDDAADBEADEE'],
+  ['amc10',2023,'EAADEDBDEDCBCBEBADEDDDCCA'],
+  ['amc12',2023,'EAAEBDEDCDCDBEABEDCCABBCC'],
+  ['amc10',2024,'ABBBDDBABCDECDEDEDECCBDBC'],
+  ['amc12',2024,'ABBDDBDAECDEDCDCDADDBCBDB'],
+]) {
+  test(track + ' ' + year + 'A has the full paper and local diagrams', () => {
+    const items = examTopics(track, english, year).flatMap(t => t.questions).sort((a,b) => a.number-b.number);
+    assert.equal(items.length, 25);
+    items.forEach((q, i) => {
+      assert.equal(q.number, i+1);
+      assert.equal(q.answer, key[i], q.source);
+      assert.equal(q.problem.choices.length, 5);
+      assert.ok(q.problem.choices.every(s => s.trim()));
+      assert.ok(q.problem.stem.trim());
+      assert.match(q.problem.zh, /[一-龥]/);
+      assert.doesNotMatch(q.problem.stem, /<img|https?:/);
+      for (const [, file] of q.problem.stem.matchAll(/\[diagram:([^\]]+)\]/g)) {
+        assert.match(amcFigures[file], /^data:image\/svg\+xml;base64,/);
+      }
+    });
+  });
+}
+
+test('100 SAT math references have distinct sources, guides and answer keys', () => {
+  const all = examTopics('sat', english).flatMap(topic => topic.questions);
+  assert.equal(all.length, 100);
+  assert.equal(new Set(all.map(q => q.source)).size, 100);
+  for (const q of all) {
+    assert.ok(q.promptChinese && q.answer);
+    assert.match(q.url, /\.pdf#page=\d+$/);
+  }
+});
+
+for (const track of ['amc10','amc12']) {
+  test(track + ' combines four distinct contests', () => {
+    const all = examTopics(track, english, 0).flatMap(topic => topic.questions);
+    assert.equal(all.length, 100);
+    assert.equal(new Set(all.map(q => q.source)).size, 100);
   });
 }

@@ -1,5 +1,6 @@
 import { calculusTopic } from '@/lib/calculusLabels';
-import PrecalculusPractice from '@/components/PrecalculusPractice';
+import PracticeLabel from '@/components/practice/PracticeLabel';
+import { lazy } from 'react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Target } from 'lucide-react';
@@ -13,6 +14,8 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/
 import SignInPrompt from '@/components/SignInPrompt';
 import PageHeader from '@/components/PageHeader';
 import FilterChips from '@/components/FilterChips';
+
+const PrecalculusPractice = lazy(() => import('@/components/PrecalculusPractice'));
 
 const LINK = 'rounded-sm py-2 font-medium text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
@@ -115,26 +118,30 @@ export default function Practice() {
   const selected = params.get('track');
   const track = preview && (selected === 'precalculus' || selected === 'sat' || selected === 'amc10' || selected === 'amc12') ? selected : 'ab';
   const names = {
-    ab: t('Quick Practice', '快速练习'), precalculus: t('Precalculus', '预备微积分'),
-    sat: t('SAT Math', 'SAT 数学'), amc10: t('AMC 10', 'AMC 10'), amc12: t('AMC 12', 'AMC 12'),
+    ab: { en: 'AP Calculus AB', zh: 'AP 微积分 AB' },
+    precalculus: { en: 'Precalculus', zh: '预备微积分' },
+    sat: { en: 'SAT Math', zh: 'SAT 数学' },
+    amc10: { en: 'AMC 10', zh: '美国数学竞赛 10' },
+    amc12: { en: 'AMC 12', zh: '美国数学竞赛 12' },
   };
   if (!preview && !loading && !user) return <div className="min-h-[70vh]"><SignInPrompt icon={Target} tile="teal" returnTo="/practice"
     title={t('Quick Practice', '快速练习')}
     description={t('Sign in to practice at your level and keep a record of your progress.', '登录后即可开始练习。题目难度会随作答情况调整，答题记录也会保存下来，方便复习。')} /></div>;
   return <div className={`mx-auto min-h-[70vh] max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8 ${language === 'zh' ? 'break-keep [overflow-wrap:anywhere]' : ''}`}>
-    <PageHeader icon={Target} tone="teal" title={names[track]} description={track === 'precalculus'
-      ? t('Choose a unit or try five questions. Check your work against the answers.', '选择单元或先练五题，写完后对照参考答案自评。')
+    <PageHeader icon={Target} tone="teal" title={track === 'ab' ? <PracticeLabel heading en="Quick Practice" zh="快速练习" /> : <PracticeLabel heading {...names[track]} />} description={track === 'precalculus'
+      ? t('Choose a unit or try five questions. Submit each answer for feedback.', '选择单元或先练五题，提交后查看结果和解题方法。')
+      : track === 'amc10' || track === 'amc12' ? t('Choose a year and practice by topic or in contest order.', '选择年份，按知识点练习或按原卷顺序答题。')
       : track !== 'ab' ? t('Read the paper and check answers here.', '原卷和答案在同一页，可直接对照。') : t('Get instant feedback, with questions that adapt to how you do.', '每道题作答后即可查看结果，后续题目的难度会根据你的表现调整。')} />
     {preview && <FilterChips
-      className="mb-6"
+      className="mb-6 [&>button]:h-auto [&>button]:rounded-xl [&>button]:py-2"
       label={t('Practice track', '练习专栏')}
       value={track}
       options={[
-        { value: 'ab', label: t('AP Calculus AB', 'AP 微积分 AB') },
-        { value: 'precalculus', label: names.precalculus },
-        { value: 'sat', label: names.sat },
-        { value: 'amc10', label: names.amc10 },
-        { value: 'amc12', label: names.amc12 },
+        { value: 'ab', label: <PracticeLabel {...names.ab} /> },
+        { value: 'precalculus', label: <PracticeLabel {...names.precalculus} /> },
+        { value: 'sat', label: <PracticeLabel {...names.sat} /> },
+        { value: 'amc10', label: <PracticeLabel {...names.amc10} /> },
+        { value: 'amc12', label: <PracticeLabel {...names.amc12} /> },
       ]}
       onChange={nextTrack => {
         const next = new URLSearchParams(params);

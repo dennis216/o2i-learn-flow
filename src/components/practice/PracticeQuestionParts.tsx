@@ -1,3 +1,4 @@
+import QuestionTranslation from './QuestionTranslation';
 import { calculusTopic } from '@/lib/calculusLabels';
 import { Link } from 'react-router-dom';
 import MarkdownWithMath from '@/components/MarkdownWithMath';
@@ -23,6 +24,7 @@ export function QuestionBody({ question, selected, disabled, onSelect }: { quest
   const { t } = useLanguage();
   return <>
     <p aria-label="Saved question labels" className="break-words text-sm text-muted-foreground">{question.difficulty} · {question.calculator_policy?.replace(/_/g, ' ') ?? t('Calculator not specified', '未注明是否可用计算器')} · {question.course_scope} · {t('Topic', '知识点')} {question.topic.code}: {calculusTopic(t, question.topic.code, question.topic.title)} · {t('Skills', '技能')} {question.skills.join(', ')}</p>
+    <QuestionTranslation key={question.stem} stem={question.stem} options={question.options} />
     <div aria-label="Question content"><MarkdownWithMath content={question.stem} strictMath className="overflow-x-auto" /></div>
     {question.image_url && <img src={question.image_url} alt={t('Question figure', '题目配图')} className="max-h-96 max-w-full object-contain" />}
     <div className="space-y-3" aria-label={t('Answer options', '选项')}>{question.options.map(option => <button type="button" key={option.id} aria-label={`${t('Option', '选项')} ${option.key}`} aria-pressed={selected === option.id} disabled={disabled} onClick={() => onSelect(option.id)} className={cn('flex w-full gap-3 rounded border p-4 text-left', selected === option.id && 'border-primary bg-primary/10', question.attempt?.correct_option_id === option.id && 'border-green-600 bg-green-50')}><span className="font-semibold">{option.key}.</span><MarkdownWithMath content={option.text} strictMath className="min-w-0 overflow-x-auto" /></button>)}</div>
