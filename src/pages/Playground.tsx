@@ -1,3 +1,5 @@
+import { Link, useSearchParams } from 'react-router-dom';
+import PrecalculusModels from '@/components/PrecalculusModels';
 import React, { useState, useEffect, Suspense } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -24,6 +26,19 @@ function toGeoGebraEmbed(url: string): string {
 }
 
 export default function Playground() {
+  const [params] = useSearchParams();
+  const { t } = useLanguage();
+  const preview = import.meta.env.DEV || ['brian.o2i-website.pages.dev', 'test-work.o2i-website.pages.dev'].includes(window.location.hostname);
+  if (preview && params.get('track') === 'precalculus') return (
+    <div className="mx-auto min-h-[70vh] max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+      <Link to="/playground" className="mb-6 inline-block text-primary underline">← {t('Interactive models', '互动模型')}</Link>
+      <PrecalculusModels />
+    </div>
+  );
+  return <Gallery preview={preview} />;
+}
+
+function Gallery({ preview }: { preview: boolean }) {
   const [entries, setEntries] = useState<PlaygroundEntry[]>([]);
   const { language, t } = useLanguage();
   const [loading, setLoading] = useState(true);
@@ -56,7 +71,7 @@ export default function Playground() {
       const seenUrls = new Set<string>();
 
       // Add playground_links first
-      (links || []).forEach((row: any) => {
+      (links || []).forEach((row) => {
         if (seenUrls.has(row.geogebra_url)) return;
         seenUrls.add(row.geogebra_url);
         allEntries.push({
@@ -69,7 +84,7 @@ export default function Playground() {
       });
 
       // Add course_videos entries
-      (videos || []).forEach((row: any) => {
+      (videos || []).forEach((row) => {
         if (!row.playground_url || seenUrls.has(row.playground_url)) return;
         seenUrls.add(row.playground_url);
         allEntries.push({
@@ -101,19 +116,13 @@ export default function Playground() {
     grouped[entry.group_label][st].push(entry);
   });
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </div>
-    );
-  }
 
   return (
     <div className={`mx-auto min-h-[70vh] max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8 ${language === 'zh' ? 'break-keep [overflow-wrap:anywhere]' : ''}`}>
       <PageHeader icon={FlaskConical} tone="purple" title={t('Interactive models', '互动模型')} description={t('Explore a concept by moving a point or changing a value in GeoGebra.', '拖动图形、调整参数，看看数学规律如何变化。')} />
 
-      {entries.length === 0 ? (
+      {preview && <Link className="mb-6 inline-block rounded-xl border bg-card px-5 py-4 font-semibold text-primary" to="/playground?track=precalculus">{t('Precalculus', '预备微积分')} · {t('Interactive models', '互动模型')} →</Link>}
+      {loading ? <Loader2 className="h-8 w-8 animate-spin" /> : entries.length === 0 ? preview ? null : (
         <p className="py-10 text-lg text-muted-foreground">{t('There are no models available yet.', '暂时还没有可用的互动模型。')}</p>
       ) : (
         <>

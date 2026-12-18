@@ -111,28 +111,38 @@ export default function Practice() {
   const { language, t } = useLanguage();
   const [params, setParams] = useSearchParams();
   const preview = import.meta.env.DEV || practicePreviewHosts.has(window.location.hostname);
-  const track = preview && params.get('track') === 'precalculus' ? 'precalculus' : 'ab';
+  const selected = params.get('track');
+  const track = preview && (selected === 'precalculus' || selected === 'sat' || selected === 'amc10' || selected === 'amc12') ? selected : 'ab';
+  const names = {
+    ab: t('Quick Practice', '快速练习'), precalculus: t('Precalculus', '预备微积分'),
+    sat: t('SAT Math', 'SAT 数学'), amc10: t('AMC 10', 'AMC 10'), amc12: t('AMC 12', 'AMC 12'),
+  };
   if (!preview && !loading && !user) return <div className="min-h-[70vh]"><SignInPrompt icon={Target} tile="teal" returnTo="/practice"
     title={t('Quick Practice', '快速练习')}
     description={t('Sign in to practice at your level and keep a record of your progress.', '登录后即可开始练习。题目难度会随作答情况调整，答题记录也会保存下来，方便复习。')} /></div>;
   return <div className={`mx-auto min-h-[70vh] max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8 ${language === 'zh' ? 'break-keep [overflow-wrap:anywhere]' : ''}`}>
-    <PageHeader icon={Target} tone="teal" title={track === 'precalculus' ? t('Precalculus', '预备微积分') : t('Quick Practice', '快速练习')} description={track === 'precalculus' ? t('Five questions with worked solutions. Scores are not saved.', '共 5 题，每题附解题步骤。成绩不会保存。') : t('Get instant feedback, with questions that adapt to how you do.', '每道题作答后即可查看结果，后续题目的难度会根据你的表现调整。')} />
+    <PageHeader icon={Target} tone="teal" title={names[track]} description={track === 'precalculus'
+      ? t('Choose a unit or try five questions. Check your work against the answers.', '选择单元或先练五题，写完后对照参考答案自评。')
+      : track !== 'ab' ? t('Use the original paper and answer here. Scores are not saved.', '打开原卷读题，在这里选答案。本轮成绩不保存。') : t('Get instant feedback, with questions that adapt to how you do.', '每道题作答后即可查看结果，后续题目的难度会根据你的表现调整。')} />
     {preview && <FilterChips
       className="mb-6"
       label={t('Practice track', '练习专栏')}
       value={track}
       options={[
         { value: 'ab', label: t('AP Calculus AB', 'AP 微积分 AB') },
-        { value: 'precalculus', label: t('Precalculus', '预备微积分') },
+        { value: 'precalculus', label: names.precalculus },
+        { value: 'sat', label: names.sat },
+        { value: 'amc10', label: names.amc10 },
+        { value: 'amc12', label: names.amc12 },
       ]}
       onChange={nextTrack => {
         const next = new URLSearchParams(params);
-        if (nextTrack === 'precalculus') next.set('track', nextTrack);
+        if (nextTrack !== 'ab') next.set('track', nextTrack);
         else next.delete('track');
         setParams(next);
       }}
     />}
-    {track === 'precalculus' ? <PrecalculusPractice /> : loading ? <p role="status">{t('Checking your account…', '正在确认登录状态…')}</p> : user ? <AccountPractice key={user.id} /> : (
+    {track !== 'ab' ? <PrecalculusPractice key={track} track={track} /> : loading ? <p role="status">{t('Checking your account…', '正在确认登录状态…')}</p> : user ? <AccountPractice key={user.id} /> : (
       <SignInPrompt icon={Target} tile="teal" returnTo="/practice" title={t('AP Calculus AB', 'AP 微积分 AB')}
         description={t('Sign in for AB or try Precalculus without an account.', '登录后练习 AB，或直接选择预备微积分免登录试做。')} />
     )}
