@@ -95,9 +95,9 @@ export default function Playground() {
 
   const groups = [
     { value: 'all', label: t('All', '全部') },
-    { value: 'precalculus', label: t('Precalculus', '预备微积分') },
-    { value: 'ab', label: t('Calculus AB', '微积分 AB') },
-    { value: 'bc', label: t('Calculus BC', '微积分 BC') },
+    { value: 'precalculus', label: 'Precalculus' },
+    { value: 'ab', label: 'Calculus AB' },
+    { value: 'bc', label: 'Calculus BC' },
   ];
   function category(entry: PlaygroundEntry) {
     const label = entry.group_label;

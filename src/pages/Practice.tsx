@@ -22,13 +22,12 @@ const PrecalculusPractice = lazy(() => import('@/components/PrecalculusPractice'
 
 const LINK = 'rounded-sm py-2 font-medium text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
-// A Topic is one tappable row: name on the left, how many questions on the right.
+// Each topic opens continuous practice.
 function TopicCards({ topics }: { topics: PracticeTopic[] }) {
   const { t } = useLanguage();
   return <div className="grid gap-2 md:grid-cols-2">{topics.map(topic =>
     <Link key={topic.id} to={continuousPracticePath({ topicId: topic.id })} className="flex min-w-0 items-baseline justify-between gap-4 rounded-xl bg-[hsl(var(--education-teal)/0.07)] px-4 py-3 transition-colors hover:bg-[hsl(var(--education-teal)/0.15)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <span className="min-w-0 break-words font-semibold text-foreground">{topic.code} · {calculusTopic(t, topic.code, topic.title)}</span>
-      <span className="shrink-0 text-sm text-muted-foreground">{t(`${topic.question_count} ${topic.question_count === 1 ? 'question' : 'questions'}`, `${topic.question_count} 道题`, `${topic.question_count} ${topic.question_count === 1 ? 'pregunta' : 'preguntas'}`)}</span>
     </Link>
   )}</div>;
 }
@@ -135,18 +134,12 @@ export default function Practice() {
   const preview = import.meta.env.DEV || practicePreviewHosts.has(window.location.hostname);
   const selected = params.get('track');
   const track = preview && (selected === 'precalculus' || selected === 'sat' || selected === 'amc10' || selected === 'amc12') ? selected : 'ab';
-  const names = {
-    ab: { en: 'AP Calculus AB', zh: 'AP 微积分 AB' },
-    precalculus: { en: 'Precalculus', zh: '预备微积分' },
-    sat: { en: 'SAT Math', zh: 'SAT 数学' },
-    amc10: { en: 'AMC 10', zh: '美国数学竞赛 10' },
-    amc12: { en: 'AMC 12', zh: '美国数学竞赛 12' },
-  };
+  const names = { ab:'AP Calculus AB', precalculus:'Precalculus', sat:'SAT Math', amc10:'AMC 10', amc12:'AMC 12' };
   if (!preview && !loading && !user) return <div className="min-h-[70vh]"><SignInPrompt icon={Target} tile="teal" returnTo="/practice"
     title={t('Quick Practice', '快速练习')}
     description={t('Sign in to practice at your level and keep a record of your progress.', '登录后即可开始练习。题目难度会随作答情况调整，答题记录也会保存下来，方便复习。')} /></div>;
   return <div className={`mx-auto min-h-[70vh] max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8 ${language === 'zh' ? 'break-keep [overflow-wrap:anywhere]' : ''}`}>
-    <PageHeader icon={Target} tone="teal" title={track === 'ab' ? <PracticeLabel heading en="Quick Practice" zh="快速练习" /> : <PracticeLabel heading {...names[track]} />} description={track === 'precalculus'
+    <PageHeader icon={Target} tone="teal" title={track === 'ab' ? <PracticeLabel heading en="Quick Practice" zh="快速练习" /> : names[track]} description={track === 'precalculus'
       ? t('Choose a unit or try five questions. Submit each answer for feedback.', '选择单元或先练五题，提交后查看结果和解题方法。')
       : track === 'amc10' || track === 'amc12' ? t('Choose a year and practice by topic or in contest order.', '选择年份，按知识点练习或按原卷顺序答题。')
       : track !== 'ab' ? t('Practice SAT Math skills with OpenStax textbook exercises.', '用 OpenStax 教材练习 SAT 数学知识点。') : t('Get instant feedback, with questions that adapt to how you do.', '每道题作答后即可查看结果，后续题目的难度会根据你的表现调整。')} />
@@ -155,11 +148,11 @@ export default function Practice() {
       label={t('Practice track', '练习专栏')}
       value={track}
       options={[
-        { value: 'ab', label: <PracticeLabel {...names.ab} /> },
-        { value: 'precalculus', label: <PracticeLabel {...names.precalculus} /> },
-        { value: 'sat', label: <PracticeLabel {...names.sat} /> },
-        { value: 'amc10', label: <PracticeLabel {...names.amc10} /> },
-        { value: 'amc12', label: <PracticeLabel {...names.amc12} /> },
+        { value: 'ab', label: names.ab },
+        { value: 'precalculus', label: names.precalculus },
+        { value: 'sat', label: names.sat },
+        { value: 'amc10', label: names.amc10 },
+        { value: 'amc12', label: names.amc12 },
       ]}
       onChange={nextTrack => {
         const next = new URLSearchParams(params);

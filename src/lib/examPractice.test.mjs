@@ -110,3 +110,39 @@ for (const track of ['precalculus','sat','amc10','amc12']) {
     assert.equal(urls.size,400);
   });
 }
+
+test('AMC levels have distinct stems, including local diagram references', async () => {
+  const { practiceUnits } = await import('./practiceUnits.ts');
+  const [ten,twelve] = ['amc10','amc12'].map(track=>practiceUnits(track,english).flatMap(u=>u.topics.flatMap(g=>g.questions)));
+  const normalize = s => s.replace(/\[diagram:[^\]]+\]|[^a-z0-9]/gi,'').toLowerCase();
+  const seen = new Set(ten.map(q=>normalize(q.problem.stem)));
+  for (const q of twelve) assert.ok(!seen.has(normalize(q.problem.stem)),q.source);
+  const words = q => new Set(q.problem.stem.replace(/\[diagram:[^\]]+\]/g,'').toLowerCase().match(/[a-z0-9]+/g));
+  for (const item of twelve) {
+    const a = words(item);
+    for (const other of ten.filter(q=>q.url.split('/').pop().split('#')[0]===item.url.split('/').pop().split('#')[0])) {
+      const b = words(other);
+      const overlap = [...a].filter(w=>b.has(w)).length;
+      assert.ok(overlap/new Set([...a,...b]).size < 0.7,item.source);
+    }
+  }
+  for (const year of [2022,2023,2024,2025]) {
+    const chosen = practiceUnits('amc12',english,year).flatMap(u=>u.topics.flatMap(g=>g.questions));
+    assert.ok(chosen.length && chosen.every(q=>twelve.some(item=>item.url===q.url)));
+  }
+});
+
+test('each practice item has a skill, a hint and a keyed explanation', async () => {
+  const { practiceUnits } = await import('./practiceUnits.ts');
+  const { reviewData } = await import('./practiceFeedback.ts');
+  for (const track of ['amc10','amc12','precalculus','sat']) {
+    for (const unit of practiceUnits(track,english)) for (const {code,skill,title,questions} of unit.topics) {
+      for (const q of questions) {
+        const info = reviewData({...q,code,skill,title},track,english);
+        assert.ok(info.hint && info.solution && info.choice && code && skill);
+        if (q.problem || q.choices) assert.match(info.correct_option_key,/^[ABCDE]$/);
+        if (q.problem) assert.equal(info.calculator_policy,'no_calculator');
+      }
+    }
+  }
+});
