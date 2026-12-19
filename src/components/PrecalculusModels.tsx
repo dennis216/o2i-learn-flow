@@ -1,14 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '@/contexts/LanguageContext';
-import FilterChips from '@/components/FilterChips';
 import { Button } from '@/components/ui/button';
 
-export default function PrecalculusModels() {
+export default function PrecalculusModels({model,preview=false}:{model:number;preview?:boolean}) {
   const { t } = useLanguage();
-  const [model, setModel] = useState(0);
-  const [a, setA] = useState(1);
-  const [b, setB] = useState(0);
+  const [a, setA] = useState(model===1 || model===3 ? 2 : 1);
+  const [b, setB] = useState(model>=2 ? 1 : 0);
   const [x, setX] = useState(1);
   const [reference,setReference] = useState(true);
   const [zoom,setZoom] = useState(1);
@@ -21,7 +19,7 @@ export default function PrecalculusModels() {
   ];
   const vector = model === 3;
   function reset(i: number) {
-    setZoom(1); setModel(i); setA(i === 1 || i === 3 ? 2 : 1); setB(i >= 2 ? 1 : 0); setX(1);
+    setZoom(1); setA(i === 1 || i === 3 ? 2 : 1); setB(i >= 2 ? 1 : 0); setX(1);
   }
   const f = (v: number) => [a*(v-b)**2, a**v+b, a*Math.sin(b*v), b*v][model];
   const px = vector ? a*x : x;
@@ -50,20 +48,7 @@ export default function PrecalculusModels() {
       <input type="range" className="h-9 w-full accent-primary" min={min} max={max} step={step} value={value} onChange={e => change(Number(e.target.value))} />
     </label>;
   }
-  return <section className="mb-20 max-w-5xl space-y-5">
-    <h2 className="text-2xl font-semibold">Precalculus</h2>
-    <FilterChips label="Precalculus" value={model} onChange={reset} options={labels.map((label,value) => ({ label,value }))} />
-    <div className="grid items-center gap-6 rounded-2xl border bg-card p-4 sm:p-6 md:grid-cols-[minmax(0,1fr)_16rem]">
-      <div className="min-w-0">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <strong className="text-primary">{fact}</strong>
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="outline" disabled={zoom<=0.5} aria-label={t('Zoom out','缩小')} onClick={()=>setZoom(zoom/2)}>−</Button>
-            <span className="tabular-nums">{zoom}×</span>
-            <Button size="sm" variant="outline" disabled={zoom>=2} aria-label={t('Zoom in','放大')} onClick={()=>setZoom(zoom*2)}>+</Button>
-          </div>
-        </div>
-        <svg className="w-full cursor-crosshair touch-none rounded-xl border bg-background"
+  const graph = (<svg className="w-full cursor-crosshair touch-none rounded-xl border bg-background"
           onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);drag(e.currentTarget,e.clientX,e.clientY);}}
           onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))drag(e.currentTarget,e.clientX,e.clientY);}} viewBox="-260 -200 520 400" role="img" aria-label={labels[model]}>
           {Array.from({length:17},(_,i) => (i-8)*30).map(v => <g key={v} className={v ? 'text-border' : 'text-muted-foreground'} stroke="currentColor">
@@ -85,7 +70,20 @@ export default function PrecalculusModels() {
             </g> : <polyline points={curve(f)} />}
             <circle cx={px*scale} cy={-py*scale} r="5" fill="currentColor" />
           </g>
-        </svg>
+        </svg>);
+  if (preview) return <div aria-hidden="true" className="pointer-events-none flex h-full items-center justify-center overflow-hidden bg-background [&>svg]:h-full [&>svg]:border-0">{graph}</div>;
+  return <section className="mx-auto max-w-5xl space-y-5">
+    <div className="grid items-center gap-6 rounded-2xl border bg-card p-4 sm:p-6 md:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="min-w-0">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <strong className="text-primary">{fact}</strong>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" disabled={zoom<=0.5} aria-label={t('Zoom out','缩小')} onClick={()=>setZoom(zoom/2)}>−</Button>
+            <span className="tabular-nums">{zoom}×</span>
+            <Button size="sm" variant="outline" disabled={zoom>=2} aria-label={t('Zoom in','放大')} onClick={()=>setZoom(zoom*2)}>+</Button>
+          </div>
+        </div>
+        {graph}
         <p className="mt-3 text-center tabular-nums">({px.toFixed(2)}, {py.toFixed(2)}) {(Math.abs(py)*scale>200 || Math.abs(px)*scale>260) && t('Point outside view', '点在视野外')}</p>
       </div>
       <div className="space-y-3">

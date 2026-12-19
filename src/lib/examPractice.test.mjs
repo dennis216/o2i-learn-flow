@@ -132,16 +132,39 @@ test('AMC levels have distinct stems, including local diagram references', async
   }
 });
 
-test('each practice item has a skill, a hint and a keyed explanation', async () => {
+test('each practice item has a skill and a keyed explanation', async () => {
   const { practiceUnits } = await import('./practiceUnits.ts');
   const { reviewData } = await import('./practiceFeedback.ts');
   for (const track of ['amc10','amc12','precalculus','sat']) {
     for (const unit of practiceUnits(track,english)) for (const {code,skill,title,questions} of unit.topics) {
       for (const q of questions) {
         const info = reviewData({...q,code,skill,title},track,english);
-        assert.ok(info.hint && info.solution && info.choice && code && skill);
-        if (q.problem || q.choices) assert.match(info.correct_option_key,/^[ABCDE]$/);
+        assert.ok(info.solution && info.choice && code && skill);
+        assert.match(info.correct_option_key,/^[ABCDE]$/);
         if (q.problem) assert.equal(info.calculator_policy,'no_calculator');
+      }
+    }
+  }
+});
+
+test('manual entry checks for local drafts preserve unresolved source and taxonomy issues', async () => {
+  const { practiceUnits } = await import('./practiceUnits.ts');
+  const { unitDraft } = await import('./unitDraft.ts');
+  const { manualQuestionSheets } = await import('./questionBankManual.ts');
+  const { validateQuestionBankSheets } = await import('./questionBankImport.ts');
+  for (const track of ['precalculus','sat','amc10','amc12']) {
+    for (const unit of practiceUnits(track,english)) for (const {title,code,skill,questions} of unit.topics) {
+      for (const item of questions) {
+        const {draft,issued,info} = unitDraft({...item,title,code,skill},track,english);
+        assert.equal(issued.attempt,null);
+        assert.equal(issued.options.filter(o=>o.id===info.correct_option_key).length,1);
+        assert.equal(new Set(issued.options.map(o=>o.text)).size,issued.options.length);
+        assert.ok(!('hint' in info));
+        const report = validateQuestionBankSheets(manualQuestionSheets(draft));
+        assert.ok(report.issues.some(i=>i.field==='course_scope'));
+        for (const issue of report.issues) {
+          assert.ok(['source_page','source_document','course_scope','primary_topic_code','practice_skill_codes','image_url'].includes(issue.field),item.source+' '+issue.message);
+        }
       }
     }
   }

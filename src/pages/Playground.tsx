@@ -93,22 +93,24 @@ export default function Playground() {
     }
   };
 
+  const [localModel,setLocalModel] = useState<number|null>(null);
+  const models = [t('Parabola','抛物线'),t('Exponential curve','指数曲线'),t('Sine wave','正弦波'),t('Vector scaling','向量伸缩')];
   const groups = [
     { value: 'all', label: t('All', '全部') },
     { value: 'precalculus', label: 'Precalculus' },
-    { value: 'ab', label: 'Calculus AB' },
     { value: 'bc', label: 'Calculus BC' },
   ];
   function category(entry: PlaygroundEntry) {
     const label = entry.group_label;
     if (/pre[- ]?calc|预备微积分/i.test(label)) return 'precalculus';
     if (/\bBC\b|微积分\s*BC/i.test(label)) return 'bc';
-    if (/\bAB\b|calc|微积分/i.test(label)) return 'ab';
+    if (/\bAB\b|微积分\s*AB/i.test(label)) return 'ab';
     return 'other';
   }
+  const visible = entries.filter(entry=>category(entry)!=='ab');
   const sections = preview
     ? [...groups.slice(1), {value:'other', label:t('Other models', '其他模型')}]
-    : [...new Set(entries.map(e => e.group_label))].map(label => ({value:label, label}));
+    : [...new Set(visible.map(e => e.group_label))].map(label => ({value:label, label}));
   const filters = preview ? groups : [groups[0], ...sections];
   const selected = filters.some(g => g.value === activeFilter) ? activeFilter : 'all';
   return (
@@ -119,29 +121,33 @@ export default function Playground() {
         options={filters} onChange={value => setParams(value === 'all' ? {} : { track: value })} />}
       {sections.map(({value, label}) => {
         if (selected !== 'all' && selected !== value) return null;
-        const items = entries.filter(e => (preview ? category(e) : e.group_label) === value);
+        const items = visible.filter(e => (preview ? category(e) : e.group_label) === value);
         const builtIn = preview && value === 'precalculus';
         if (!items.length && !builtIn && (loading || selected === 'all')) return null;
         return <section key={value} className="mb-12">
-          {builtIn ? <PrecalculusModels /> : <h2 className="mb-5 text-2xl font-bold">{label}</h2>}
+          <h2 className="mb-5 text-2xl font-bold">{label}</h2>
           {!builtIn && !items.length && <p>{t('There are no models available yet.', '暂时还没有可用的互动模型。')}</p>}
           {(preview ? [''] : [...new Set(items.map(item => item.sub_topic))]).map(sub => <div className="mb-8" key={sub}>
             {sub && <h3 className="mb-3 font-semibold text-muted-foreground">{sub}</h3>}
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {items.filter(item => preview || item.sub_topic === sub).map(entry => <PlaygroundCard key={entry.id} entry={entry} onOpen={() => { setSelectedEntry(entry); setModalOpen(true); }} />)}
+            {builtIn && models.map((title,index)=><PlaygroundCard key={index} title={title}
+              onOpen={()=>{setSelectedEntry(null);setLocalModel(index);setModalOpen(true);}}
+              preview={<PrecalculusModels model={index} preview/>}/>)}
+            {items.filter(item => preview || item.sub_topic === sub).map(entry => <PlaygroundCard key={entry.id} entry={entry} onOpen={() => { setLocalModel(null); setSelectedEntry(entry); setModalOpen(true); }} />)}
             </div>
           </div>)}
         </section>;
       })}
-      {!preview && !loading && !entries.length && <p>{t('There are no models available yet.', '暂时还没有可用的互动模型。')}</p>}
+      {!preview && !loading && !visible.length && <p>{t('There are no models available yet.', '暂时还没有可用的互动模型。')}</p>}
       {loading && selected !== 'precalculus' && <Loader2 className="h-8 w-8 animate-spin" />}
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="max-w-6xl w-[95vw] h-[90vh] flex flex-col p-0">
-          <DialogHeader className="p-4 border-b flex-shrink-0">
-            <DialogTitle>{selectedEntry?.title}</DialogTitle>
+        <DialogContent aria-describedby={undefined} className="max-w-6xl w-[95vw] h-[90vh] max-h-[90dvh] flex flex-col p-0">
+          <DialogHeader className="border-b p-4 pr-12 shrink-0">
+            <DialogTitle>{localModel===null ? selectedEntry?.title : models[localModel]}</DialogTitle>
             {selectedEntry && <a href={toGeoGebraEmbed(selectedEntry.playground_url)} target="_blank" rel="noopener noreferrer" className="inline-flex w-fit items-center gap-1 pt-1 text-sm font-medium text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary">{t('Open in new tab', '在新标签页打开')}<ExternalLink aria-hidden="true" className="h-3.5 w-3.5" /></a>}
           </DialogHeader>
-          <div className="flex-1 p-4">
+          <div className="min-h-0 flex-1 overflow-auto p-4">
+            {localModel!==null && <PrecalculusModels key={localModel} model={localModel}/>}
             {selectedEntry && (
               <Suspense fallback={<div className="w-full h-full aspect-video bg-muted rounded-lg animate-pulse" />}>
                 <GeoGebraViewer
@@ -159,16 +165,16 @@ export default function Playground() {
 }
 
 // The whole card opens the model; the preview underneath is not interactive.
-function PlaygroundCard({ entry, onOpen }: { entry: PlaygroundEntry; onOpen: () => void }) {
+function PlaygroundCard({ entry, title, preview, onOpen }: { entry?: PlaygroundEntry; title?:string; preview?: React.ReactNode; onOpen: () => void }) {
   return (
     <button type="button" onClick={onOpen} className="group rounded-2xl p-2 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <div className="aspect-video overflow-hidden rounded-xl bg-muted ring-1 ring-border transition-shadow group-hover:ring-primary/50">
         {/* GeoGebraViewer only loads the heavy GeoGebra script once the preview scrolls into view. */}
-        <Suspense fallback={<div className="aspect-video h-full w-full animate-pulse bg-muted" />}>
+        {entry ? <Suspense fallback={<div className="aspect-video h-full w-full animate-pulse bg-muted" />}>
           <GeoGebraViewer embedUrl={toGeoGebraEmbed(entry.playground_url)} title={entry.title} className="pointer-events-none h-full w-full" />
-        </Suspense>
+        </Suspense> : preview}
       </div>
-      <p className="px-1 pb-1 pt-3 font-semibold text-foreground group-hover:text-primary">{entry.title}</p>
+      <p className="px-1 pb-1 pt-3 font-semibold text-foreground group-hover:text-primary">{entry?.title ?? title}</p>
     </button>
   );
 }

@@ -1,5 +1,7 @@
 // Student-facing Spanish UI. Course, question and video content stays in its source language.
 export const spanish: Readonly<Record<string, string>> = {
+  "Your scratch work": "Tus cálculos",
+  "Manual entry checks": "Validación de entrada manual",
   "Related skills": "Habilidades relacionadas",
   "Compare with": "Comparar con",
   "Vertex": "Vértice",

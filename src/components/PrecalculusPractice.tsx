@@ -7,7 +7,13 @@ import FilterChips from '@/components/FilterChips';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { mixedRound, practiceUnits } from '@/lib/practiceUnits';
-import { reviewData, type PracticeItem } from '@/lib/practiceFeedback';
+import { ArrowRight, Square } from 'lucide-react';
+import { QuestionBody, SavedAnswer } from '@/components/practice/PracticeQuestionParts';
+import { Card, CardContent } from '@/components/ui/card';
+import { usePracticeCapture } from '@/hooks/usePracticeCapture';
+import { unitDraft } from '@/lib/unitDraft';
+import type { SavedPracticeAnswer } from '@/lib/studentPractice';
+import type { PracticeItem } from '@/lib/practiceFeedback';
 import type { Track } from '@/lib/examPractice';
 
 function sample(size: number) {
@@ -26,6 +32,7 @@ export default function PrecalculusPractice({ track }: { track: Track }) {
   const [year, setYear] = useState(0);
   const units = practiceUnits(track,t,year);
   const topics = units.flatMap(unit => unit.topics);
+  const [roundKey,setRoundKey] = useState(0);
   const [round, setRound] = useState<number[]>([]);
   const questions: PracticeItem[] = topics.flatMap(group => group.questions.map(q => ({ ...q, title: group.title, code:group.code, skill:group.skill })));
   const paper = amc && year ? questions.map((_,i) => i).sort((a,b) => questions[a].number! - questions[b].number!) : [];
@@ -41,7 +48,10 @@ export default function PrecalculusPractice({ track }: { track: Track }) {
       </button>
     ))}
   </div>;
-  if (round.length) return <Session record={(id, ok) => record(round[id], ok)} track={track} items={round.map(i => questions[i])} close={() => setRound([])} />;
+  if (round.length) return <Session key={roundKey} practiceTopic={code=>{
+    setRound(questions.flatMap((q,i)=>q.code===code?[i]:[]));
+    setRoundKey(n=>n+1);
+  }} record={(id, ok) => record(round[id], ok)} track={track} items={round.map(i => questions[i])} close={() => setRound([])} />;
   return <section className="mb-24">
     {amc && <div className="mb-6 flex flex-wrap items-center gap-3">
       <span className="font-semibold">{t('Contest year', '竞赛年份')}</span>
@@ -105,120 +115,89 @@ export default function PrecalculusPractice({ track }: { track: Track }) {
   </section>;
 }
 
-function Session({ track, items, close, record }: { record: (id: number, ok: boolean) => void; track: Track; items: PracticeItem[]; close: () => void }) {
-  const { t } = useLanguage();
-  const pre = track === 'precalculus';
-  const [order, setOrder] = useState(items.map((_, i) => i));
-  const [results, setResults] = useState<boolean[]>([]);
-  const [index, setIndex] = useState(0);
-  const [draft, setDraft] = useState('');
-  const { language } = useLanguage();
-  const [translate, setTranslate] = useState(false);
-  const translated = language === 'zh' && translate;
-  const [notes, setNotes] = useState('');
-  const q = items[order[index]];
-  const info = reviewData(q,track,t);
-  const [retrying,setRetrying] = useState(false);
-  const [revealed,setRevealed] = useState(false);
+function Session({ track, items, close, record, practiceTopic }: {
+  track: Track; items: PracticeItem[]; close: () => void; record: (id:number, ok:boolean)=>void; practiceTopic:(code:string)=>void;
+}) {
+  const { t,language } = useLanguage();
+  const [order,setOrder] = useState(()=>items.map((_,i)=>i));
+  const [results,setResults] = useState<boolean[]>([]);
+  const [index,setIndex] = useState(0);
+  const [translate,setTranslate] = useState(false);
+  const [attempt,setAttempt] = useState<SavedPracticeAnswer|null>(null);
   const panel = useRef<HTMLElement>(null);
-  useEffect(() => {
-    panel.current?.scrollIntoView({ block: 'start' });
-  }, [index, order]);
-  const marked = index < results.length;
-  const missed = order.filter((_, i) => results[i] === false);
-  const last = index + 1 === order.length;
-  function grade(ok: boolean) {
-    if (!ok && (q.problem || q.choices) && !retrying) {
-      setRetrying(true);
-      setDraft('');
-      return;
-    }
-    record(order[index], ok);
-    setResults([...results, ok]);
-    if (pre) window.dispatchEvent(new CustomEvent('o2i:precal-answer', { detail: ok }));
+  const scratchpad = useRef<HTMLTextAreaElement>(null);
+  const [submittedNotes,setSubmittedNotes] = useState('');
+  const q = items[order[index]];
+  const {issued,info} = unitDraft(q,track,t);
+  const tracking = usePracticeCapture('preview',track,attempt ? undefined : issued,!!attempt,true);
+  const last = index+1 === order.length;
+  const missed = order.filter((_,i)=>results[i]===false);
+  const translated = language==='zh' && translate;
+  const renderText = (text:string) => <AmcText text={text} />;
+  const chosen = tracking.capture.selected;
+  const prompt = q.problem?.zh ?? [q.promptChinese,q.expression].join(' ');
+  const canTranslate = !!q.problem || !!q.method;
+  const displayed = translated && canTranslate ? {...issued,stem:prompt,
+    options:issued.options.map((o,i)=>({...o,text:q.problem?.translatedChoices?.[i] ?? o.text}))} : issued;
+  const translation = language!=='zh' ? null : canTranslate ?
+    <Button variant="outline" size="sm" aria-pressed={translate} onClick={()=>setTranslate(!translate)}>
+      {translated?t('Show English','切回英文'):t('Translate','显示中文翻译')}
+    </Button> :
+    <QuestionTranslation key={q.url} stem={issued.stem.replace(/\\\((.*?)\\\)/g,(_,tex)=>'$'+tex+'$')} options={[]} guide={q.promptChinese}/>;
+  useEffect(()=>{ panel.current?.scrollIntoView({block:'start'}); },[index,order,attempt]);
+  function submit() {
+    if (!chosen || attempt || tracking.capture.frozen || !tracking.ready) return;
+    const frozen = tracking.freeze();
+    setSubmittedNotes(scratchpad.current?.value.trim() ?? '');
+    const ok = frozen.selected===info.correct_option_key;
+    setAttempt({
+      id:q.url,selected_option_id:frozen.selected,correct_option_id:info.correct_option_key,
+      submitted_at:new Date().toISOString(),is_correct:ok,solution:info.solution,
+      elapsed_seconds:Math.floor(frozen.milliseconds/1000),selection_trajectory:frozen.trajectory,
+      timing_complete:frozen.complete,
+    });
+    record(order[index],ok);
+    setResults(previous=>[...previous,ok]);
+    if (track==='precalculus') window.dispatchEvent(new CustomEvent('o2i:precal-answer',{detail:ok}));
   }
-  function advance(retry?: number[]) {
-    setDraft('');
-    setNotes(''); setRetrying(false); setRevealed(false);
+  function advance(retry?:number[]) {
+    setSubmittedNotes('');
+    setAttempt(null);
     if (retry) { setResults([]); setOrder(retry); setIndex(0); }
-    else setIndex(index + 1);
+    else setIndex(index+1);
   }
-  return <section ref={panel} className="scroll-mt-24 mb-28 space-y-5 rounded-2xl border bg-card p-3 sm:p-6">
-    <div className="flex flex-wrap justify-between gap-3">
-      <button className="text-primary underline" onClick={close}>← {t('Practice by topic', '按知识点练习')}</button>
-      <span>{index+1} / {order.length}</span>
-    </div>
-    <div className="flex overflow-hidden" aria-hidden="true">{order.map((id,i) => <span key={id} className={`h-1.5 flex-1 rounded-full ${i < results.length ? 'bg-primary' : i === index ? 'bg-primary/40' : 'bg-muted'}`} />)}</div>
-    <div className="mx-auto max-w-3xl">
-    <div className="min-w-0 space-y-4">
-    <div aria-live="polite" className="space-y-2">
-      <p className="text-sm leading-relaxed text-muted-foreground">
-        {info.difficulty} · {info.calculator_policy.replace(/_/g,' ')} · {info.course_scope} · {t('Topic','知识点')} {q.code} · {q.title} · {t('Skill','技能')} {info.practice_skill_codes}
-      </p>
-      <p className="text-xs text-muted-foreground">{q.source}</p>
-      {!q.problem && !q.method && language === 'zh' && <QuestionTranslation key={q.url}
-        stem={[q.prompt,q.expression].join(' ').replace(/\\\((.*?)\\\)/g, (_, tex) => '$'+tex+'$')}
-        options={[]} guide={q.promptChinese} />}
-      {language === 'zh' && (q.problem || q.method) && <Button variant="outline" size="sm" aria-pressed={translate} onClick={() => setTranslate(!translate)}>
-        {translated ? t('Show English', '切回英文') : t('Translate', '显示中文翻译')}
-      </Button>}
-      {q.problem ? <div className="text-lg"><AmcText text={translated ? q.problem.zh : q.problem.stem} /></div> : <h2 className="text-lg font-medium"><AmcText text={q.prompt} /></h2>}
-      {translated && q.method && q.promptChinese && <p>{q.promptChinese}</p>}
-      {!q.problem && <div className="text-lg"><AmcText text={q.expression} /></div>}
-    </div>
-    {!q.problem ? <div className="grid gap-3">
-      {q.choices?.map((choice, i) => <button key={choice} aria-pressed={draft === choice} disabled={marked}
-        onClick={() => setDraft(choice)}
-        className={`flex min-w-0 items-center gap-4 rounded-xl border p-3 text-left focus-visible:ring-2 focus-visible:ring-ring ${marked && (results[index] || revealed) && choice === q.answer ? 'border-primary bg-primary/10' : draft === choice ? (marked ? 'border-destructive' : 'border-primary bg-primary/10') : 'hover:border-primary'}`}>
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-muted font-semibold">{'ABCD'[i]}</span>
-        <AmcText text={choice} />
-      </button>)}
-      <details><summary className="cursor-pointer text-sm text-muted-foreground">{t('Scratchpad', '草稿纸')}</summary>
-        <textarea className="mt-2 block w-full rounded-xl border bg-background p-3" aria-label={t('Scratchpad', '草稿纸')} rows={2} value={notes} onChange={e => setNotes(e.target.value)} />
-      </details>
-      {!q.choices && !marked && <div className="space-y-3">
-        {!draft ? <Button onClick={() => setDraft('reveal')}>{t('Show answer','查看答案')}</Button> : <>
-          <AmcText text={q.answer} />
-          <Button onClick={() => grade(true)}>{t('I got it right','我答对了')}</Button>
-          <Button variant="outline" onClick={() => grade(false)}>{t('Review later','需要复习')}</Button>
-        </>}
-      </div>}
-      {q.choices && !marked && <Button className="justify-self-start" disabled={!draft} onClick={() => grade(draft === q.answer)}>{t('Submit answer', '提交答案')}</Button>}
-    </div> : <div className="grid min-w-0 gap-3">
-      {(translated && q.problem.translatedChoices ? q.problem.translatedChoices : q.problem.choices).map((choice, i) => {
-        const letter = 'ABCDE'[i];
-        return <button key={letter} disabled={marked} aria-pressed={draft === letter}
-          onClick={() => setDraft(letter)}
-          className={`flex min-w-0 items-center gap-4 rounded-xl border p-3 text-left focus-visible:ring-2 focus-visible:ring-ring ${marked && (results[index] || revealed) && letter === q.answer ? 'border-primary bg-primary/10' : draft === letter ? (marked ? 'border-destructive' : 'border-primary bg-primary/10') : 'hover:border-primary'}`}>
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-muted font-semibold">{letter}</span>
-          <AmcText text={choice} />
-        </button>;
-      })}
-      {!marked && <Button className="justify-self-start" disabled={!draft} onClick={() => grade(draft === q.answer)}>{t('Submit answer','提交答案')}</Button>}
-      <p className="text-xs text-muted-foreground">© MAA AMC · {q.source} · {t('Educational use', '教学使用')}</p>
-    </div>}
-    {retrying && !marked && <div role="status" className="rounded-xl bg-muted p-4">
-      <strong>{t('Try again','再试一次')} · {t('Hint','提示')}</strong>
-      <p>{info.hint}</p>
-    </div>}
-    {marked && <div role="status" className="space-y-3 rounded-xl bg-muted p-4">
-      <p className="font-semibold">{results[index] ? t('Correct','正确') : t('Incorrect','错误')}</p>
-      {!results[index] && !revealed ? <>
-        <p>{t('Hint','提示')} · {info.hint}</p>
-        <Button variant="outline" onClick={() => setRevealed(true)}>{t('Show explanation','查看解析')}</Button>
-      </> : <>
-        <p className="font-medium">{t('Explanation','解析')}</p>
-        <p>{info.solution}</p>
-        {q.problem && !info.worked && <p className="text-sm text-muted-foreground">{t('Related skills','相关技能')} · {info.concepts}</p>}
-        <AmcText text={[info.correct_option_key,info.choice].filter(Boolean).join(' · ')} />
+  return <section ref={panel} className="mx-auto mb-28 max-w-5xl scroll-mt-24 space-y-5">
+    <header className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="text-xl font-semibold">{t('Topic','知识点')} {q.code} · {t('Answered','已答')} {results.length} / {order.length}</h2>
+      <Button variant="outline" onClick={close}><Square className="h-4 w-4"/>{t('End session','结束练习')}</Button>
+    </header>
+    {attempt && <div className="flex flex-wrap items-center gap-3">
+      {!last ? <Button onClick={()=>advance()}>{t('Next question','下一题')}<ArrowRight/></Button> : <>
+        <span>{t('Final score','本轮得分')} · {order.length-missed.length} / {order.length}</span>
+        {!!missed.length && <Button onClick={()=>advance(missed)}>{t('Review missed questions','错题重练')}</Button>}
+        <Button onClick={()=>advance(items.map((_,i)=>i))}>{t('Restart quiz','重新练习')}</Button>
       </>}
-      {marked && last && <p className="font-semibold">{t('Final score', '本轮得分')} · {order.length - missed.length} / {order.length}</p>}
     </div>}
-    {marked && <div className="flex flex-wrap gap-3">
-      {last && missed.length > 0 && <Button onClick={() => advance(missed)}>{t('Review missed questions', '错题重练')} · {missed.length}</Button>}
-      <Button onClick={() => advance(last ? items.map((_,i) => i) : undefined)}>{last ? t('Restart quiz', '重新练习') : t('Next problem', '下一题')}</Button>
-    </div>}
-    </div>
-    </div>
+    <Card><CardContent className="min-w-0 space-y-5 p-4 sm:p-5">
+      {attempt ? <>
+        {renderText(displayed.stem)}
+        {submittedNotes && <details>
+          <summary className="cursor-pointer text-sm text-muted-foreground">{t('Your scratch work','本题草稿')}</summary>
+          <p className="mt-2 whitespace-pre-wrap break-words rounded-xl bg-muted p-3 [overflow-wrap:anywhere]">{submittedNotes}</p>
+        </details>}
+        <SavedAnswer question={{...displayed,attempt:{...attempt,solution:info.solution}}} renderText={renderText} practiceTopic={()=>practiceTopic(q.code)} />
+      </> : <>
+        <QuestionBody question={displayed} selected={chosen} disabled={!tracking.ready || tracking.capture.paused}
+          onSelect={tracking.select} local={{translation,renderText}}/>
+        <details key={q.url}><summary className="cursor-pointer text-sm text-muted-foreground">{t('Scratchpad','草稿纸')}</summary>
+          <textarea ref={scratchpad} className="mt-2 block w-full rounded-xl border bg-background p-3" aria-label={t('Scratchpad','草稿纸')} rows={2}/>
+        </details>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button disabled={!chosen || !tracking.ready || tracking.capture.paused} onClick={submit}>{t('Submit answer','提交答案')}</Button>
+          <Button variant="outline" onClick={tracking.pause}>{tracking.capture.paused?t('Resume','继续'):t('Pause','暂停')}</Button>
+          <span className="text-sm tabular-nums text-muted-foreground">{Math.floor(tracking.capture.milliseconds/1000)} s</span>
+        </div>
+      </>}
+    </CardContent></Card>
   </section>;
 }

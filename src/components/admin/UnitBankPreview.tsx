@@ -1,4 +1,6 @@
-import { reviewData } from '@/lib/practiceFeedback';
+import { unitDraft } from '@/lib/unitDraft';
+import { manualQuestionSheets } from '@/lib/questionBankManual';
+import { validateQuestionBankSheets } from '@/lib/questionBankImport';
 import { useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { practiceUnits } from '@/lib/practiceUnits';
@@ -13,7 +15,8 @@ export default function UnitBankPreview() {
   const units = practiceUnits(track,t);
   const items = units[unit].topics.flatMap(topic => topic.questions.map(q => ({...q,title: topic.title,code:topic.code,skill:topic.skill})));
   const q = items[index];
-  const info = reviewData(q,track,t);
+  const {info,draft} = unitDraft(q,track,t);
+  const report = validateQuestionBankSheets(manualQuestionSheets(draft));
   const style = 'min-w-0 max-w-full rounded-lg border bg-background px-3 py-2';
   return <details className="mb-5 rounded-xl border bg-card p-4">
     <summary className="cursor-pointer font-semibold">{t('Practice library · read only','练习题库 · 只读')}</summary>
@@ -38,7 +41,10 @@ export default function UnitBankPreview() {
     {(q.problem?.choices ?? q.choices)?.map((choice,i) => <AmcText key={i} text={'ABCDE'[i]+'. '+choice} />)}
     <strong>{t('Correct answer','正确答案')}</strong>
     <AmcText text={q.answer} />
-    <p>{t('Hint','提示')} · {info.hint}</p>
-    <p>{t('Explanation','解析')} · {info.solution}</p>
+    <details>
+      <summary>{t('Manual entry checks','手动录题校验')} · {report.issues.length}</summary>
+      <ul>{report.issues.map((issue,i)=><li key={i}>{issue.field} · {issue.message}</li>)}</ul>
+    </details>
+    <AmcText text={info.solution} />
   </details>;
 }

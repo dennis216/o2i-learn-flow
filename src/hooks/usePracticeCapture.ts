@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { advanceCapture, emptyCapture, PRACTICE_CAPTURE_PREFIX, readCapture, selectCapture, type PracticeCapture } from '@/lib/practiceCapture';
 import type { IssuedPracticeQuestion } from '@/lib/studentPractice';
 
-export function usePracticeCapture(userId: string, sessionId: string, question: IssuedPracticeQuestion | undefined, blocked: boolean) {
+export function usePracticeCapture(userId: string, sessionId: string, question: IssuedPracticeQuestion | undefined, blocked: boolean, inMemory = false) {
   const current = useRef<PracticeCapture>(emptyCapture(false));
   const running = useRef(false), last = useRef(0), key = useRef('');
   const [capture, setCapture] = useState(current.current);
@@ -21,8 +21,14 @@ export function usePracticeCapture(userId: string, sessionId: string, question: 
   useEffect(() => {
     running.current = false;
     if (!question || question.attempt) {
-      if (question) { try { sessionStorage.removeItem(`${PRACTICE_CAPTURE_PREFIX}${userId}:${sessionId}:${question.version_id}`); } catch { /* Storage may be disabled. */ } }
+      if (question && !inMemory) { try { sessionStorage.removeItem(`${PRACTICE_CAPTURE_PREFIX}${userId}:${sessionId}:${question.version_id}`); } catch { /* Storage may be disabled. */ } }
       key.current = ''; setReadyVersion(''); return;
+    }
+    if (inMemory) {
+      key.current = '';
+      current.current = emptyCapture(true);
+      setCapture(current.current); setReadyVersion(question.version_id);
+      return () => { running.current = false; };
     }
     key.current = `${PRACTICE_CAPTURE_PREFIX}${userId}:${sessionId}:${question.version_id}`;
     let restored: PracticeCapture | null = null, fresh = false;
@@ -36,7 +42,7 @@ export function usePracticeCapture(userId: string, sessionId: string, question: 
     setCapture({ ...current.current }); setReadyVersion(question.version_id);
     // This ref always contains the current question's draft; cleanup preserves the final visible interval.
     return () => { running.current = false; };
-  }, [userId, sessionId, question?.version_id, question?.attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [inMemory, userId, sessionId, question?.version_id, question?.attempt]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const sync = () => {
       checkpoint();
