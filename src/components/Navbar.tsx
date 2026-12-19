@@ -1,3 +1,4 @@
+import PracticeLabel from '@/components/practice/PracticeLabel';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
@@ -47,22 +48,22 @@ export default function Navbar() {
   const PracticeMenu = ({ mobile = false }: { mobile?: boolean }) => mobile ? (
     <Collapsible>
       <CollapsibleTrigger asChild>
-        <Button variant="ghost" className="group w-full justify-start"><Target className="mr-2 h-4 w-4" />{t('Practice', '练习')}<ChevronDown aria-hidden="true" className="ml-auto h-4 w-4 transition-transform group-data-[state=open]:rotate-180" /></Button>
+        <Button variant="ghost" className="group w-full justify-start"><Target className="mr-2 h-4 w-4" /><PracticeLabel en="Practice" zh="练习" /><ChevronDown aria-hidden="true" className="ml-auto h-4 w-4 transition-transform group-data-[state=open]:rotate-180" /></Button>
       </CollapsibleTrigger>
       <CollapsibleContent className="space-y-1 pl-6 pt-1">
         {PRACTICE_LINKS.map(({ to, icon: Icon, label }) => (
-          <Link key={to} to={to} onClick={closeMobileMenu}><Button variant="ghost" className="w-full justify-start"><Icon className="mr-2 h-4 w-4" />{t(label[0], label[1])}</Button></Link>
+          <Link key={to} to={to} onClick={closeMobileMenu}><Button variant="ghost" className="w-full justify-start"><Icon className="mr-2 h-4 w-4" />{to === '/practice' ? <PracticeLabel en={label[0]} zh={label[1]} /> : t(label[0], label[1])}</Button></Link>
         ))}
       </CollapsibleContent>
     </Collapsible>
   ) : (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="group">{t('Practice', '练习')}<ChevronDown aria-hidden="true" className="ml-1 h-4 w-4 transition-transform group-data-[state=open]:rotate-180" /></Button>
+        <Button variant="ghost" className="group"><PracticeLabel en="Practice" zh="练习" /><ChevronDown aria-hidden="true" className="ml-1 h-4 w-4 transition-transform group-data-[state=open]:rotate-180" /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="glass-surface glass-menu min-w-[11rem] p-2">
         {PRACTICE_LINKS.map(({ to, icon: Icon, label }) => (
-          <DropdownMenuItem key={to} asChild className="cursor-pointer"><Link to={to}><Icon className="mr-2 h-4 w-4" />{t(label[0], label[1])}</Link></DropdownMenuItem>
+          <DropdownMenuItem key={to} asChild className="cursor-pointer"><Link to={to}><Icon className="mr-2 h-4 w-4" />{to === '/practice' ? <PracticeLabel en={label[0]} zh={label[1]} /> : t(label[0], label[1])}</Link></DropdownMenuItem>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>

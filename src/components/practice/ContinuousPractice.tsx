@@ -1,3 +1,4 @@
+import { calculusTopic } from '@/lib/calculusLabels';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Clock3, Square } from 'lucide-react';
@@ -47,7 +48,7 @@ export function ContinuousPractice({ initial, returnTo }: { initial: PracticeSes
 
   const answered = session.questions.filter(q => q.attempt).length;
   const last = session.questions.at(-1);
-  const scope = session.topic_id ? t(`Topic ${session.questions[0]?.topic.code ?? ''} practice`, `Topic ${session.questions[0]?.topic.code ?? ''} 练习`) : t('Free practice', '自由练习');
+  const scope = session.topic_id ? t(`Topic ${session.questions[0]?.topic.code ?? ''} practice`, `知识点 ${session.questions[0]?.topic.code ?? ''} 练习`) : t('Free practice', '自由练习');
   const reason = (id?: string) => continuousReasonText(session.continuous?.items.find(i => i.question_id === id)?.reason, language);
   const exhausted = session.next_result && !['issued', 'ended'].includes(session.next_result) && !question;
   return <div className="space-y-5">
@@ -67,7 +68,7 @@ export function ContinuousPractice({ initial, returnTo }: { initial: PracticeSes
       </CardContent></Card>
     </> : <>
       {exhausted ? <Card><CardContent className="space-y-4 p-5">
-        <h2 className="text-lg font-semibold">{session.next_result === 'topic_exhausted' ? t('This session has gone through every question in this Topic.', '这次练习已经把这个 Topic 的题都出过一遍了。')
+        <h2 className="text-lg font-semibold">{session.next_result === 'topic_exhausted' ? t('This session has gone through every question in this Topic.', '这次练习已经把这个知识点 的题都出过一遍了。')
           : session.next_result === 'all_exhausted' ? t('This session has gone through every question available here.', '这次练习已经把这里的题都出过一遍了。') : t('This session reached 100 questions.', '这次已经做满 100 题了。')}</h2>
         <div className="flex flex-wrap gap-2">
           {session.next_result === 'topic_exhausted' && returnTo && <Button asChild variant="outline"><Link to={returnTo}>{t('Watch the lesson', '回去看课')}</Link></Button>}
@@ -76,7 +77,7 @@ export function ContinuousPractice({ initial, returnTo }: { initial: PracticeSes
         </div>
       </CardContent></Card>
         : session.continuous?.stuck ? <Card role="status"><CardContent className="space-y-4 p-5">
-          <h2 className="text-lg font-semibold">{t('Four in a row were incorrect on this Topic.', '这个 Topic 已经连错四题了。')}</h2>
+          <h2 className="text-lg font-semibold">{t('Four in a row were incorrect on this Topic.', '这个知识点 已经连错四题了。')}</h2>
           <p>{t('Watching the lesson video or reading the solutions below may help before you continue.', '可以先看看课程视频或下面的解析，再继续。')}</p>
           <div className="flex flex-wrap gap-2">{returnTo && <Button asChild variant="outline"><Link to={returnTo}>{t('Watch the lesson', '回去看课')}</Link></Button>}<Button disabled={busy} onClick={next}>{t('Keep practicing', '继续练习')} <ArrowRight /></Button></div>
         </CardContent></Card>
@@ -104,15 +105,15 @@ function PracticeRecap({ session, returnTo }: { session: PracticeSession; return
     <section aria-label={t('By Topic', '按 Topic')} className="space-y-2">
       <h2 className="text-xl font-semibold">{t('By Topic', '按 Topic')}</h2>
       {!recap.topics.length && <p>{t('No answers were submitted in this session.', '这次没有答题。')}</p>}
-      <ul className="space-y-2">{recap.topics.map(topic => <li key={topic.topic_id} className="rounded border p-3"><p className="font-medium">{topic.topic_code} · {topic.topic_title}: {t(topicStatusLabel[topic.status], topicStatusLabelZh[topic.status])}</p><p className="text-sm text-muted-foreground">{topicStatusBasis(topic, language)}</p></li>)}</ul>
+      <ul className="space-y-2">{recap.topics.map(topic => <li key={topic.topic_id} className="rounded border p-3"><p className="font-medium">{topic.topic_code} · {calculusTopic(t, topic.topic_code, topic.topic_title)}: {t(topicStatusLabel[topic.status], topicStatusLabelZh[topic.status])}</p><p className="text-sm text-muted-foreground">{topicStatusBasis(topic, language)}</p></li>)}</ul>
     </section>
     <section aria-label={t('Questions to look at again', '需要再看看的题')} className="space-y-2">
       <h2 className="text-xl font-semibold">{t('Questions to look at again', '需要再看看的题')}</h2>
-      {wrong.length ? <><p className="text-sm text-muted-foreground">{t('These are also saved in Review.', '这些题在复习里也能找到。')}</p>{wrong.map(q => <details key={q.question_id} className="rounded border p-3"><summary className="cursor-pointer">Topic {q.topic.code} · {t(`Question ${q.position}`, `第 ${q.position} 题`)}</summary><MarkdownWithMath content={q.stem} strictMath className="mt-3 overflow-x-auto" /><SavedAnswer question={q} courseId={session.course_id} /></details>)}</> : <p>{t('No incorrect answers in this session.', '这次没有答错的题。')}</p>}
+      {wrong.length ? <><p className="text-sm text-muted-foreground">{t('These are also saved in Review.', '这些题在复习里也能找到。')}</p>{wrong.map(q => <details key={q.question_id} className="rounded border p-3"><summary className="cursor-pointer">{t('Topic', '知识点')} {q.topic.code} · {t(`Question ${q.position}`, `第 ${q.position} 题`)}</summary><MarkdownWithMath content={q.stem} strictMath className="mt-3 overflow-x-auto" /><SavedAnswer question={q} courseId={session.course_id} /></details>)}</> : <p>{t('No incorrect answers in this session.', '这次没有答错的题。')}</p>}
     </section>
     <section aria-label={t('Next step', '下一步')} className="space-y-3">
       <h2 className="text-xl font-semibold">{t('Next step', '下一步')}</h2>
-      {suggestion ? <p>{t(`Topic ${suggestion.topic_code} · ${suggestion.topic_title} could use more practice.`, `Topic ${suggestion.topic_code} · ${suggestion.topic_title} 还可以多练练。`)}</p> : <p>{t('The Topics you practiced look fairly steady or have no new questions left. Keep going with Free practice.', '你练过的 Topic 掌握得比较稳了，或者已经没有新题。可以接着自由练习。')}</p>}
+      {suggestion ? <p>{t(`Topic ${suggestion.topic_code} · ${calculusTopic(t, suggestion.topic_code, suggestion.topic_title)} could use more practice.`, `知识点 ${suggestion.topic_code} · ${calculusTopic(t, suggestion.topic_code, suggestion.topic_title)} 还可以多练练。`)}</p> : <p>{t('The Topics you practiced look fairly steady or have no new questions left. Keep going with Free practice.', '你练过的知识点 掌握得比较稳了，或者已经没有新题。可以接着自由练习。')}</p>}
       <div className="flex flex-wrap gap-2">
         {suggestion ? <Button asChild><Link to={continuousPracticePath({ topicId: suggestion.topic_id, courseId: suggestion.topic_id === session.topic_id ? session.course_id : null })}>{t(`Practice ${suggestion.topic_code}`, `练习 ${suggestion.topic_code}`)} <ArrowRight /></Link></Button>
           : <Button asChild><Link to={continuousPracticePath({})}>{t('Free practice', '自由练习')} <ArrowRight /></Link></Button>}
