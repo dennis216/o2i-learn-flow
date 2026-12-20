@@ -1,0 +1,1679 @@
+import { useEffect, useRef } from 'react';
+import {
+  has,
+  weather,
+  type IslandSave,
+  type Spot,
+  type Job,
+} from '@/lib/island';
+import { actor, item, duration, scenery } from './islandPixels';
+import { sceneryDetails, stamp } from '@/lib/islandDecor';
+import { useLanguage } from '@/contexts/LanguageContext';
+import { terrain, ornaments } from './islandTerrain';
+import { outposts } from '@/lib/islandAtlas';
+type Pt = { x: number; y: number };
+type Props = {
+  s: IslandSave;
+  season?: { season: number; holiday: string };
+  spots: Record<string, Spot>;
+  pins: string[];
+  goal: string;
+  open: (key: string) => void;
+  paused: boolean;
+  zoom: boolean;
+  current?: string;
+  choices?: React.ReactNode;
+  cover?: boolean;
+  walk?: number;
+  edit?: (x: number, y: number, valid: boolean) => void;
+  action?: Job;
+  settle?: () => void;
+  stations?: string[];
+  transition?: boolean;
+};
+const mapSize = (s: IslandSave) => (s.map ? 1024 : 2400);
+const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
+const clamp = (n: number, l: number, h: number) => Math.min(h, Math.max(l, n));
+const rand = (i: number) => Math.abs(Math.sin(i * 134.85 + 3) * 7643) % 1;
+export function IslandView({
+  s,
+  season = { season: 1, holiday: '' },
+  spots,
+  pins,
+  goal,
+  open,
+  paused,
+  zoom,
+  current,
+  choices,
+  walk = 0,
+  edit,
+  action,
+  settle,
+  stations = [],
+  transition,
+  cover,
+}: Props) {
+  const { t: translate } = useLanguage();
+  const player = useRef<HTMLSpanElement>(null),
+    prefs = s.style || {};
+  const view = cover
+    ? 460
+    : zoom
+      ? mapSize(s)
+      : [464, 560, 704][prefs.view ?? 1];
+  const badge = useRef<HTMLSpanElement>(null);
+  const journey = useRef<{ target: Pt; auto: string; queue: Pt[] }>(null);
+  const face = useRef(1);
+  const anchor = useRef<HTMLDivElement>(null);
+  const pending = useRef<Pt>(null);
+  const keysRef = useRef(new Set<string>());
+  const previousWalk = useRef(0);
+  const ref = useRef<HTMLCanvasElement>(null),
+    pos = useRef({ x: 243, y: 188 }),
+    lastMap = useRef(0),
+    lastTurn = useRef(s.attempts + s.turn),
+    fx = useRef(-5000);
+  useEffect(() => {
+    const el = ref.current,
+      ctx = el.getContext('2d'),
+      style = getComputedStyle(el);
+    const pal = style.getPropertyValue('--island-colors').trim().split(/\s+/);
+    const own = (id: string) => cover || has(s, id);
+    const map = s.map,
+      sky = weather(s.day, s.climate),
+      sea = map === 2;
+    const winter = season.season === 3;
+    if (!map) {
+      const colors = style
+        .getPropertyValue('--isle-season-' + season.season)
+        .trim()
+        .split(/\s+/);
+      if (colors.length === 6)
+        [pal[4], pal[5], pal[6], pal[7], pal[8], pal[28]] = colors;
+      if (winter) pal[11] = pal[28];
+    }
+    const entering = lastMap.current !== map;
+    if (entering) {
+      pos.current = map ? { x: 271, y: 213 } : { x: 242, y: 199 };
+      lastMap.current = map;
+    }
+    if (lastTurn.current !== s.attempts + s.turn) {
+      fx.current = performance.now();
+      lastTurn.current = s.attempts + s.turn;
+    }
+    const p = pos.current;
+    const busy = !!action || transition;
+
+    if (action) {
+      const a = spots[action.spot];
+      p.x = a.x - 15;
+      p.y = a.y + 1;
+      face.current = 1;
+    }
+    const w = el.width,
+      h = el.height;
+    const left = own('west') ? -825 : -665,
+      right = own('east') ? 1346 : 1190,
+      top = own('north') ? -772 : -640,
+      bottom = own('south') ? 422 : 281;
+    const base = document.createElement('canvas');
+    base.width = map ? 1600 : 2304;
+    base.height = map ? 1000 : 1344;
+    const bg = base.getContext('2d');
+    let c = bg;
+    function r(x: number, y: number, w: number, h: number, n: number) {
+      c.fillStyle = pal[n];
+      c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    }
+    function oval(x: number, y: number, a: number, b: number, n: number) {
+      for (let j = -b; j <= b; j++) {
+        const l = Math.round(a * Math.sqrt(1 - (j * j) / b / b));
+        r(x - l, y + j, l * 2 + 1, 1, n);
+      }
+    }
+    function shore(y: number) {
+      const edge = Math.max(0, 64 - Math.min(y - top, bottom - y));
+      return Math.round(
+        (edge * edge) / 59 + 3 * Math.sin(y / 12) + 2 * Math.sin(y / 7),
+      );
+    }
+    const forest: { x: number; y: number; i: number }[] = [];
+    function tree(x: number, y: number, i: number) {
+      if (c !== bg || map) return crown(x, y, i);
+      const m = bg.getTransform();
+      forest.push({ x: x + m.e - 880, y: y + m.f - 840, i });
+    }
+    function crown(x: number, y: number, i: number) {
+      oval(x, y, 15, 4, 6);
+      r(x - 4, y - 23, 8, 24, 1);
+      r(x - 2, y - 19, 4, 18, 2);
+      r(x - 5, y - 2, 11, 2, 1);
+      r(x - 3, y - 13, 2, 11, 3);
+      r(x + 1, y - 9, 1, 5, 1);
+      for (let j = 0; j < 4; j++) {
+        r(x - 4 - j, y - j, 2, 2, 2);
+        r(x + 3 + j, y - j, 2, 2, 1);
+      }
+      if (i % 5 === 2) {
+        for (let j = 0; j < 3; j++)
+          for (let d = 0; d < 17; d++) {
+            const width = Math.floor((d + 1) * (0.48 + j * 0.18));
+            r(
+              x - width,
+              y - 50 + j * 11 + d,
+              width * 2 + 1,
+              1,
+              d < 5 && winter ? 15 : d > 13 ? 4 : j % 2 ? 5 : 28,
+            );
+          }
+        return;
+      }
+      const a = i % 6 === 0 ? 24 : i % 3 === 0 ? 28 : 5;
+      for (const [u, v, d] of [
+        [0, -22, 12],
+        [9, -26, 10],
+        [-9, -27, 11],
+        [1, -31, 14],
+        [-2, -39, 9],
+      ]) {
+        oval(x + u, y + v, d + 1, d, 4);
+        oval(x + u, y + v - 2, d, d - 1, a);
+        oval(x + u - 2, y + v - 4, d - 3, d - 4, a + 1);
+        for (let j = 0; j < 10; j++)
+          r(
+            x + u - d + rand(i * 99 + j) * d * 1.6,
+            y + v - d + rand(j + 33) * d,
+            2,
+            2,
+            j % 3 ? a + 1 : a + 2,
+          );
+      }
+      if (winter) {
+        oval(x - 2, y - 44, 7, 3, 15);
+        oval(x + 7, y - 33, 5, 2, 15);
+        oval(x - 10, y - 26, 6, 2, 15);
+      }
+      if (i % 4 === 0 && !winter)
+        for (let j = 0; j < 6; j++)
+          r(x - 12 + rand(j) * 23, y - 17 - rand(j + 88) * 20, 3, 3, 20);
+    }
+    function rock(x: number, y: number, d: number) {
+      oval(x, y, d + 2, 4, 4);
+      oval(x, y - 4, d, 7, 16);
+      oval(x - 2, y - 6, d - 2, 5, 17);
+      r(x - d + 3, y - 10, d, 2, 18);
+    }
+    function hut(x: number, y: number) {
+      oval(x, y, 44, 8, 5);
+      r(x - 34, y - 43, 68, 44, 1);
+      for (let i = 0; i < 9; i++) {
+        r(x - 32, y - 39 + i * 4, 64, 3, 3);
+        r(x - 31, y - 39 + i * 4, 62, 1, 9);
+      }
+      for (const k of [-32, -10, 8, 29]) r(x + k, y - 43, 4, 44, 2);
+      r(x - 8, y - 25, 16, 26, 1);
+      r(x - 6, y - 23, 11, 22, 2);
+      r(x + 2, y - 12, 2, 2, 12);
+      for (const k of [-22, 20]) {
+        r(x + k - 7, y - 26, 15, 18, 1);
+        r(x + k - 5, y - 24, 11, 14, 12);
+        r(x + k, y - 24, 1, 14, 2);
+        r(x + k - 5, y - 18, 11, 1, 2);
+        r(x + k - 8, y - 9, 17, 4, 2);
+        for (let i = 0; i < 5; i++)
+          r(x + k - 7 + i * 3, y - 11, 3, 3, i % 2 ? 24 : 6);
+      }
+      r(x + 18, y - 70, 10, 26, 16);
+      r(x + 16, y - 71, 14, 4, 1);
+      for (let j = 0; j < 14; j++) {
+        const a = 24 + j;
+        r(x - a - 2, y - 64 + j * 2, a * 2 + 4, 5, 1);
+        r(
+          x - a,
+          y - 64 + j * 2,
+          a * 2,
+          2,
+          j % 3 ? (x === 265 ? (prefs.roof ?? 20) : 20) : 19,
+        );
+        for (let u = -a; u < a - 3; u += 7) r(x + u, y - 64 + j * 2, 2, 1, 21);
+      }
+      for (let i = 0; i < 3; i++) r(x - 10 - i, y + i * 3, 20 + i * 2, 2, 3);
+      if (own('flag')) {
+        r(x - 17, y - 86, 2, 24, 1);
+        r(x - 15, y - 86, 15, 9, 11);
+      }
+    }
+    function boat(x: number, y: number) {
+      oval(x, y + 3, 19, 4, 13);
+      r(x - 16, y - 4, 32, 5, 1);
+      r(x - 20, y - 7, 40, 4, 2);
+      r(x - 20, y - 7, 38, 1, 9);
+      r(x, y - 35, 2, 28, 1);
+      for (let i = 0; i < 22; i++) {
+        r(x + 2, y - 33 + i, i * 0.65, 1, i % 8 === 0 ? 12 : 15);
+        r(x - i * 0.65, y - 33 + i, i * 0.65, 1, 20);
+      }
+    }
+    function rabbit(x: number, y: number, time: number) {
+      // The shadow stays on the ground throughout the hop.
+      const leap = Math.max(0, Math.sin(time * 4));
+      const dir = Math.cos(time) > 0 ? 1 : -1;
+      x = Math.round(x);
+      oval(x, y, 4, 1, 6);
+      ctx.save();
+      ctx.translate(x, y - Math.round(leap * 2));
+      ctx.scale(dir, 1);
+      r(-4, -3, 2, 2, 15);
+      r(-3, -4, 6, 4, 18);
+      r(-3, -4, 6, 3, 15);
+      r(-2, -5, 4, 2, 15);
+      r(1, -6, 4, 4, 15);
+      r(2, -8, 1, 3, 15);
+      r(4, -9, 1, 4, 15);
+      r(4, -8, 1, 2, 26);
+      r(3, -5, 1, 1, 0);
+      r(5, -4, 1, 1, 25);
+      r(-2, -1, 2, 1, 15);
+      r(2, -1, 2, 1, 15);
+      ctx.restore();
+    }
+    bg.translate(map ? 512 : 880, map ? 540 : 840);
+    if (!map) {
+      for (let y = top - 8; y <= bottom + 8; y++) {
+        const e = shore(y),
+          u = left + e,
+          v = right - e;
+        for (const [i, n] of [
+          [-8, 13],
+          [-5, 14],
+          [-2, 15],
+          [0, 9],
+          [6, 10],
+          [12, 7],
+          [15, 8],
+        ]) {
+          if (y >= top + i && y <= bottom - i) r(u + i, y, v - u - 2 * i, 1, n);
+        }
+      }
+      // Scalloped beaches and small tidal pools along the southern shore.
+      for (let x = left + 72; x < right - 72; x++) {
+        const blend = Math.min(1, (Math.min(x - left, right - x) - 72) / 36);
+        const depth = 7 + 6 * Math.sin(x / 24) + 3 * Math.cos(x / 11);
+        for (const [dy, n, edge] of [
+          [-19, 7, -14],
+          [-16, 10, -11],
+          [-9, 9, -5],
+          [-3, 15, 1],
+          [0, 14, 3],
+          [3, 13, 6],
+          [10, 11, 9],
+        ]) {
+          const offset = Math.round(edge + blend * (dy - depth - edge));
+          r(x, bottom + offset, 1, 22 - offset, n);
+        }
+      }
+      for (let j = 0; j < 95; j++) {
+        const x = left + 80 + rand(j) * (right - left - 160);
+        r(
+          x,
+          bottom - 18 - Math.sin(x / 24) * 6 + rand(j + 93) * 6,
+          2,
+          1,
+          j % 2 ? 3 : 15,
+        );
+      }
+      // Old growth, open paths and a winding creek connect the seven field stations.
+      const trail = (x: number, y: number, u: number, v: number) => {
+        const length = Math.ceil(Math.hypot(u - x, v - y));
+        for (let i = 0; i <= length; i++) {
+          const d = i / length,
+            bend = 9 * Math.sin(d * Math.PI * 4);
+          const a = x + (u - x) * d + (bend * (y - v)) / length,
+            b = y + (v - y) * d + (bend * (u - x)) / length;
+          oval(a, b, 6, 4, 9);
+          oval(a, b, 5, 3, 10);
+          if (i % 7 === 0) r(a - 4, b - 3, 2, 1, 3);
+        }
+      };
+      const stops = Object.values(spots).filter((k) => k.map === 0);
+      // The tide line recedes between rocky headlands.
+      for (let x = left + 72; x < right - 72; x++) {
+        const taper = Math.min(1, (Math.min(x - left, right - x) - 72) / 44);
+        const offset = Math.round(
+          taper * (9 + 6 * Math.sin(x / 47) + 5 * Math.sin(x / 15)),
+        );
+        bg.clearRect(x, top - 8, 1, offset + 8);
+        for (const [dy, n] of [
+          [-8, 13],
+          [-5, 14],
+          [-2, 15],
+          [0, 9],
+          [6, 10],
+          [12, 7],
+          [15, 8],
+        ])
+          r(x, top + offset + dy, 1, 20 - dy, n);
+      }
+      for (let i = 0; i < 730; i++) {
+        const x = left + 38 + rand(i + 806) * (right - left - 76),
+          y = top + 50 + rand(i + 431) * (bottom - top - 96);
+        if (x > 46 && x < 486 && y > 20 && y < 284) continue;
+        if (x < left + shore(y) + 36 || x > right - shore(y) - 36) continue;
+        if (
+          y > -300 &&
+          y < 262 &&
+          Math.abs(x - 36 - Math.sin((y + 259) / 57) * 27) < 32
+        )
+          continue;
+        if (stops.some((a) => Math.hypot(x - a.x, y - a.y) < 42)) continue;
+        if (i % 4 === 0) rock(x, y, 5 + (i % 7));
+        else if (i % 3 === 0 || x < 50 || y < -240)
+          tree(x, y, x < 60 ? (i % 5) + 1 : y < -240 ? 4 : i % 7);
+        else {
+          oval(x, y, 16, 7, 7);
+          for (let j = 0; j < 14; j++) {
+            const a = x + rand(i * 37 + j) * 27 - 13,
+              b = y + rand(i + j) * 12 - 6;
+            r(a, b - 4, 1, 5, 5);
+            r(a - 1, b - 5, 3, 2, [12, 15, 25, 23][i % 4]);
+          }
+        }
+      }
+      for (let y = -259; y < 259; y++) {
+        const x = 36 + Math.sin((y + 259) / 57) * 27;
+        for (const [width, n] of [
+          [16, 5],
+          [14, 9],
+          [12, 14],
+          [10, 13],
+          [8, 11],
+        ])
+          r(x - width, y, width * 2, 1, n);
+        if (y % 7 === 0) r(x + Math.sin(y) * 8, y, 5, 1, 14);
+        if (y % 23 === 0) rock(x + 14, y, 4);
+      }
+      for (const [a, b] of [
+        ['ridge', 'wind'],
+        ['glade', 'ridge'],
+        ['wind', 'fern'],
+        ['fern', 'pressroom'],
+        ['pressroom', 'delta'],
+        ['glasshill', 'falls'],
+        ['orchid', 'glasshill'],
+        ['orchid', 'night'],
+        ['night', 'cliffs'],
+        ['rail', 'night'],
+        ['rail', 'pasture'],
+        ['pasture', 'saltern'],
+        ['saltern', 'cove'],
+        ['camp', 'tide'],
+        ['grove', 'dye'],
+        ['dye', 'delta'],
+        ['dye', 'nest'],
+        ['nest', 'glade'],
+        ['glade', 'falls'],
+        ['falls', 'ruins'],
+        ['ruins', 'camp'],
+        ['ruins', 'flowers'],
+        ['flowers', 'cliffs'],
+        ['cliffs', 'mill'],
+        ['mill', 'goat'],
+        ['goat', 'cove'],
+        ['farm', 'goat'],
+        ['rocks', 'flowers'],
+        ['duck', 'delta'],
+      ]) {
+        trail(spots[a].x, spots[a].y, spots[b].x, spots[b].y);
+      }
+      for (const j of [123, -190]) {
+        const x = 36 + Math.sin((j + 259) / 57) * 27;
+        for (let i = -5; i <= 5; i++) {
+          r(x + i * 5, j - 8, 4, 18, 2);
+          r(x + i * 5, j - 7, 4, 14, 3);
+        }
+        for (const v of [-10, 7]) {
+          r(x - 25, j + v, 55, 2, 1);
+          for (let i = -2; i <= 2; i++) r(x + i * 12, j + v - 3, 3, 6, 2);
+        }
+      }
+      for (const [x, y] of [[36, -261]]) {
+        oval(x, y - 16, 46, 20, 5);
+        oval(x, y - 16, 44, 19, 9);
+        oval(x, y - 16, 42, 17, 13);
+        oval(x, y - 16, 37, 15, 11);
+        for (let i = 0; i < 19; i++) {
+          const u = x - 32 + rand(i) * 64,
+            v = y - 25 + rand(i + 52) * 18;
+          r(u, v, 5, 1, 14);
+          if (i % 4 === 0) oval(u, v, 4, 2, 7);
+        }
+        for (let i = 0; i < 8; i++)
+          r(x - 40 + i * 2, y - 14 - (i % 4) * 3, 1, 13, 5);
+      }
+      for (let i = 0; i < 12; i++) {
+        rock(633 + i * 11, -271 + Math.sin(i) * 6, 13 + (i % 4));
+        rock(-21 + i * 10, -298 + Math.sin(i) * 4, 14);
+        const x = 268 + Math.sin((i * Math.PI) / 6) * 47,
+          y = -206 + Math.cos((i * Math.PI) / 6) * 26;
+        rock(x, y, 6);
+        r(x - 3, y - 13, 7, 10, 18);
+      }
+      r(264, -232, 8, 26, 16);
+      r(266, -232, 3, 24, 18);
+      for (let i = 0; i < 32; i++) {
+        const x = 608 + i * 4;
+        r(x, 110, 4, 3, 2);
+        if (i % 3 === 0) r(x, 105, 3, 11, 3);
+      }
+      for (let i = 0; i < 16; i++) {
+        r(643 + i * 4, -274, 2, 7 + (i % 4) * 3, 23);
+        r(644 + i * 4, -275, 1, 5, 14);
+      }
+      for (const k of [
+        'glade',
+        'falls',
+        'ruins',
+        'cliffs',
+        'mill',
+        'delta',
+        'cove',
+      ]) {
+        const a = spots[k];
+        r(a.x - 2, a.y - 21, 4, 22, 1);
+        r(a.x - 10, a.y - 23, 21, 14, 2);
+        r(a.x - 9, a.y - 22, 19, 12, 9);
+        bg.fillStyle = pal[1];
+        bg.font = 'bold 11px ' + style.fontFamily;
+        bg.fillText('∑', a.x - 4, a.y - 12);
+      }
+      for (let i = 0; i < 6; i++)
+        tree(-245 + i * 13, -234 - Math.sin(i) * 11, 28);
+      for (let i = 0; i < 12; i++) {
+        r(620 + i * 14, -92, 2, 19, 5);
+        r(619 + i * 14, -92, 4, 6, 9);
+      }
+      for (let i = 0; i < 24; i++) {
+        const x = 86 + rand(i) * 370,
+          y = 78 + rand(i + 13) * 147;
+        oval(
+          x,
+          y,
+          12 + Math.floor(rand(i) * 21),
+          5 + Math.floor(rand(i) * 7),
+          7,
+        );
+      }
+      for (let i = 0; i < 11500; i++) {
+        const y = top + 18 + rand(i) * (bottom - top - 36),
+          x = left + 20 + rand(i + 200) * (right - left - 40);
+        if (x < left + 18 + shore(y) || x > right - 18 - shore(y)) continue;
+        r(x, y, 1 + (i % 4), 1, i % 2 ? 7 : 6);
+        if (i % 12 === 0) {
+          r(x, y - 3, 1, 4, 5);
+          r(x - 1, y - 4, 3, 2, [15, 12, 24, 20][(i % 7) % 4]);
+          r(x, y - 5, 1, 2, 15);
+        }
+      }
+
+      for (const [x, y] of [
+        [164, 208],
+        [190, 90],
+        [298, 130],
+        [393, 206],
+        [305, 227],
+        [193, 228],
+        [156, 180],
+        [331, 102],
+        [404, 178],
+        [358, 228],
+        [125, 218],
+        [72, 158],
+      ]) {
+        for (let j = 0; j < 6; j++) {
+          const u = x + rand(j + x) * 22,
+            v = y + rand(j + y) * 10;
+          oval(u, v, 6, 5, 5);
+          oval(u, v - 2, 5, 4, 6);
+          r(u - 3, v - 6, 4, 2, 7);
+          r(u + 2, v - 3, 2, 2, j % 2 ? 12 : 24);
+        }
+      }
+      for (const [x, y] of [
+        [173, 113],
+        [200, 101],
+        [295, 97],
+        [320, 117],
+        [393, 138],
+        [407, 165],
+        [80, 231],
+        [104, 238],
+        [341, 215],
+        [377, 213],
+        [460, 118],
+      ])
+        tree(x, y, x % 13);
+      for (let i = 0; i < 13; i++) {
+        const x = 112 + i * 4,
+          y = 127 + Math.sin(i / 4) * 6 + i;
+        r(x, y, 2, 2, 2);
+        r(x + 2, y + 3, 2, 1, 2);
+      }
+      for (let i = 0; i < 14; i++) {
+        const x = 224 + Math.sin(i * 0.5) * 4 - i * 0.8,
+          y = 221 + i * 3;
+        r(x + (i % 2) * 3, y, 2, 2, 9);
+      }
+
+      if (own('track'))
+        for (let i = 0; i < 150; i++) {
+          const x = 99 + i,
+            y = 124 + i * 0.38 + Math.sin(i / 23) * 6;
+          r(x, y, 1, 6 + rand(i) * 4, 9);
+          r(x, y + 2, 1, 3, 10);
+        }
+      if (own('house'))
+        for (let i = 0; i < 177; i++) {
+          const x = 110 + i * 1.55,
+            y = 200 + Math.sin(i / 20) * 9;
+          r(x, y, 2, 10 + rand(i) * 4, 9);
+          r(x, y + 2, 2, 6 + rand(i) * 3, 10);
+          if (i % 7 === 0) r(x, y + 5, 2, 1, 3);
+        }
+      if (own('path'))
+        for (let j = 0; j < 23; j++) {
+          r(254 + Math.sin(j / 4) * 8, 114 + j * 5, 18, 4, 17);
+          r(255 + Math.sin(j / 4) * 8, 114 + j * 5, 15, 1, 18);
+        }
+      for (let j = 0; j < 18; j++) {
+        const x = 70 + j * 24;
+        if (Math.abs(x - 153) > 34 && Math.abs(x - 264) > 39)
+          tree(x, 58 + rand(j) * 17, j);
+      }
+      for (let j = 0; j < 9; j++)
+        if (j === 7) {
+          oval(92, 131, 6, 4, 2);
+          oval(92, 129, 5, 3, 9);
+        } else tree(66 + (j % 3) * 26, 83 + Math.floor(j / 3) * 24, j + 13);
+      for (let i = 0; i < 8; i++)
+        rock(388 + i * 10, 76 + rand(i) * 12, 8 + (i % 6));
+      if (own('pick')) {
+        oval(420, 78, 12, 12, 1);
+        r(409, 78, 23, 11, 0);
+      }
+      for (const [u, n] of [
+        [0, 6],
+        [2, 10],
+        [4, 13],
+        [7, 11],
+      ])
+        oval(114, 185, 40 - u, 22 - u, n);
+      for (let j = 0; j < 13; j++) {
+        const x = 84 + rand(j) * 56,
+          y = 173 + rand(j + 31) * 23;
+        r(x, y, 7, 1, 14);
+        if (j % 3 === 0) {
+          oval(x, y, 5, 2, 7);
+          r(x, y - 2, 3, 2, 25);
+        }
+      }
+      if (!own('bottle') && !action) item(r, 'bottle', 210, 266);
+      if (own('house')) hut(265, 106);
+      if (own('bench')) {
+        r(218, 158, 36, 13, 1);
+        for (let j = 0; j < 3; j++) r(219, 159 + j * 4, 34, 3, 3);
+        r(222, 154, 10, 6, 16);
+        r(245, 153, 4, 12, 2);
+      }
+      if (own('kiln')) {
+        oval(203, 151, 13, 15, 19);
+        r(190, 151, 27, 12, 2);
+        oval(203, 155, 7, 7, 1);
+        r(200, 153, 6, 6, 20);
+      }
+      if (own('pier'))
+        for (let j = 0; j < 14; j++) {
+          r(359, 239 + 4 * j, 26, 3, 2);
+          r(360, 239 + 4 * j, 24, 2, 3);
+          if (j % 4 === 0) {
+            r(357, 233 + 4 * j, 4, 9, 1);
+            r(383, 233 + 4 * j, 4, 9, 1);
+          }
+        }
+      if (own('field'))
+        for (let j = 0; j < 32; j++) {
+          const x = 333 + (j % 8) * 9,
+            y = 121 + Math.floor(j / 8) * 9;
+          r(x, y, 9, 9, 2);
+          r(x + 1, y + 1, 7, 7, s.watered ? 1 : 3);
+          if (s.planted || cover) {
+            r(x + 2, y, 5, 3, 5);
+            r(x + 3, y - 2, 2, 5, 7);
+            if ((s.day > s.planted && s.watered) || cover)
+              r(x + 3, y + 3, 3, 4, 21);
+          }
+        }
+      if (own('fence'))
+        for (let i = 0; i < 12; i++) {
+          r(330 + i * 7, 113, 7, 2, 1);
+          r(330 + i * 7, 109, 3, 10, 3);
+        }
+      if (own('orchard'))
+        for (let j = 0; j < 4; j++)
+          tree(428 + (j % 2) * 27, 135 + Math.floor(j / 2) * 28, 4);
+      if (own('hive'))
+        for (let j = 0; j < 4; j++) r(432, 183 - j * 4, 14, 3, 12);
+      if (own('coop')) hut(466, 224);
+      if (own('tower')) {
+        r(142, 25, 24, 44, 15);
+        r(142, 39, 24, 12, 20);
+        if (own('optic')) {
+          r(138, 14, 32, 12, 19);
+          r(146, 15, 16, 9, 12);
+        }
+      }
+      if (own('north')) {
+        bg.save();
+        bg.translate(0, -641);
+        for (let i = 0; i < 26; i++) {
+          const x = left + 91 + (right - left - 182) * rand(i + 190);
+          if (Math.abs(x - 266) > 22)
+            tree(x, -49 + rand(i + 90) * 25, (i % 3) + 28);
+        }
+        for (let j = 0; j < 20; j++) {
+          r(262 + Math.sin(j / 5) * 9, -64 + j * 5, 11, 5, 9);
+          r(263 + Math.sin(j / 5) * 9, -64 + j * 5, 3, 1, 3);
+        }
+        bg.restore();
+      }
+      if (own('north'))
+        for (let i = 0; i < 16; i++) tree(98 + i * 22, -21 + rand(i) * 21, i);
+      if (own('west')) {
+        bg.save();
+        bg.translate(-704, 0);
+        for (let i = 0; i < 23; i++)
+          tree(-80 + rand(i + 6) * 87, (i % 2 ? 78 : 261) + rand(i) * 25, i);
+        oval(-40, 155, 52, 61, 5);
+        oval(-40, 155, 49, 59, 13);
+        for (let j = 0; j < 22; j++) {
+          r(-51 + j * 5, 170, 4, 13, 2);
+          r(-51 + j * 5, 170, 4, 10, 3);
+          if (j % 4 === 0) r(-51 + j * 5, 166, 3, 8, 1);
+        }
+
+        for (let i = 0; i < 20; i++) {
+          const u = -68 + rand(i) * 47,
+            v = 127 + rand(i + 6) * 62;
+          oval(u, v, 5, 3, 6);
+          r(u, v - 2, 3, 3, 25);
+        }
+        bg.restore();
+      }
+      bg.save();
+      bg.translate(680, 0);
+      if (own('east'))
+        for (let j = 0; j < 11; j++) rock(563 + j * 5, 132 + rand(j) * 22, 13);
+      if (own('east')) {
+        for (let i = 0; i < 35; i++) {
+          const x = 522 + rand(i) * 114,
+            y = 182 + rand(i + 23) * 70;
+          if (i % 3) rock(x, y, 6 + (i % 4));
+          else tree(x, y, i);
+        }
+        for (let j = 0; j < 9; j++) tree(520 + j * 13, 70 + rand(j) * 20, j);
+        for (let j = 0; j < 15; j++)
+          r(502 + j * 7, 150 + Math.sin(j * 0.5) * 5, 6, 10, 17);
+      }
+      if (own('lookout')) {
+        hut(603, 142);
+        r(603, 73, 3, 43, 1);
+        r(585, 75, 39, 5, 2);
+        r(586, 70, 3, 17, 1);
+        r(620, 70, 3, 17, 1);
+      }
+      bg.restore();
+      if (own('south')) {
+        for (let i = 0; i < 16; i++)
+          tree(52 + rand(i) * 433, 327 + rand(i + 1) * 23, 3 * i);
+        for (let i = 0; i < 13; i++) r(272, 297 + i * 9, 14, 8, 3);
+        for (let i = 0; i < 18; i++) r(285, 386 + i * 2, 17, 1, 2);
+        boat(322, 411);
+        if (own('market'))
+          for (let j = 0; j < 3; j++) {
+            const x = 348 + j * 36;
+            r(x, 370, 30, 18, 1);
+            for (let i = 0; i < 6; i++)
+              r(x + i * 5, 359, 5, 16, i % 2 ? 20 : 15);
+            r(x, 381, 30, 3, 9);
+          }
+      }
+
+      if (own('south'))
+        for (let j = 0; j < 10; j++) tree(138 + j * 32, 362 + rand(j) * 13, j);
+      if (own('harbor')) hut(309, 369);
+      terrain(r, spots, own);
+      sceneryDetails(r, 0, own);
+      forest.sort((a, b) => a.y - b.y);
+      for (const a of forest) crown(a.x, a.y, a.i);
+      for (const [x, y] of [
+        [-78, 185],
+        [-212, 183],
+        [735, 228],
+      ])
+        for (let i = 0; i < 14; i++) {
+          const u = x + i * 3 - 20,
+            v = y - 4 + Math.sin(i * 0.7) * 4;
+          r(u, v - 6, 1, 7, 5);
+          r(u - 1, v - 9, 3, 4, i % 3 ? 9 : 3);
+        }
+    } else if (map === 1) {
+      r(44, 26, 462, 253, 1);
+      r(48, 30, 454, 64, 2);
+      for (let j = 0; j < 22; j++)
+        for (let i = 0; i < 11; i++) {
+          const x = 49 + i * 42,
+            y = 94 + j * 8;
+          r(x, y, 41, 7, 3);
+          r(x + 1, y, 38, 1, 9);
+          r(x + 3, y + 2, 1, 1, 2);
+        }
+      for (let i = 0; i < 12; i++) r(52 + i * 39, 31, 3, 61, 1);
+      r(251, 60, 34, 38, 16);
+      r(257, 69, 21, 27, 0);
+      if (own('stove')) {
+        r(260, 78, 15, 14, 20);
+        r(263, 83, 8, 9, 12);
+      }
+      if (own('bed')) {
+        r(125, 93, 54, 46, 1);
+        r(128, 96, 48, 38, 15);
+        r(128, 107, 48, 24, 11);
+        r(128, 107, 48, 4, 14);
+      }
+      if (own('rug')) {
+        r(193, 155, 141, 65, 19);
+        r(196, 158, 135, 59, 12);
+        r(198, 160, 131, 55, prefs.rug ?? 20);
+      }
+      if (own('window')) {
+        r(132, 42, 43, 35, 14);
+        r(152, 42, 3, 35, 1);
+        r(132, 58, 43, 3, 1);
+      }
+      r(363, 112, 54, 28, 1);
+      r(364, 112, 52, 19, 3);
+      r(368, 115, 21, 12, 15);
+      if (own('tank')) {
+        r(397, 74, 43, 38, 14);
+        r(399, 77, 39, 33, 11);
+      }
+
+      for (const x of [61, 325, 446]) {
+        r(x, 36, 46, 56, 1);
+        for (let j = 0; j < 3; j++) {
+          r(x + 2, 39 + j * 17, 42, 14, 2);
+          for (let i = 0; i < 7; i++)
+            r(
+              x + 4 + i * 6,
+              41 + j * 17 + rand(i) * 3,
+              4,
+              10,
+              [20, 9, 6, 11, 24][(i + j) % 5],
+            );
+        }
+      }
+      if (own('rug'))
+        for (let j = 0; j < 15; j++) {
+          r(202 + j * 9, 164, 5, 3, 9);
+          r(202 + j * 9, 208, 5, 3, 9);
+        }
+      for (const x of [90, 410]) {
+        r(x - 10, 213, 21, 19, 19);
+        r(x - 13, 211, 27, 5, 3);
+        for (let j = 0; j < 12; j++)
+          oval(
+            x + rand(j) * 24 - 12,
+            211 - rand(j + 2) * 26,
+            5,
+            7,
+            j % 2 ? 6 : 5,
+          );
+      }
+      r(215, 121, 93, 16, 1);
+      r(215, 114, 93, 18, 3);
+      r(220, 117, 27, 12, 15);
+      r(222, 120, 17, 2, 3);
+      r(222, 123, 11, 1, 3);
+      for (let j = 0; j < 4; j++) {
+        oval(275 + j * 6, 122, 5, 4, 20);
+        r(275 + j * 6, 117, 2, 3, 6);
+      }
+      if (own('bed')) {
+        r(134, 101, 36, 6, 14);
+        for (let j = 0; j < 5; j++) r(132 + j * 9, 114, 4, 4, 14);
+      }
+      r(254, 250, 40, 22, 9);
+    } else if (map === 2) {
+      for (const [x, y] of [
+        [231, 302],
+        [405, 38],
+        [114, 75],
+      ]) {
+        oval(x, y, 48, 35, 13);
+        oval(x, y, 43, 31, 9);
+        oval(x, y, 34, 26, 6);
+        tree(x, y, 8);
+      }
+      for (let i = 0; i < 15; i++)
+        r(364 + rand(i) * 43, 197 + rand(i + 32) * 31, 5, 8, i % 2 ? 24 : 21);
+      boat(427, 77);
+    } else {
+      oval(275, 154, 241, 135, 16);
+      oval(275, 154, 225, 122, 17);
+      for (let i = 0; i < 32; i++) rock(67 + i * 13, 65 + rand(i) * 19, 14);
+      for (let i = 0; i < 12; i++)
+        r(116 + i * 5, 85 + rand(i) * 16, 4, 14, i % 2 ? 25 : 14);
+
+      for (let j = 0; j < 140; j++) {
+        const x = 116 + rand(j + 4) * 300,
+          y = 94 + rand(j) * 141;
+        r(x, y, 2 + (j % 3), 1, 16);
+      }
+      for (let j = 0; j < 15; j++) {
+        r(208 + j * 10, 123, 5, 36, 2);
+        r(208 + j * 10, 122, 5, 1, 3);
+      }
+      r(197, 128, 171, 3, 16);
+      r(197, 151, 171, 3, 16);
+      for (let j = 0; j < 8; j++) {
+        const x = 99 + j * 46;
+        rock(x, 235 + Math.sin(j) * 9, 11);
+        r(x - 2, 203, 3, 27, 2);
+        r(x - 3, 197, 6, 9, 12);
+      }
+      oval(285, 195, 49, 22, 11);
+      for (let i = 0; i < 7; i++) rock(339 + i * 10, 104, 10);
+      if (own('drill')) r(370, 71, 6, 44, 12);
+    }
+
+    const startAt = performance.now();
+    let last = startAt,
+      frame = 0,
+      cx = 0,
+      cy = 0,
+      target: Pt = null,
+      auto = '',
+      locked = false;
+    if (journey.current && !busy && !paused && !current && !entering) {
+      target = journey.current.target;
+      auto = journey.current.auto;
+    }
+    const bridgeRoute: Pt[] = target ? journey.current.queue : [];
+    function route() {
+      bridgeRoute.length = 0;
+      if (map || !target) return;
+      const bank = (q: Pt) => q.x - (36 + Math.sin((q.y + 259) / 57) * 27);
+      if (
+        bank(p) * bank(target) >= 0 ||
+        Math.min(Math.abs(bank(p)), Math.abs(bank(target))) < 14
+      )
+        return;
+      const y = (p.y + target.y) / 2 < -36 ? -190 : 123;
+      const x = 36 + Math.sin((y + 259) / 57) * 27;
+      const side = Math.sign(bank(p));
+      bridgeRoute.push({ x: x - side * 26, y }, target);
+      target = { x: x + side * 26, y };
+    }
+    journey.current = null;
+    if (walk !== previousWalk.current && goal && !paused) {
+      auto = goal;
+      target = { x: spots[goal].x - 14, y: spots[goal].y + 1 };
+      route();
+      previousWalk.current = walk;
+    }
+    const keys = keysRef.current;
+    if (paused || busy) keys.clear();
+
+    const interact = (id: string) => {
+      if (!locked && id) {
+        locked = true;
+        open(id);
+      }
+    };
+    function key(e: KeyboardEvent) {
+      if (cover || paused || busy || e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (
+        [
+          'w',
+          'a',
+          's',
+          'd',
+          'arrowup',
+          'arrowdown',
+          'arrowleft',
+          'arrowright',
+          'e',
+        ].includes(k)
+      ) {
+        e.preventDefault();
+        if (k === 'e') {
+          if (edit) return;
+          if (!e.repeat)
+            interact(
+              pins
+                .filter((id) => dist(p, spots[id]) < 29)
+                .sort((a, b) => dist(p, spots[a]) - dist(p, spots[b]))[0],
+            );
+          return;
+        }
+        keys.add(k);
+        if (current) open('');
+        target = null;
+        auto = '';
+      }
+    }
+    function up(e: KeyboardEvent) {
+      keys.delete(e.key.toLowerCase());
+    }
+    function clear() {
+      keys.clear();
+    }
+    function tap(e: Pt) {
+      if (paused || cover || busy) return;
+      if (current) {
+        pending.current = { x: e.x, y: e.y };
+        open('');
+        return;
+      }
+      const box = el.getBoundingClientRect();
+      target = {
+        x: cx + ((e.x - box.left) * w) / box.width,
+        y: cy + ((e.y - box.top) * h) / box.height,
+      };
+      if (edit) {
+        const { x, y } = target;
+        target = null;
+        auto = '';
+        bridgeRoute.length = 0;
+        const inside =
+          map === 1
+            ? x > 63 && x < 485 && y > 111 && y < 259
+            : x > left + shore(y) + 14 &&
+              x < right - shore(y) - 14 &&
+              y > top + 43 &&
+              y < bottom - 10 &&
+              !(
+                Math.abs(x - 36 - 27 * Math.sin((y + 259) / 57)) < 20 &&
+                y >= -259 &&
+                y <= 259
+              ) &&
+              Math.hypot((x - 114) / 44, (y - 185) / 25) > 1 &&
+              !forest.some(
+                (a) => Math.abs(a.x - x) < 23 && y > a.y - 50 && y < a.y + 8,
+              );
+        edit(
+          x,
+          y,
+          inside &&
+            !Object.values(spots).some(
+              (a) =>
+                (a.map === map || a.map === 4) &&
+                Math.hypot(a.x - x, a.y - y) < 17,
+            ),
+        );
+        return;
+      }
+      const score = (key: string) =>
+        Math.min(
+          dist(target, spots[key]),
+          dist(target, { x: spots[key].x, y: spots[key].y - 10 }),
+          dist(target, { x: spots[key].x, y: spots[key].y - 39 }),
+        );
+      auto =
+        pins
+          .filter((k) => score(k) < 19)
+          .sort((a, b) => score(a) - score(b))[0] || '';
+      if (!auto && goal) {
+        const a = spots[goal];
+        if (
+          Math.abs(clamp(a.x, cx + 12, cx + w - 13) - target.x) < 20 &&
+          Math.abs(clamp(a.y - 39, cy + 12, cy + h - 12) - target.y) < 24
+        )
+          auto = goal;
+      }
+      if (auto) target = { x: spots[auto].x - 14, y: spots[auto].y + 1 };
+      route();
+    }
+    let anchoredWidth = 0;
+    function draw(now: number) {
+      const dt = Math.min(0.06, (now - last) / 1000),
+        time = now / 1000,
+        bob = Math.round(Math.sin(time * 4) * 2);
+      last = now;
+      const t = Math.max(0, Math.min(1, (now - startAt) / duration(action)));
+      if (busy && t >= 1) {
+        settle?.();
+        return;
+      }
+      const fade = Math.min(1, t * 5, (1 - t) * 5);
+      const held = (k: string) => +keys.has(k);
+      let dx = held('d') + held('arrowright') - held('a') - held('arrowleft'),
+        dy = held('s') + held('arrowdown') - held('w') - held('arrowup');
+      if (target) {
+        dx = target.x - p.x;
+        dy = target.y - p.y;
+      }
+      const len = Math.hypot(dx, dy);
+      if (!paused && !busy && len) {
+        if (dx) face.current = Math.sign(dx);
+        const speed = Math.min(
+          target ? len : 100,
+          dt *
+            [0.85, 1.25, 1.75][prefs.speed ?? 1] *
+            (sea
+              ? 114
+              : target && len > 160
+                ? 216
+                : sky === 2 && !own('coat')
+                  ? 56
+                  : 89),
+        );
+        const ny = clamp(
+          p.y + (dy * speed) / len,
+          map ? 83 : top + 26,
+          map ? 260 : bottom - 4,
+        );
+        const e = shore(ny);
+        const nx = clamp(
+          p.x + (dx * speed) / len,
+          map ? 76 : left + e + 4,
+          map ? 470 : right - e - 4,
+        );
+        if (dt > 0 && target && p.x === nx && p.y === ny) {
+          target = null;
+          auto = '';
+        }
+        p.x = nx;
+        p.y = ny;
+      }
+      if (target && dist(p, target) < 4) {
+        target = bridgeRoute.shift() || null;
+        if (!target) interact(auto);
+      }
+      cx =
+        zoom && !cover
+          ? map
+            ? -237
+            : -930
+          : cover
+            ? 43
+            : Math.round(
+                clamp(p.x, map ? 240 : left + 203, map ? 310 : right - 203) -
+                  w / 2,
+              );
+      cy =
+        zoom && !cover
+          ? map
+            ? -132
+            : -851
+          : cover
+            ? 24
+            : Math.round(
+                clamp(p.y, map ? 142 : top + 107, map ? 191 : bottom - 83) -
+                  h * 0.51,
+              );
+      if (current && anchor.current && anchoredWidth !== el.clientWidth) {
+        const marker = spots[current];
+        const rx = clamp((marker.x - cx) / w, 0, 1),
+          ry = clamp((marker.y - cy - 12) / h, 0, 1);
+        const node = anchor.current;
+        node.style.setProperty('--spot-x', rx * 100 + '%');
+        const top = clamp(
+          ry * el.clientHeight - node.offsetHeight / 2,
+          5,
+          el.clientHeight - node.offsetHeight - 5,
+        );
+        node.style.top = top + 'px';
+        node.style.setProperty(
+          '--pin',
+          clamp(ry * el.clientHeight - top, 12, node.offsetHeight - 12) + 'px',
+        );
+        anchoredWidth = el.clientWidth;
+        node.dataset.align = rx > 0.5 ? 'left' : 'right';
+      }
+      c = ctx;
+      const ease = fade * fade * (3 - 2 * fade);
+      const scale =
+        action && prefs.zoomFx !== false ? 1 + ease * (zoom ? 2.8 : 1.35) : 1;
+      ctx.imageSmoothingEnabled = false;
+      ctx.setTransform(
+        scale,
+        0,
+        0,
+        scale,
+        Math.round(
+          -cx + -p.x * (scale - 1) + ease * (cx + w / 2 - p.x) * +!!action,
+        ),
+        Math.round(
+          -cy + -p.y * (scale - 1) + ease * (cy + h / 2 - p.y) * +!!action,
+        ),
+      );
+      r(cx, cy, w, h, map === 1 || map === 3 ? 0 : sky === 2 ? 16 : 11);
+      if (map === 0 || sea)
+        for (let i = 0; i < 440; i++) {
+          const x = rand(i) * 900 - 160 + Math.sin(i + time) * 4,
+            y = rand(i + 78) * 600 - 140;
+          r(x, y, 3 + (i % 10), 1, i % 3 ? 13 : 14);
+          if (i % 5 === 0) r(x + 2, y - 1, 3, 1, 14);
+        }
+      ctx.drawImage(base, map ? -512 : -880, map ? -540 : -840);
+      if (map === 1) sceneryDetails(r, 1, own);
+      const decor = (s.designs || []).filter((d) => d.map === map);
+      for (const d of decor) if (d.y <= p.y) stamp(r, d.id, d.x, d.y, 2);
+      if (!map) {
+        for (let i = 0; i < 12; i++) {
+          r(12 + i * 4, -305, 4, 29, i % 3 ? 13 : 14);
+          r(12 + i * 4, -305 + ((time * 40 + i * 7) % 22), 2, 6, 15);
+          oval(12 + i * 4, -276 + Math.sin(time * 5 + i) * 2, 5, 3, 14);
+          const y = Math.round(-258 + ((i * 43 + time * 27) % 510));
+          r(33 + Math.sin((y + 259) / 57) * 27, y, 6, 1, 15);
+        }
+        ctx.save();
+        ctx.translate(7, -270);
+        ctx.rotate(time * (own('study1') ? 1.3 : 0.23));
+        for (let i = 0; i < 8; i++) {
+          ctx.rotate(Math.PI / 4);
+          r(0, -16, 2, 16, 1);
+          r(-5, -18, 12, 4, 2);
+          r(-5, -18, 12, 1, 9);
+        }
+        oval(0, 0, 4, 4, 1);
+        oval(0, 0, 2, 2, 12);
+        ctx.restore();
+        for (let j = 0; j < 4; j++) {
+          const x = 540 + Math.sin(0.5 * time + j * 23) * 41,
+            y = -158 + Math.cos(time + j) * 17;
+          r(x, y, 2, 4, 0);
+          r(x - 2, y + bob, 3, 2, 25);
+          r(x + 2, y + bob, 3, 2, 12);
+        }
+        for (let i = 0; i < 18; i++)
+          r(
+            268 + Math.sin(s.turn * 0.3) * i,
+            -206 - Math.cos(s.turn * 0.3) * i,
+            3,
+            2,
+            16,
+          );
+        r(730, -126, 2, 44, 1);
+        for (let i = 0; i < 14; i++)
+          r(
+            732 + i,
+            -126 + Math.sin(i * 0.4 + time * 5) * 2,
+            1,
+            10 - i * 0.5,
+            20,
+          );
+        for (let i = 0; i < 14; i++) {
+          const u =
+            left +
+            100 +
+            rand(i + 616) * (right - left - 200) +
+            Math.sin(time * 0.5 + i) * 3;
+          const v = bottom + 11 + rand(i + 921) * 16 + Math.sin(i + time) * 2;
+          r(u, v, 7, 1, 13);
+          r(u + 2, v - 1, 3, 1, 14);
+        }
+        if (own('path') || own('house'))
+          for (let j = 0; j < 4; j++) {
+            const u = 242 + 41 * (j % 2),
+              v = 129 + Math.floor(j / 2) * 34;
+            r(u - 1, v - 12, 3, 13, 1);
+            r(u - 3, v - 14, 7, 7, 2);
+            r(u - 2, v - 13, 5, 4, s.turn > 8 ? 12 : 9);
+            r(u - 4, v - 15, 9, 2, 1);
+            if (s.turn > 8) {
+              ctx.globalAlpha = 0.18;
+              oval(u, v - 10, 10 + bob, 10 + bob, 12);
+              ctx.globalAlpha = 1;
+            }
+          }
+        if (own('dogFeed') && !action) {
+          for (let i = 0; i < 3; i++) r(188 + i * 2, 191, 2, 1, 9);
+        }
+      }
+      if (!map && s.turn >= 9 && own('house')) {
+        const glow = ctx.createRadialGradient(265, 106, 2, 265, 106, 56);
+        glow.addColorStop(0, pal[12]);
+        glow.addColorStop(1, pal[12] + '00');
+        ctx.globalAlpha = 0.48;
+        ctx.fillStyle = glow;
+        ctx.fillRect(209, 50, 112, 112);
+        ctx.globalAlpha = 1;
+      }
+      if (map === 3 && action?.spot === 'music')
+        for (let j = 0; j < 4; j++) {
+          const x = p.x + 8 + j * 7,
+            y = p.y - ((t * 38 + j * 9) % 38);
+          oval(x, y, 2, 1, 14);
+          r(x + 1, y - 6, 1, 6, 15);
+          r(x + 1, y - 6, 3, 2, 15);
+        }
+      if (!map) {
+        for (const [j, k] of [
+          'glade',
+          'falls',
+          'ruins',
+          'cliffs',
+          'mill',
+          'delta',
+          'cove',
+        ].entries()) {
+          const a = spots[k];
+          if (own('study' + j)) {
+            oval(a.x, a.y - 28, 4, 4, 12);
+            oval(a.x, a.y - 29, 2, 2, 15);
+            ctx.globalAlpha = 0.24;
+            oval(a.x, a.y - 28, 9 + bob, 9 + bob, 12);
+            ctx.globalAlpha = 1;
+          }
+        }
+        if (own('house')) {
+          ornaments(r, season.holiday, 309, 104, time);
+          if (season.holiday === 'snow') {
+            for (let j = 0; j < 15; j++)
+              r(
+                230 + j * 5,
+                74 + Math.sin(j * 0.6) * 3,
+                3,
+                3,
+                [12, 20, 14][j % 3],
+              );
+            r(241, 52, 48, 3, 15);
+          }
+        }
+        ornaments(r, season.holiday, 219, 172, time);
+      } else if (map === 1) ornaments(r, season.holiday, 338, 118, time);
+      for (const k of stations) {
+        if (outposts.includes(k)) continue;
+        const a = spots[k];
+        if (
+          a.map === map &&
+          ![
+            'glade',
+            'falls',
+            'ruins',
+            'cliffs',
+            'mill',
+            'delta',
+            'cove',
+          ].includes(k)
+        )
+          scenery(r, own, k, a.x, a.y, time, dist(p, a) < 29);
+      }
+      if (!map) {
+        const chop = action?.id === 'chop';
+        if (!own('chop') || chop) {
+          ctx.save();
+          ctx.translate(93, 131);
+          if (chop) {
+            const fall = Math.max(0, (t - 0.59) / 0.41);
+            ctx.rotate(fall * fall * 1.5 + Math.sin(t * 79) * 0.04);
+            ctx.globalAlpha = 1 - fall ** 4;
+          }
+          tree(0, 0, 20);
+          ctx.restore();
+        }
+        if (!action && own('bottle')) item(r, 'stick', 106, 136);
+        if (!action && own('bottle')) item(r, 'shell', 209, 267);
+        if (own('wreath')) {
+          oval(264, 90, 6, 6, 5);
+          oval(264, 90, 4, 4, 2);
+          r(262, 92, 5, 3, 24);
+        }
+        if (own('promise')) boat(330, 284 + bob);
+        if (own('north')) {
+          ctx.save();
+          ctx.translate(266, -703);
+          if (action?.id === 'cedar')
+            ctx.rotate(Math.max(0, (t - 0.59) / 0.41) ** 2 * 1.5);
+          tree(0, 0, 8);
+          ctx.restore();
+        }
+        if (action?.id === 'releaseBird') {
+          const x = p.x + 15 + 65 * t,
+            y = p.y - 16 - 55 * t;
+          r(x, y, 7, 4, 0);
+          for (let i = 0; i < 7; i++)
+            r(x + i, y - i * Math.sin(t * 40), 2, 2, 15);
+        }
+      }
+      if (map === 1) {
+        if (own('curtain'))
+          for (const i of [212, 290])
+            for (let j = 0; j < 5; j++)
+              r(i + 3 * j, 47, 3, 31 + bob, j % 2 ? 22 : 24);
+        if (own('quilt'))
+          for (let j = 0; j < 18; j++)
+            r(
+              133 + (j % 6) * 6,
+              111 + Math.floor(j / 6) * 6,
+              6,
+              6,
+              j % 2 ? 23 : 25,
+            );
+        if (own('cushion')) oval(149, 103, 13, 4, 25);
+      }
+      if (!map) {
+        if (own('boat')) boat(397, 275 + bob);
+
+        if (action?.id === 'hunt' || !own('hunt') || s.turn % 2 === 0)
+          rabbit(160 + Math.sin(time) * 11, 145, time);
+        if (!own('bottle') && !action) {
+          r(212, 251 + bob, 1, 7, 15);
+          r(209, 254 + bob, 7, 1, 15);
+        }
+        if (own('bell')) {
+          r(393, 222, 3, 25, 1);
+          r(383, 222, 13, 2, 1);
+          r(383, 225, 7, 7, 12);
+        }
+        if (own('rescue')) {
+          oval(356, 235, 5, 3, 5);
+          r(353, 224, 7, 11, 19);
+          r(353, 218, 7, 7, 10);
+          r(352, 216, 9, 3, 0);
+          r(354, 220, 1, 2, 1);
+          r(358, 220, 1, 2, 1);
+        }
+        if (own('bloom'))
+          for (let i = 0; i < 15; i++)
+            r(
+              420 + rand(i) * 35,
+              172 + rand(i + 4) * 14,
+              4,
+              4,
+              i % 2 ? 25 : 12,
+            );
+        if (own('wall')) for (let i = 0; i < 16; i++) rock(90 + i * 4, 44, 5);
+        if (own('pump')) {
+          r(141, 195, 5, 15, 16);
+          r(137, 193, 15, 4, 17);
+          r(138, 197, 2, 8 + bob, 14);
+        }
+        if (own('roof')) {
+          r(238, 60, 53, 2, 16);
+          r(231, 71, 65, 2, 16);
+        }
+        if (own('trap')) {
+          r(340, 254, 10, 8, 2);
+          for (let i = 0; i < 4; i++) r(341 + i * 2, 254, 1, 8, 9);
+        }
+        if (own('mast') && !own('boat')) r(390, 228, 2, 27, 2);
+        if (own('hull') && !own('boat')) r(384, 253, 21, 6, 2);
+
+        rabbit(275 + Math.sin(time * 0.72) * 14, 244, time * 0.72);
+        if (own('hen'))
+          for (let i = 0; i < 3; i++) {
+            const x = 421 + i * 11 + Math.sin(time * 0.8 + i) * 8;
+            oval(x, 216 + bob, 4, 4, 15);
+            r(x + 2, 210 + bob, 4, 5, 15);
+            r(x + 2, 209 + bob, 4, 2, 20);
+            r(x + 6, 212 + bob, 2, 2, 12);
+          }
+        if (own('fire')) {
+          oval(241, 171, 9, 5, 1);
+          r(237, 164 + bob, 8, 9, 20);
+          r(240, 168, 4, 5, 12);
+        }
+        if (own('house'))
+          for (let j = 0; j < 5; j++)
+            oval(287 + Math.sin(time + j) * 3, 32 - j * 5 + bob, 2 + j, 2, 18);
+        if (own('windmill')) {
+          r(415, 155, 5, 40, 2);
+          for (let i = 0; i < 4; i++) {
+            ctx.save();
+            ctx.translate(417, 155);
+            ctx.rotate(time + (i * Math.PI) / 2);
+            r(1, 0, 5, 21, 15);
+            ctx.restore();
+          }
+        }
+        for (let j = 0; j < 11; j++) {
+          const u = 74 + j * 34 + Math.cos(time + j) * 9,
+            v = 121 + Math.sin(time * 0.6 + j) * 65;
+          r(u, v, 1, 3, 1);
+          r(u - 2, v + bob, 2, 2, 15);
+          r(u + 1, v + bob, 2, 2, 12);
+        }
+        if (own('light')) {
+          ctx.globalAlpha = 0.25;
+          for (let j = 0; j < 85; j++)
+            r(154 + j, 19 + j * Math.sin(time) * 0.6, 2, 3 + j * 0.35, 12);
+          ctx.globalAlpha = 1;
+        }
+        if (own('festival'))
+          for (let j = 0; j < 24; j++)
+            r(128 + j * 11, 87 + Math.sin(j) * 5, 5, 7, j % 2 ? 20 : 12);
+      }
+      if (map === 1 && own('tank'))
+        r(417 + Math.sin(time) * 12, 93 + bob, 6, 3, 21);
+      if (sea)
+        for (let i = 0; i < 13; i++) {
+          const x = 102 + rand(i) * 307 + Math.sin(time + i) * 22,
+            y = 113 + rand(i + 2) * 161;
+          oval(x, y, 5, 2, 13);
+          r(x - 7, y - 2, 3, 5, 13);
+          r(x + 3, y - 1, 1, 1, 0);
+        }
+      if (sea) boat(p.x, p.y + bob);
+      if (!sea || action) {
+        ctx.save();
+        ctx.translate(Math.round(p.x), Math.round(p.y) + (sea ? bob - 4 : 0));
+        ctx.scale(face.current, 1);
+        if (!sea) oval(0, 0, 7, 2, 4);
+        actor(r, action, t, len ? bob : 0, own('coat'), own('tie'), prefs);
+        ctx.restore();
+      }
+      if (!map && !cover && own('rescue') && prefs.follow !== false && !busy) {
+        ctx.save();
+        ctx.translate(Math.round(p.x - face.current * 24), Math.round(p.y + 3));
+        ctx.scale(face.current, 1);
+        actor(r, undefined, 0, len ? -bob : 0, true, true);
+        r(-6, -23, 11, 5, 16);
+        r(-7, -19, 14, 2, 11);
+        r(4, -7, 5, 6, 12);
+        ctx.restore();
+      }
+      for (const d of decor) if (d.y > p.y) stamp(r, d.id, d.x, d.y, 2);
+      if (!map && !busy) {
+        // Only redraw foreground pixels that intersect the moving actors.
+        const subjects = [
+          p,
+          { x: 160 + Math.sin(time) * 11, y: 145 },
+          { x: 275 + Math.sin(time * 0.72) * 14, y: 244 },
+        ];
+        if (own('rescue') && prefs.follow !== false)
+          subjects.push({ x: p.x - face.current * 24, y: p.y + 3 });
+        for (const a of forest) {
+          if (
+            !subjects.some(
+              (q) => q.y < a.y && a.y - q.y < 52 && Math.abs(a.x - q.x) < 29,
+            )
+          )
+            continue;
+          ctx.globalAlpha =
+            Math.abs(a.x - p.x) < 22 && p.y < a.y && a.y - p.y < 50 ? 0.48 : 1;
+          crown(a.x, a.y, a.i);
+          ctx.globalAlpha = 1;
+        }
+      }
+      if (player.current) {
+        player.current.style.left = ((p.x - cx) / w) * 100 + '%';
+        player.current.style.top = ((p.y - cy - 26) / h) * 100 + '%';
+      }
+      if (target) {
+        const x = target.x,
+          y = target.y + bob - 14;
+        oval(x, target.y, 5, 2, 4);
+        oval(x, target.y, 3, 1, 12);
+        for (let i = 0; i < 9; i++) {
+          r(x - i, y - i, i * 2 + 1, 5, 0);
+          r(
+            x - i + 1,
+            y - i - 1,
+            Math.max(1, i * 2 - 1),
+            3,
+            prefs.pointer ?? 12,
+          );
+        }
+        r(x - 3, y - 15, 7, 9, 0);
+        r(x - 2, y - 14, 5, 9, prefs.pointer ?? 12);
+        r(x - 1, y - 13, 2, 6, 15);
+      }
+      if (
+        !map &&
+        len &&
+        !busy &&
+        p.y > -259 &&
+        p.y < 257 &&
+        Math.abs(p.y - 123) > 9 &&
+        Math.abs(p.y + 190) > 9 &&
+        Math.abs(p.x - 36 - 27 * Math.sin((p.y + 259) / 57)) < 12
+      ) {
+        for (let i = 0; i < 6; i++)
+          r(p.x - 8 + 3 * i, p.y - ((time * 19 + i * 3) % 5), 2, 1, 14);
+      }
+      if (!map || sea) {
+        ctx.globalAlpha = sky === 2 ? 0.28 : s.turn >= 9 ? 0.22 : 0;
+        r(cx, cy, w, h, 0);
+        ctx.globalAlpha = 1;
+        if (!map && season.season !== 1 && prefs.particles !== false) {
+          for (let j = 0; j < (winter ? 135 : 42); j++) {
+            const x =
+              cx +
+              ((rand(j) * w +
+                time * (winter ? 8 : 14) +
+                Math.sin(time + j) * 7) %
+                w);
+            const y = cy + ((rand(j + 78) * h + time * (winter ? 26 : 13)) % h);
+            r(
+              x,
+              y,
+              1 + (j % 2),
+              winter ? 2 : 1,
+              winter ? 15 : season.season === 2 ? 21 : 26,
+            );
+          }
+        }
+        if (sky && !winter && prefs.particles !== false)
+          for (let i = 0; i < 110; i++) {
+            const x = cx + ((rand(i) * w + time * sky * 74) % w),
+              y = cy + ((rand(i + 9) * h + time * 180) % h);
+            r(x, y, 1, 4, 14);
+            if (sky === 2) r(x + 1, y + 4, 2, 4, 14);
+          }
+      }
+      const age = (now - fx.current) / 700;
+      if (age < 1)
+        for (let j = 0; j < 14; j++)
+          r(
+            p.x + Math.sin(j * 7) * age * 20,
+            p.y - 11 - age * 31 + Math.cos(j) * 10,
+            2,
+            2,
+            12,
+          );
+      if (entering && now - startAt < 300) {
+        ctx.globalAlpha = 1 - (now - startAt) / 300;
+        r(cx, cy, w, h, 0);
+        ctx.globalAlpha = 1;
+      }
+      if (transition) {
+        ctx.globalAlpha = t * t;
+        r(cx, cy, w, h, 0);
+        ctx.globalAlpha = 1;
+      }
+      let title = '';
+      if (!cover && !busy && !paused && !edit)
+        for (const id of pins) {
+          const a = spots[id],
+            focus = id === goal;
+          const x = clamp(a.x, cx + 12, cx + w - 13),
+            y = clamp(a.y - 39 + bob, cy + 12, cy + h - 12);
+          if (!focus && prefs.hints === false) continue;
+          if (!focus && (x !== a.x || Math.abs(y - a.y + 39) > 3)) continue;
+          if (!focus && dist(a, p) > 31) {
+            if (!zoom) {
+              r(x - 1, a.y - 20 + bob, 3, 7, 15);
+              r(x - 3, a.y - 18 + bob, 7, 2, 15);
+              continue;
+            }
+          }
+          oval(x, y, focus ? 8 : 5, focus ? 8 : 5, 0);
+          oval(x, y, focus ? 6 : 4, focus ? 6 : 4, focus ? 12 : 15);
+          r(x - 1, y - 3, 2, 4, 0);
+          r(x - 1, y + 2, 2, 1, 0);
+          if (!current && (focus || dist(a, p) < 25)) {
+            if (badge.current && (!title || focus)) {
+              title = a.name;
+              badge.current.style.left =
+                (clamp(x - cx, w * 0.12, w * 0.88) / w) * 100 + '%';
+              badge.current.style.top =
+                (clamp(y - cy + 10, 5, h - 28) / h) * 100 + '%';
+            }
+          }
+        }
+      if (badge.current && badge.current.textContent !== title)
+        badge.current.textContent = title;
+      if (!paused || busy) frame = requestAnimationFrame(draw);
+    }
+    draw(last);
+    if (pending.current && !current) {
+      const pt = pending.current;
+      pending.current = null;
+      tap(pt);
+    }
+    window.addEventListener('keydown', key);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', clear);
+    el.addEventListener('pointerdown', tap);
+    return () => {
+      if (target && !locked && !busy && !paused)
+        journey.current = { target, auto, queue: bridgeRoute };
+      cancelAnimationFrame(frame);
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', clear);
+      el.removeEventListener('pointerdown', tap);
+    };
+  });
+  return (
+    <div className="isle-stage">
+      <canvas
+        ref={ref}
+        width={view}
+        height={Math.round((view * 9) / 16)}
+        className="block w-full cursor-crosshair"
+        style={{ imageRendering: 'pixelated', touchAction: 'manipulation' }}
+      />
+      {!cover &&
+        !zoom &&
+        !action &&
+        !current &&
+        !transition &&
+        prefs.showName !== false && (
+          <span className="isle-player" ref={player}>
+            {prefs.hero?.trim() || translate('Kai', '岚')}
+          </span>
+        )}
+      <span className="isle-label" ref={badge} />
+      {choices && (
+        <div ref={anchor} className="isle-anchor">
+          {choices}
+        </div>
+      )}
+    </div>
+  );
+}

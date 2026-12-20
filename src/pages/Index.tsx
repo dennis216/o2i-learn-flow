@@ -30,7 +30,7 @@ const traits = [
   {
     icon: Gamepad2,
     title: ['Learn through play', '在游戏中练习'],
-    description: ['Follow Dr. Owler through the calculus videos, then put what you learned to work in Limit Arena.', '跟着欧鸮博士看微积分动画课，再到极限竞技场试试身手。'],
+    description: ['Solve problems to relight a lighthouse on Infinity Island, or test your limits in Limit Arena.', '在无穷岛解题，重燃灯塔。也可以去极限竞技场挑战极限题。'],
     action: ['Play Limit Arena', '进入极限竞技场'],
     link: '/arena',
   },
@@ -80,7 +80,7 @@ export default function Index() {
                 <div className="flex items-center justify-between"><span className="trait-number">0{i + 1}</span><trait.icon aria-hidden="true" strokeWidth={1.5} className="h-5 w-5 text-primary" /></div>
                 <h3 className="mt-10 text-2xl font-semibold tracking-tight text-foreground">{t(trait.title[0], trait.title[1])}</h3>
                 <p className="mt-3 text-base leading-relaxed text-muted-foreground">{t(trait.description[0], trait.description[1])}</p>
-                {/* mt-auto lines the three links up; the whole panel is the link */}
+                {trait.link === '/arena' && <Link to="/arcade" className="trait-link relative z-10 mt-6 w-fit text-sm font-medium text-primary">{t('Explore the island', '进入无穷岛')}<ArrowUpRight aria-hidden="true" className="h-4 w-4" /></Link>}
                 <p className="mt-auto pt-8"><Link to={trait.link} className="trait-link rounded-sm text-sm font-medium text-primary after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring">{t(trait.action[0], trait.action[1])}<ArrowUpRight aria-hidden="true" className="h-4 w-4" /></Link></p>
               </div>
             </Reveal>
