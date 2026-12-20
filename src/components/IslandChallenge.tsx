@@ -54,7 +54,7 @@ export default function IslandChallenge({
   const { t } = useLanguage();
   const [picked, choose] = useState<number | null>(null),
     [help, hint] = useState(level === 0);
-  const q = exercise(t, course, job.topic, seed, level),
+  const q = exercise(t, course, job.topic, seed, level, job.field),
     page = q;
   const prompts = [
     t(
@@ -83,11 +83,12 @@ export default function IslandChallenge({
     t('Use the harvest model to price the shells.', '用收成模型给贝壳定价。'),
   ];
   const prompt =
-    job.id === 'bottle'
+    q.data?.prompt ??
+    (job.id === 'bottle'
       ? prompts[0]
       : course < 3 && job.id.startsWith('study')
         ? prompts[job.topic < 2 ? 1 + job.topic * 3 + course : job.topic + 5]
-        : '';
+        : '');
   const checked = picked !== null,
     good = picked === q.answer;
   const label = [
@@ -130,25 +131,27 @@ export default function IslandChallenge({
       <div className="flex items-center gap-2 text-sm font-semibold">
         <BookOpen size={17} />
         {subjects(t)[course]} · {levels(t)[level]}{' '}
-        {course < 3 ? ' · ' + label : ''}
+        {course < 3 && !q.data ? ' · ' + label : ''}
       </div>
       <IslandScratch size={size} resize={resize} draftKey={draftKey} />
       <div className="isle-paper">
         <p className="text-sm leading-5">
-          {job.id === 'bottle'
-            ? t(
-                'The cork is locked. The number on the seal is the key.',
-                '瓶塞被锁住了，封蜡上刻着一道算式。',
-              )
-            : job.id.startsWith('study')
+          {q.data
+            ? q.data.unit
+            : job.id === 'bottle'
               ? t(
-                  'Use the field reading to restore this beacon.',
-                  '从记录中算出信标的读数，就能让它重新亮起。',
+                  'The cork is locked. The number on the seal is the key.',
+                  '瓶塞被锁住了，封蜡上刻着一道算式。',
                 )
-              : t(
-                  'A number is missing from the field notes. Find it to complete this task.',
-                  '手札里被雨水抹掉了一个数。算出它，补全这条记录。',
-                )}
+              : job.id.startsWith('study')
+                ? t(
+                    'Use the field reading to restore this beacon.',
+                    '从记录中算出信标的读数，就能让它重新亮起。',
+                  )
+                : t(
+                    'A number is missing from the field notes. Find it to complete this task.',
+                    '手札里被雨水抹掉了一个数。算出它，补全这条记录。',
+                  )}
         </p>
         {!prompt && (
           <p className="text-sm leading-5">

@@ -1,3 +1,4 @@
+import { restoreField } from './islandSeasons.ts';
 import { extend } from './islandAtlas.ts';
 type T = (en: string, zh: string) => string;
 export type Bag = Record<string, number>;
@@ -26,9 +27,18 @@ export type IslandSave = {
   subjects?: number[];
   difficulty?: number;
   guideGone?: boolean;
+  drift?: Record<number, number>;
+  care?: Record<number, number>;
+  compactBoard?: boolean;
   style?: IslandStyle;
   designs?: Decoration[];
-  review?: { course: number; topic: number; seed: number; level: number }[];
+  review?: {
+    field?: number;
+    course: number;
+    topic: number;
+    seed: number;
+    level: number;
+  }[];
   intro?: boolean;
   energy: number;
   turn: number;
@@ -59,6 +69,8 @@ export function start(): IslandSave {
   };
 }
 export type Job = {
+  field?: number;
+  seasonal?: { zone: number; phase: number; clear: boolean };
   motion?: string;
   trial?: number;
   stage?: number;
@@ -2262,6 +2274,8 @@ export function world(t: T) {
 }
 export const has = (s: IslandSave, id: string) => s.done.includes(id);
 export function allowed(s: IslandSave, j: Job) {
+  if (j.seasonal && (s.care?.[j.seasonal.zone] ?? 0) !== j.seasonal.phase)
+    return false;
   if (!j.needs.every((d) => has(s, d))) return false;
   if (['rest', 'eat', 'sip', 'brush', 'catPlay', 'concert'].includes(j.id))
     return true;
@@ -2301,7 +2315,7 @@ export function complete(s: IslandSave, j: Job) {
     v.planted = 0;
     v.watered = false;
   }
-  return v;
+  return j.seasonal ? restoreField(v, j) : v;
 }
 export const portals: Record<string, number> = {
   home: 1,

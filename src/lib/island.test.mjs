@@ -39,6 +39,114 @@ test('100 new activities at 20 sites have distinct IDs, mapped rewards and depen
       assert.ok(items[k], k);
   }
 });
+import {
+  hills,
+  elevation,
+  grade,
+  ground,
+  accumulate,
+  coverAt,
+  threshold,
+  phaseAt,
+  seasonalJobs,
+  sites,
+  fieldSites,
+  entries,
+} from './islandSeasons.ts';
+import { snowCap, drawGround } from '../components/islandWeather.ts';
+const en = (text) => text;
+test('Traversable slopes rise, descend and project taps back to ground level', () => {
+  assert.equal(hills.length, 9);
+  for (const [x, y, w, h] of hills) {
+    assert.ok(elevation(x, y) > 14);
+    assert.equal(elevation(x - w, y), 0);
+    assert.ok(grade(x - w / 2, y, 1, 0) > 0);
+    assert.ok(grade(x + w / 2, y, 1, 0) < 0);
+    let prev = -Infinity;
+    for (let v = y - h - 3; v <= y + h + 3; v += 0.5) {
+      const p = v - elevation(x, v);
+      assert.ok(p > prev);
+      assert.ok(Math.abs(ground(x, p) - v) < 0.01);
+      prev = p;
+    }
+  }
+});
+test('Weather cover persists independently by season and path, caps and pauses indoors', () => {
+  const empty = start();
+  const indoors = { ...empty, map: 1 };
+  assert.equal(accumulate(indoors, 2), indoors);
+  const early = accumulate(empty, 2, threshold(0));
+  assert.equal(seasonalJobs(en, early, 2).length, 1);
+  assert.equal(allowed(early, seasonalJobs(en, early, 2)[0]), false);
+  const autumn = accumulate(complete(early, by('bottle')), 2, 24);
+  assert.equal(accumulate(autumn, 2), autumn);
+  const s = complete(autumn, seasonalJobs(en, autumn, 2)[1]);
+  const saved = JSON.parse(JSON.stringify(s));
+  assert.equal(coverAt(saved, 2, 0), 12);
+  assert.equal(coverAt(saved, 2, 1), 0);
+  assert.equal(phaseAt(saved, 2, 1), 1);
+  assert.equal(coverAt(saved, 3, 0), 0);
+  assert.equal(seasonalJobs(en, saved, 2).length, 5);
+});
+test('100 seasonal actions have valid locations, unique names, rewards, stages and replay protection', () => {
+  let s = complete(start(), by('bottle')),
+    math = 0;
+  const ids = new Set(),
+    titles = new Set();
+  for (let season = 0; season < 4; season++) {
+    for (let stage = 0; stage < 5; stage++) {
+      if (stage === 0) s = accumulate(s, season, 12);
+      const tasks = seasonalJobs(en, s, season);
+      assert.equal(tasks.length, sites.length);
+      for (const j of tasks) {
+        assert.ok(fieldSites(en)[j.spot]);
+        assert.equal(j.seasonal.phase, stage);
+        assert.ok(allowed(s, j));
+        ids.add(j.id);
+        titles.add(j.name);
+        if (j.topic >= 0) math++;
+        const [reward] = Object.keys(j.gain);
+        assert.ok(items[reward], reward);
+        const next = complete(s, j);
+        assert.equal(next.bag[reward], (s.bag[reward] ?? 0) + j.gain[reward]);
+        assert.equal(complete(next, j), next);
+        s = next;
+      }
+      assert.equal(seasonalJobs(en, s, season).length, stage === 4 ? 0 : 5);
+    }
+    const again = accumulate(s, season, 12);
+    assert.ok(allowed(again, seasonalJobs(en, again, season)[0]));
+  }
+  assert.equal(ids.size, 100);
+  assert.equal(titles.size, 100);
+  assert.equal(math, 20);
+  assert.equal(entries(en).length, 100);
+});
+test('Tree snow and leaf litter build up visibly, including the sweeping animation', () => {
+  const count = (fn) => {
+    let area = 0;
+    fn((x, y, w, h) => {
+      assert.ok(Number.isFinite(x + y + w + h));
+      area += w * h;
+    });
+    return area;
+  };
+  for (const pine of [true, false]) {
+    const cap = (n) => count((r) => snowCap(r, 0, 0, n, pine));
+    assert.equal(cap(0), 0);
+    assert.ok(cap(12) > cap(5) && cap(5) > cap(1));
+  }
+  for (const season of [0, 1, 2, 3]) {
+    const covered = (n) => accumulate(start(), season, n);
+    const draw = (n) =>
+      count((r) => drawGround(r, covered(n), season, null, 0));
+    assert.ok(draw(12) > draw(2));
+    const task = seasonalJobs(en, covered(12), season)[0];
+    const sweep = (t) =>
+      count((r) => drawGround(r, covered(12), season, task, t));
+    assert.ok(sweep(0.9) < sweep(0.1));
+  }
+});
 test('Bottle persists once and a locked island activity spends nothing', () => {
   const after = complete(start(), by('bottle'));
   assert.equal(after.bag.bottle, 1);
@@ -268,4 +376,24 @@ test('Course, difficulty and appearance carry through tasks and a new day', () =
   assert.equal(next.style.hero, 'Kai');
   assert.deepEqual(next.subjects, [1, 5]);
   assert.equal(next.difficulty, 2);
+});
+test('Field readings use 20 site-specific measurements, six courses and all three difficulties', () => {
+  const units = new Set();
+  for (let field = 0; field < 20; field++)
+    for (let course = 0; course < 6; course++)
+      for (let level = 0; level < 3; level++) {
+        const q = exercise(en, course, field % 7, 4, level, field);
+        units.add(q.data.unit);
+        for (const tex of [q.problem, q.step, q.transform])
+          if (tex) katex.renderToString(tex, { throwOnError: true });
+
+        assert.ok(q.data.prompt && q.data.hint);
+        const n = level === 0 ? 3 : 6,
+          b = n + 2 + (field % 3);
+        const answer = [b, 2 + (field % 3) + 8 * n, 2 * b, b, 5 * n, b][course];
+        assert.equal(q.answer, level === 2 ? 3 * answer + 5 : answer);
+        assert.equal(new Set(q.options).size, 4);
+        assert.ok(q.options.includes(q.answer));
+      }
+  assert.equal(units.size, 20);
 });

@@ -299,7 +299,18 @@ export function actor(
   }
   let x = 4 + lean,
     y = -7 + drop + step;
-  if (hit) {
+  if (mode === 'sweep') {
+    const angle = Math.sin(t * 4 * Math.PI),
+      end = 14 + angle * 6;
+    x = 5 + angle * 2;
+    y = -9 + angle * 2;
+    line(x - 3, y - 6, end, -3, 2, 2);
+    line(x - 3, y - 6, end, -3, 9, 1);
+    for (let i = -3; i <= 3; i++)
+      line(end, -4, end + i, 0, job.seasonal?.zone >= 15 ? 17 : 9, 1);
+    r(end - 3, -3, 7, 1, 1);
+    if (job.seasonal?.zone >= 15) r(end - 4, -1, 9, 1, 18);
+  } else if (hit) {
     const a =
       phase < 0.25
         ? -1.95

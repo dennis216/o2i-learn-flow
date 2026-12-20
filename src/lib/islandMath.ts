@@ -20,12 +20,120 @@ export function assignment(s: IslandSave, course: number) {
   const pool = s.subjects?.length ? s.subjects : [course];
   return pool[(s.right || 0) % pool.length];
 }
+
+export function fieldMeasurement(
+  t: Translate,
+  zone: number,
+  course: number,
+  n: number,
+) {
+  const unit = [
+    t('Seedling spacing (cm)', '幼苗间距（厘米）'),
+    t('Egg mass (g)', '单枚鸟蛋质量（克）'),
+    t('Water depth (cm)', '浅滩水深（厘米）'),
+    t('Flight range (m)', '授粉飞行距离（米）'),
+    t('Time to high tide (h)', '距涨潮的时间（小时）'),
+    t('Shade area (m²)', '遮阳布面积（平方米）'),
+    t('Firebreak width (m)', '防火带宽度（米）'),
+    t('Oxygen reading (mg/L)', '溶氧读数（毫克/升）'),
+    t('Irrigation interval (h)', '灌溉间隔（小时）'),
+    t('Buoy spacing (m)', '浮标间距（米）'),
+    t('Mulch depth (cm)', '堆肥覆盖厚度（厘米）'),
+    t('Food stores (kg)', '过冬储粮（千克）'),
+    t('Flow rate (L/s)', '水流量（升/秒）'),
+    t('Harvest (kg)', '秋收产量（千克）'),
+    t('Migration route (km)', '迁徙航程（千米）'),
+    t('Snow depth (cm)', '积雪厚度（厘米）'),
+    t('Branch load (kg)', '树枝负重（千克）'),
+    t('Ice thickness (cm)', '冰层厚度（厘米）'),
+    t('Grade (%)', '雪坡坡度（百分比）'),
+    t('Time to thaw (h)', '距解冻的时间（小时）'),
+  ][zone];
+  const prompt = [
+    t(
+      'The gauge uses a logarithmic scale. Convert the signal to a field reading.',
+      '仪表用对数刻度。把信号换算成实际读数。',
+    ),
+    t(
+      'The change rate is recorded over two hours. Integrate it and add the initial reading.',
+      '已知两小时内读数的变化率。求出累积变化，再加上起始读数。',
+    ),
+    t(
+      'Each correction is half the last. What does the corrected reading approach?',
+      '每轮校正量都是上一次的一半。校正后的读数会趋近多少？',
+    ),
+    t(
+      'The sensor doubles the reading and adds three. Recover the original value.',
+      '传感器会把读数翻倍再加三。求原始读数。',
+    ),
+    t(
+      'The gauge has a triangular pointer. The length of its hypotenuse gives the reading.',
+      '仪表的指针是直角三角形。它的斜边长度就是所需的读数。',
+    ),
+    t(
+      'Three measurements came in. Use their arithmetic mean as the final reading.',
+      '记录了三次测量结果。用算术平均数作为最终读数。',
+    ),
+  ][course];
+  const hint = [
+    t('Use powers of two to read the logarithm.', '把真数写成 2 的幂。'),
+    t('Use the antiderivative of x².', '先求 x² 的原函数。'),
+    t('Divide the first term by one minus the ratio.', '用首项除以一减公比。'),
+    t('Subtract three before dividing by two.', '先减三，再除以二。'),
+    t(
+      'Square both legs, add and take the square root.',
+      '两条直角边分别平方，相加后开方。',
+    ),
+    t('Add the readings and divide by three.', '三次读数相加再除以三。'),
+  ][course];
+  const a = 2 + (zone % 3),
+    b = n + a;
+  const [problem, answer, step]: [string, number, string] = (
+    [
+      [a + '+\\log_2 ' + 2 ** n, b, a + '+\\log_2(2^{' + n + '})=' + b],
+      [
+        a + '+\\int_0^2 3\\cdot ' + n + 'x^2\\,dx',
+        a + 8 * n,
+        a + '+[' + n + 'x^3]_0^2=' + (a + 8 * n),
+      ],
+      [
+        '\\sum_{k=0}^{\\infty}' + b + '\\left(\\tfrac{1}{2}\\right)^k',
+        2 * b,
+        '\\frac{' + b + '}{1-1/2}=' + 2 * b,
+      ],
+      [
+        '2x+3=' + (2 * b + 3) + ',\\quad x',
+        b,
+        '\\frac{' + (2 * b + 3) + '-3}{2}=' + b,
+      ],
+      [
+        'c^2=' + 3 * n + '^2+' + 4 * n + '^2,\\quad c>0,\\quad c',
+        5 * n,
+        '\\sqrt{' + 25 * n * n + '}=' + 5 * n,
+      ],
+      [
+        '\\overline{x}\\quad\\{' +
+          (b - 2) +
+          ',' +
+          (b - 1) +
+          ',' +
+          (b + 3) +
+          '\\}',
+        b,
+        '\\frac{' + (b - 2) + '+' + (b - 1) + '+' + (b + 3) + '}{3}=' + b,
+      ],
+    ] as [string, number, string][]
+  )[course];
+  return { unit, prompt, hint, problem, answer, step };
+}
+
 export function exercise(
   t: Translate,
   course: number,
   topic: number,
   seed: number,
   level: number,
+  field?: number,
 ) {
   const index = level === 0 ? seed % 3 : seed;
   const n = 2 + (index % 8),
@@ -167,13 +275,16 @@ export function exercise(
   ];
   const [formula, value, work, clue] =
     extra[(course - 3) * 7 + topic] ?? extra[0];
+  const data =
+    field !== undefined ? fieldMeasurement(t, field, course, n) : undefined;
   const base =
-    course < 3
+    data ??
+    (course < 3
       ? {
           ...lesson(t, course, topic, index),
           answer: question(course, topic, index).answer,
         }
-      : { problem: formula, step: work, hint: clue, answer: value };
+      : { problem: formula, step: work, hint: clue, answer: value });
   const hard = level === 2;
   const factor = 2 + (seed % 3),
     offset = 1 + (seed % 5);
@@ -192,6 +303,7 @@ export function exercise(
   }
   return {
     ...base,
+    data,
     answer,
     options,
     transform: hard ? factor + 'u+' + offset : '',

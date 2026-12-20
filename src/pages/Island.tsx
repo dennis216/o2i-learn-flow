@@ -1,8 +1,19 @@
+import {
+  accumulate,
+  fieldSites,
+  seasonalJobs,
+  fieldNames,
+  coverAt,
+  phaseAt,
+  threshold,
+  sites,
+} from '@/lib/islandSeasons';
 import IslandIntro from '@/components/IslandIntro';
 import IslandBag, { Sprite } from '@/components/IslandBag';
 import { duration } from '@/components/islandPixels';
 import IslandChallenge from '@/components/IslandChallenge';
 import {
+  Mountain,
   Settings,
   Maximize,
   Minimize,
@@ -15,7 +26,7 @@ import {
   BookOpen,
   Navigation,
 } from 'lucide-react';
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import {
   world,
@@ -73,7 +84,9 @@ export default function Island({
   const { t } = useLanguage(),
     key = slot ?? 'infinity-shore-v3-' + course;
   const [fold, foldGuide] = useState(false);
-  const { jobs, spots, items } = useMemo(() => world(t), [t]);
+  const base = useMemo(() => world(t), [t]);
+  const { items } = base;
+  const spots = useMemo(() => ({ ...base.spots, ...fieldSites(t) }), [base, t]);
   const [s, set] = useState<IslandSave>(() => {
     try {
       let save = JSON.parse(localStorage.getItem(key));
@@ -118,6 +131,8 @@ export default function Island({
   const [date, today] = useState(() => new Date()),
     [preview, previewDate] = useState(0);
   const season = calendar(date, preview);
+  const jobs = [...base.jobs, ...seasonalJobs(t, s, season.season)];
+  const [hike, climb] = useState(0);
   useEffect(() => {
     const h = setInterval(() => {
       const d = new Date();
@@ -269,14 +284,19 @@ export default function Island({
   );
   const loc = spots[panel];
   const q = task && task.topic >= 0;
-  function save(v: IslandSave) {
-    set(v);
-    try {
-      localStorage.setItem(key, JSON.stringify(v));
-    } catch {
-      warn(true);
-    }
-  }
+  const latest = useRef(s);
+  const save = useCallback(
+    (v: IslandSave) => {
+      latest.current = v;
+      set(v);
+      try {
+        localStorage.setItem(key, JSON.stringify(v));
+      } catch {
+        warn(true);
+      }
+    },
+    [key],
+  );
   function close() {
     revise(false);
     show('');
@@ -307,8 +327,13 @@ export default function Island({
     animate(j);
   }
   function commit(j: Job) {
-    const v = complete(s, j);
-    if (v === s) return;
+    const completed = complete(s, j);
+    if (completed === s) return;
+    const v = j.seasonal
+      ? completed
+      : accumulate(completed, season.season, j.id === 'rest' ? 3 : 1);
+    if (j.seasonal?.clear)
+      say(t('The path is clear again.', '路面清出来了，走起来轻快多了。'));
     if (j.id.startsWith('study') && !has(s, j.id)) say(subtitles.beacon);
     if (subtitles[j.id]) say(subtitles[j.id]);
     if (j.topic >= 0) {
@@ -318,7 +343,9 @@ export default function Island({
     }
     save(v);
     close();
-    if (focus === j.id) track('');
+    if (j.seasonal && j.seasonal.phase % 5 < 4)
+      track('season-' + (j.seasonal.zone * 5 + (j.seasonal.phase % 5) + 1));
+    else if (focus === j.id) track('');
     const rewards = Object.fromEntries(
       Object.keys(j.gain).map((k) => [k, v.bag[k] - (s.bag[k] || 0)]),
     );
@@ -434,7 +461,13 @@ export default function Island({
                   attempts: s.attempts + 1,
                   review:
                     reviewing ||
-                    queue.some((a) => a.seed === s.seed && a.course === subject)
+                    queue.some(
+                      (a) =>
+                        a.seed === s.seed &&
+                        a.course === subject &&
+                        a.topic === task.topic &&
+                        a.field === task.field,
+                    )
                       ? queue
                       : [
                           ...queue,
@@ -443,6 +476,7 @@ export default function Island({
                             course: subject,
                             level: difficulty,
                             topic: task.topic,
+                            field: task.field,
                           },
                         ].slice(-24),
                 })
@@ -563,7 +597,10 @@ export default function Island({
             <select
               className={btn}
               value={preview}
-              onChange={(e) => previewDate(+e.target.value)}
+              onChange={(e) => {
+                previewDate(+e.target.value);
+                if (focus.startsWith('season-')) track('');
+              }}
             >
               {dates(t).map((d, i) => (
                 <option key={d} value={i}>
@@ -599,7 +636,7 @@ export default function Island({
             ·{' '}
             {filter === 3
               ? s.right + '/' + s.attempts
-              : s.done.length + '/' + jobs.length}
+              : s.done.length + '/' + (base.jobs.length + 100)}
           </h2>
           <div className="flex flex-wrap gap-2">
             {[
@@ -608,6 +645,7 @@ export default function Island({
               t('Island life', '岛上生活'),
               t('Math trails', '数学探索'),
               t('Skill games', '技巧挑战'),
+              t('Seasonal errands', '四季支线'),
             ].map((text, i) => (
               <button
                 className={i === filter ? main : btn}
@@ -618,6 +656,50 @@ export default function Island({
               </button>
             ))}
           </div>
+          {filter === 5 && (
+            <div className="space-y-2">
+              <p>
+                {!has(s, 'bottle')
+                  ? t('Solve to unlock the bottle', '解开漂流瓶密码')
+                  : t(
+                      'Stay outdoors to see the landscape change.',
+                      '在岛上活动一会儿，留意周围的变化。',
+                    )}
+              </p>
+              {sites.map((_, i) => {
+                const depth = coverAt(s, season.season, i),
+                  phase = phaseAt(s, season.season, i);
+                return (
+                  <div
+                    key={i}
+                    className="flex gap-2 items-center justify-between text-sm"
+                  >
+                    <span>
+                      {spots['field' + i].name} ·{' '}
+                      {phase > 0 && phase % 5 === 0 ? '✓ ' : ''}
+                      {phase % 5}/5
+                    </span>
+                    <progress
+                      className="w-1/4"
+                      max={12}
+                      value={depth}
+                      aria-label={fieldNames(t)[season.season]}
+                    />
+                    <span>
+                      {(phase % 5 > 0 || depth >= threshold(i)) &&
+                      has(s, 'bottle')
+                        ? t('Ready', '可接取')
+                        : fieldNames(t)[season.season] +
+                          ' ' +
+                          Math.min(depth, threshold(i)) +
+                          '/' +
+                          threshold(i)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           {filter === 3 && queue.length > 0 && (
             <button
               className={main}
@@ -628,6 +710,7 @@ export default function Island({
                   id: 'review',
                   name: t('Review mistakes', '复习错题'),
                   topic: queue[0].topic,
+                  field: queue[0].field,
                 });
               }}
             >
@@ -651,7 +734,9 @@ export default function Island({
                     ? j.topic >= 0
                     : filter === 4
                       ? j.trial !== undefined
-                      : true,
+                      : filter === 5
+                        ? !!j.seasonal
+                        : true,
             )
             .map((j) => (
               <button
@@ -718,6 +803,32 @@ export default function Island({
   const side = panel && !near;
   const guide = selected.name;
   const busy = !!action || destination !== null;
+  const outdoors =
+    !s.map && !busy && !panel && !comic && brush === null && !zoom;
+  useEffect(() => {
+    if (!outdoors) return;
+    const id = window.setInterval(() => {
+      if (document.hidden) return;
+      const before = latest.current;
+      const after = accumulate(before, season.season);
+      if (after !== before) save(after);
+    }, 6000);
+    return () => clearInterval(id);
+  }, [outdoors, season.season, save]);
+  const availableFields = avail.filter((j) => j.seasonal);
+  const urgent =
+    availableFields.find((j) => j.id === focus) ||
+    availableFields.sort(
+      (a, b) =>
+        coverAt(s, season.season, b.seasonal.zone % 5) -
+        coverAt(s, season.season, a.seasonal.zone % 5),
+    )[0];
+  const mainJob = pathTo(mission?.[0], jobs, avail, s) || next;
+  const depth = Math.max(...sites.map((_, i) => coverAt(s, season.season, i)));
+  function guideTo(id: string) {
+    track(id);
+    go((n) => n + 1);
+  }
   const fullName = large
     ? t('Leave full screen', '退出全屏')
     : t('Full screen', '全屏');
@@ -746,6 +857,7 @@ export default function Island({
             s={s}
             season={season}
             walk={walk}
+            hike={hike}
             edit={
               brush === null
                 ? undefined
@@ -867,82 +979,164 @@ export default function Island({
               </button>
             </div>
           </div>
-          {!comic &&
-            !busy &&
-            brush === null &&
-            !zoom &&
-            !s.guideGone &&
-            s.day <= 2 &&
-            !panel && (
-              <aside className="isle-guide" data-mini={fold}>
-                <button
-                  className="isle-bird"
-                  aria-label={
-                    fold
-                      ? t('Show guide', '展开小助手')
-                      : t('Take me there', '带我去')
-                  }
-                  onClick={() => (fold ? foldGuide(false) : go(walk + 1))}
-                >
-                  <svg
-                    viewBox="0 0 20 20"
-                    shapeRendering="crispEdges"
-                    aria-hidden="true"
+          {!comic && !busy && brush === null && !zoom && !panel && (
+            <div className="isle-agenda">
+              <aside
+                className="isle-tasks"
+                aria-label={t('Task board', '任务板')}
+                data-mini={!!s.compactBoard}
+              >
+                <div className="flex items-center justify-between">
+                  <button
+                    aria-expanded={!s.compactBoard}
+                    title={
+                      s.compactBoard
+                        ? t('Task board', '任务板')
+                        : t('Collapse tasks', '收起任务板')
+                    }
+                    onClick={() =>
+                      save({ ...s, compactBoard: !s.compactBoard })
+                    }
                   >
-                    <path
-                      fill="var(--ink)"
-                      d="M2 7h3V4h3V2h6v2h2v4h3v3h-3v4h-3v2H6v-2H3v-2H1V9h1z"
-                    />
-                    <path
-                      fill="var(--paper)"
-                      d="M7 5h7v5h1v4h-3v2H7v-2H5v-4h2z"
-                    />
-                    <path
-                      fill="var(--island-sea)"
-                      d="M5 7V5h2V3h6v2H9v3h-2v4H3V7z"
-                    />
-                    <path fill="var(--ink)" d="M12 6h2v2h-2z" />
-                    <path fill="var(--honey)" d="M15 9h4v1h-4z" />
-                    <path fill="var(--island-red)" d="M5 10h10v2H5v2H2v-2h3z" />
-                  </svg>
-                </button>
-                {!fold && (
+                    {(s.compactBoard ? '＋ ' : '− ') +
+                      t('Task board', '任务板')}{' '}
+                    <span>
+                      {route.filter(([id]) => has(s, id)).length}/{route.length}
+                    </span>
+                  </button>
+                  {!s.map && !s.compactBoard && (
+                    <button
+                      aria-label={t('Walk to the summit', '前往坡顶')}
+                      title={t('Walk to the summit', '前往坡顶')}
+                      onClick={() => climb((n) => n + 1)}
+                    >
+                      <Mountain size={17} />
+                    </button>
+                  )}
+                </div>
+                {!s.compactBoard && (
                   <>
-                    <button className="text-left" onClick={() => go(walk + 1)}>
-                      <strong>{t('Pip', '小羽')}</strong>
-                      <br />
-                      {selected.id === 'bottle'
-                        ? t(
-                            'Follow the shore to the bottle. Tap me to go there.',
-                            '南岸有只漂流瓶。点我，带你去看看！',
-                          )
-                        : (goal !== selected.spot
-                            ? t('Go through here first', '先从这里出发')
-                            : !has(s, 'house')
-                              ? t(
-                                  'Gather the materials for your cabin. Next up',
-                                  '先备齐小屋的材料。下一步',
-                                )
-                              : t(
-                                  'Look for the seven beacons. Next up',
-                                  '一起去找信标。下一步',
-                                )) +
-                          ' → ' +
-                          spots[goal].name +
-                          ' · ' +
-                          selected.name}
+                    <button
+                      className="isle-next"
+                      title={t('Track main story', '回到主线')}
+                      onClick={() => guideTo('')}
+                    >
+                      <span>
+                        {mission
+                          ? t('Main story', '主线')
+                          : t('Next step', '下一步')}
+                      </span>{' '}
+                      {mainJob.name} ›
                     </button>
                     <button
-                      className="self-start px-1"
-                      title={t('Hide guide', '收起小助手')}
-                      onClick={() => foldGuide(true)}
+                      className="isle-errands"
+                      onClick={() => {
+                        changeFilter(5);
+                        show('journal');
+                      }}
                     >
-                      ×
+                      {fieldNames(t)[season.season]}{' '}
+                      <progress
+                        value={depth}
+                        max={12}
+                        aria-label={t('Accumulation', '堆积进度')}
+                      />
+                      <span>
+                        {t('Seasonal errands', '四季支线')}{' '}
+                        {availableFields.length}
+                      </span>
                     </button>
+                    {urgent && (
+                      <button
+                        className="isle-next"
+                        onClick={() => guideTo(urgent.id)}
+                      >
+                        <span>{spots[urgent.spot].name}</span> {urgent.name} ›
+                      </button>
+                    )}
                   </>
                 )}
               </aside>
-            )}
+              {!s.guideGone && s.day <= 2 && (
+                <aside className="isle-guide" data-mini={fold}>
+                  <button
+                    className="isle-bird"
+                    aria-label={
+                      fold
+                        ? t('Show guide', '展开小助手')
+                        : t('Take me there', '带我去')
+                    }
+                    onClick={() => (fold ? foldGuide(false) : go(walk + 1))}
+                  >
+                    <svg
+                      viewBox="0 0 20 20"
+                      shapeRendering="crispEdges"
+                      aria-hidden="true"
+                    >
+                      <path
+                        fill="var(--ink)"
+                        d="M2 7h3V4h3V2h6v2h2v4h3v3h-3v4h-3v2H6v-2H3v-2H1V9h1z"
+                      />
+                      <path
+                        fill="var(--paper)"
+                        d="M7 5h7v5h1v4h-3v2H7v-2H5v-4h2z"
+                      />
+                      <path
+                        fill="var(--island-sea)"
+                        d="M5 7V5h2V3h6v2H9v3h-2v4H3V7z"
+                      />
+                      <path fill="var(--ink)" d="M12 6h2v2h-2z" />
+                      <path fill="var(--honey)" d="M15 9h4v1h-4z" />
+                      <path
+                        fill="var(--island-red)"
+                        d="M5 10h10v2H5v2H2v-2h3z"
+                      />
+                    </svg>
+                  </button>
+                  {!fold && (
+                    <>
+                      <button
+                        className="text-left"
+                        onClick={() => go(walk + 1)}
+                      >
+                        <strong>{t('Pip', '小羽')}</strong>
+                        <br />
+                        {selected.seasonal
+                          ? spots[goal].name + ' · ' + selected.name
+                          : selected.id === 'bottle'
+                            ? t(
+                                'Follow the shore to the bottle. Tap me to go there.',
+                                '南岸有只漂流瓶。点我，带你去看看！',
+                              )
+                            : (goal !== selected.spot
+                                ? t('Go through here first', '先从这里出发')
+                                : !has(s, 'house')
+                                  ? t(
+                                      'Gather the materials for your cabin. Next up',
+                                      '先备齐小屋的材料。下一步',
+                                    )
+                                  : t(
+                                      'Look for the seven beacons. Next up',
+                                      '一起去找信标。下一步',
+                                    )) +
+                              ' → ' +
+                              spots[goal].name +
+                              ' · ' +
+                              selected.name}
+                      </button>
+                      <button
+                        className="self-start px-1"
+                        title={t('Hide guide', '收起小助手')}
+                        onClick={() => foldGuide(true)}
+                      >
+                        ×
+                      </button>
+                    </>
+                  )}
+                </aside>
+              )}
+            </div>
+          )}
           {brush !== null && (
             <div className="isle-edit">
               <p role="status">

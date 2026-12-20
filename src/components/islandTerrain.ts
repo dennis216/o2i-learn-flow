@@ -1,3 +1,4 @@
+import { hills, elevation } from '../lib/islandSeasons.ts';
 import type { Paint } from './islandPixels';
 import { outposts } from '@/lib/islandAtlas';
 import type { Spot } from '@/lib/island';
@@ -8,16 +9,7 @@ export function terrain(
   own: (id: string) => boolean,
 ) {
   // Layered contours have a taller shaded rock face on the downhill side.
-  for (const [x, y, w, h] of [
-    [-434, -278, 128, 57],
-    [60, -81, 91, 44],
-    [357, -32, 86, 36],
-    [822, -196, 126, 52],
-    [607, 15, 68, 33],
-    [954, -346, 85, 31],
-    [-265, -424, 63, 30],
-    [-331, 8, 104, 51],
-  ]) {
+  for (const [x, y, w, h] of hills) {
     for (let i = -w; i <= w; i++) {
       const u = i / w,
         f = Math.sqrt(1 - u * u),
@@ -39,6 +31,27 @@ export function terrain(
       r(x + i, v - height + 2, 1, height * 0.82, 8);
       if (i % 9 === 0) r(x + i, v - 5, 3, 2, 7);
       if (i % 11 === 0 && height > 15) r(x + i, v + height * 0.5, 3, 2, 9);
+    }
+    // An ascending footpath, a rock-lined crest, and a pair of trail posts.
+    for (let k = -w; k <= w; k++) {
+      const u = x + k,
+        b = y + Math.sin(k * 0.09) * h * 0.13;
+      const v = b - elevation(u, b);
+      r(u, v - 2, 1, 6, 9);
+      r(u, v - 2, 1, 4, 10);
+      if (k % 9 === 0) r(u, v + 1, 2, 1, 3);
+      if (k % 14 === 0) {
+        r(u - 1, v + 6, 4, 2, 6);
+        r(u, v + 5, 2, 1, 7);
+      }
+    }
+    for (const d of [-1, 1]) {
+      const u = x + d * w * 0.64,
+        v = y + 5 - elevation(u, y + 5);
+      r(u - 1, v - 11, 3, 12, 2);
+      r(u - 1, v - 11, 2, 10, 3);
+      r(u - 3, v - 9, 7, 3, 15);
+      r(u - 3, v - 8, 7, 1, 20);
     }
   }
   for (const [i, k] of outposts.entries()) {
