@@ -74,6 +74,20 @@ export function loadIsland(text: string): IslandSave {
     throw Error();
   if (x.fileName != null && typeof x.fileName !== 'string') throw Error();
   if (
+    x.forage &&
+    (!obj(x.forage) ||
+      !numeric(x.forage.day) ||
+      !Array.isArray(x.forage.got) ||
+      !x.forage.got.every(Number.isInteger))
+  )
+    throw Error();
+  if (
+    x.found &&
+    (!Array.isArray(x.found) ||
+      !x.found.every((v: unknown) => typeof v === 'string'))
+  )
+    throw Error();
+  if (
     x.designs &&
     (!Array.isArray(x.designs) ||
       x.designs.length > 150 ||
@@ -150,8 +164,8 @@ export function progress(s: IslandSave, bank: IslandCard[]) {
 }
 
 export const caches = [
-  { key: 'lens-north', requires: 'study0', x: 181, y: 80, prize: 'glass' },
-  { key: 'lens-east', requires: 'study2', x: 402, y: 122, prize: 'pearl' },
+  { key: 'lens-north', requires: 'study0', x: 400, y: -380, prize: 'glass' },
+  { key: 'lens-east', requires: 'study2', x: 690, y: 60, prize: 'pearl' },
   { key: 'lens-west', requires: 'study5', x: -176, y: 167, prize: 'feather' },
 ];
 export function cacheJobs(

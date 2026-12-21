@@ -1,3 +1,5 @@
+import { forageSpots, forageItem } from '@/lib/islandForage';
+import { landmarks } from '@/components/islandLandmarks';
 import { Courses, Study } from '@/components/IslandStudy';
 import {
   loadIsland,
@@ -1633,6 +1635,33 @@ export default function Island({
                   }
             }
             spots={spots}
+            forage={(i) => {
+              const v = latest.current,
+                f = forageSpots[i];
+              const got = v.forage?.day === v.day ? v.forage.got : [];
+              if (!f || got.includes(i)) return;
+              const k = forageItem(f[2], season.season);
+              save({
+                ...v,
+                bag: { ...v.bag, [k]: (v.bag[k] ?? 0) + 1 },
+                forage: { day: v.day, got: [...got, i] },
+              });
+              cue('loot');
+              notice(t('Found ', '捡到 ') + items[k] + ' ×1');
+            }}
+            discover={(id) => {
+              const v = latest.current,
+                l = landmarks.find((m) => m.id === id);
+              if (!l || v.found?.includes(id)) return;
+              save({ ...v, found: [...(v.found ?? []), id] });
+              cue('page');
+              notice(
+                t('Discovered: ', '发现：') +
+                  t(...l.name) +
+                  ' · ' +
+                  t(...l.line),
+              );
+            }}
             photo={photo}
             pins={photo ? [] : pins}
             goal={photo ? '' : goal}

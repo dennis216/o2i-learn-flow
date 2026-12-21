@@ -47,6 +47,9 @@ import {
 } from './islandLandscape';
 import { remaining } from '@/lib/island';
 import { cavern } from './islandCave';
+import { shiftOf, startRegion, viaBridge, riverX } from '@/lib/islandLayout';
+import { landmarks, landmark, landmarkAt } from './islandLandmarks';
+import { forageToday } from '@/lib/islandForage';
 import {
   zoneOf,
   coverAt,
@@ -56,9 +59,11 @@ import {
   sites,
   stairs,
   passable,
+  standable,
   climb,
   settle as offFace,
 } from '../lib/islandSeasons.ts';
+import { findPath } from '@/lib/islandPath';
 import { drawGround, snowCap, weatherMotion } from './islandWeather';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -98,6 +103,8 @@ type Props = {
   settle?: () => void;
   stations?: string[];
   transition?: boolean;
+  forage?: (i: number) => void;
+  discover?: (id: string) => void;
 };
 const mapSize = (s: IslandSave) => (s.map ? 1024 : 2752);
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -127,6 +134,8 @@ export function IslandView({
   stations = [],
   transition,
   cover,
+  forage,
+  discover,
 }: Props) {
   const { t: translate } = useLanguage();
   const player = useRef<HTMLSpanElement>(null),
@@ -189,6 +198,8 @@ export function IslandView({
   const coastRef = useRef<{ key: string; rim: ReturnType<typeof bay> } | null>(
     null,
   );
+  const picked = useRef(new Set<number>());
+  const found = useRef(new Set<string>());
   const terrainCache = useRef<{
     key: string;
     base: HTMLCanvasElement;
@@ -299,6 +310,7 @@ export function IslandView({
     if (!coastRef.current || coastRef.current.key !== rimKey)
       coastRef.current = { key: rimKey, rim: bay(bottom, edges) };
     const rim = coastRef.current.rim;
+    for (const l of landmarks) if (l.shore) l.y = (rim(l.x) ?? bottom) - 34;
     const west = own('cable'),
       east = own('study2');
     const limits = (y: number) => {
@@ -308,7 +320,10 @@ export function IslandView({
         [u, v] = edges(row + 1);
       const l = a + (u - a) * offset,
         r = b + (v - b) * offset;
-      return [Math.max(west ? l : 16, l) + 3, Math.min(east ? r : 580, r) - 3];
+      return [
+        Math.max(west ? l : 16, l) + 3,
+        Math.min(east ? r : startRegion.east, r) - 3,
+      ];
     };
     // Keep terrain and fog when only a dialog or the player position changed.
     const terrainKey = JSON.stringify([
@@ -346,7 +361,9 @@ export function IslandView({
     if (mistCache.current?.key !== mistKey)
       mistCache.current = {
         key: mistKey,
-        layer: map ? null : seaMist(base, edges, top, bottom, west, east, pal),
+        layer: map
+          ? null
+          : seaMist(base, edges, top, bottom, west, east, pal, startRegion),
       };
     const mist = mistCache.current.layer;
     const canopy = document.createElement('canvas');
@@ -382,7 +399,10 @@ export function IslandView({
         stairs.some(
           (q) => Math.abs(q.x - u) < 20 && Math.abs(q.foot.y - v) < 22,
         ) ||
-        (v > 230 && Math.abs(u - 36 - 27 * Math.sin((v + 259) / 57)) < 30)
+        (v > 230 && Math.abs(u - 36 - 27 * Math.sin((v + 259) / 57)) < 30) ||
+        landmarks.some(
+          (l) => Math.abs(u - l.x) < l.clear && v > l.y - 26 && v < l.y + 40,
+        )
       )
         return;
       if (
@@ -483,6 +503,14 @@ export function IslandView({
       oval(x, y - 4, d, 7, 16);
       oval(x - 2, y - 6, d - 2, 5, 17);
       r(x - d + 3, y - 10, d, 2, 18);
+    }
+    // Scenery that belongs to a place slides with it in the spread-out layout.
+    function at(id: string, draw: () => void) {
+      const [dx, dy] = shiftOf(id);
+      bg.save();
+      bg.translate(dx, dy);
+      draw();
+      bg.restore();
     }
     function hut(x: number, y: number) {
       oval(x, y, 44, 8, 5);
@@ -620,6 +648,8 @@ export function IslandView({
         )
           continue;
         if (stops.some((a) => Math.hypot(x - a.x, y - a.y) < 42)) continue;
+        if (landmarks.some((l) => Math.hypot(x - l.x, y - l.y) < l.clear + 8))
+          continue;
         if (i % 4 === 0) rock(x, y, 5 + (i % 7));
         else if (i % 3 === 0 || x < 50 || y < -240)
           tree(
@@ -650,6 +680,18 @@ export function IslandView({
         if (y % 7 === 0) r(x + Math.sin(y) * 8, y, 5, 1, 14);
         if (y % 23 === 0) rock(x + 14, y, 4);
       }
+      // Light grass patches sit under the roads, not over them.
+      for (let i = 0; i < 24; i++) {
+        const x = 86 + rand(i) * 370,
+          y = 78 + rand(i + 13) * 147;
+        oval(
+          x,
+          y,
+          12 + Math.floor(rand(i) * 21),
+          5 + Math.floor(rand(i) * 7),
+          7,
+        );
+      }
       for (const [a, b] of [
         ['ridge', 'wind'],
         ['glade', 'ridge'],
@@ -665,27 +707,45 @@ export function IslandView({
         ['pasture', 'saltern'],
         ['saltern', 'cove'],
         ['camp', 'tide'],
-        ['grove', 'dye'],
+        ['cape', 'dye'],
         ['dye', 'delta'],
         ['dye', 'nest'],
         ['nest', 'glade'],
         ['glade', 'falls'],
         ['falls', 'ruins'],
         ['ruins', 'winch'],
-        ['winch', 'grove'],
+        ['winch', 'timber2'],
         ['carpentry', 'rocks'],
         ['wormflat', 'farm'],
-        ['camp', 'grove'],
+        ['camp', 'well'],
+        ['well', 'building'],
+        ['building', 'timber2'],
+        ['timber2', 'dog'],
+        ['dog', 'home'],
+        ['grove', 'ruins'],
+        ['grove', 'wild'],
+        ['wild', 'carpentry'],
+        ['carpentry', 'dog'],
+        ['flowers', 'timber1'],
+        ['home', 'timber1'],
+        ['home', 'post'],
+        ['post', 'plot'],
+        ['plot', 'farm'],
+        ['farm', 'dry'],
+        ['dry', 'camp'],
+        ['cape', 'well'],
         ['ruins', 'flowers'],
         ['flowers', 'cliffs'],
         ['cliffs', 'mill'],
         ['mill', 'goat'],
         ['goat', 'cove'],
-        ['farm', 'goat'],
+        ['plot', 'goat'],
         ['rocks', 'flowers'],
         ['duck', 'delta'],
       ]) {
-        trail(spots[a].x, spots[a].y, spots[b].x, spots[b].y);
+        const legs = viaBridge(spots[a], spots[b]);
+        for (let k = 1; k < legs.length; k++)
+          trail(legs[k - 1].x, legs[k - 1].y, legs[k].x, legs[k].y);
       }
       for (const j of [123, -190]) {
         const x = 36 + Math.sin((j + 259) / 57) * 27;
@@ -754,17 +814,6 @@ export function IslandView({
         r(620 + i * 14, -92, 2, 19, 5);
         r(619 + i * 14, -92, 4, 6, 9);
       }
-      for (let i = 0; i < 24; i++) {
-        const x = 86 + rand(i) * 370,
-          y = 78 + rand(i + 13) * 147;
-        oval(
-          x,
-          y,
-          12 + Math.floor(rand(i) * 21),
-          5 + Math.floor(rand(i) * 7),
-          7,
-        );
-      }
       for (let i = 0; i < 11500; i++) {
         const y = top + 18 + rand(i) * (bottom - top - 36),
           x = left + 20 + rand(i + 200) * (right - left - 40);
@@ -805,37 +854,42 @@ export function IslandView({
         [200, 101],
         [295, 97],
         [320, 117],
-        [393, 138],
-        [407, 165],
+
         [80, 231],
         [104, 238],
         [341, 215],
         [377, 213],
-        [460, 118],
       ])
         tree(x, y, x % 13);
       // Frame the approach to the cabin without hiding the rack or garden.
       tree(336, 176, 2, 28);
       tree(184, 157, 4, 28);
-      for (let i = 0; i < 13; i++) {
-        const x = 112 + i * 4,
-          y = 127 + Math.sin(i / 4) * 6 + i;
-        r(x, y, 2, 2, 2);
-        r(x + 2, y + 3, 2, 1, 2);
-      }
+      at('grove', () => {
+        for (let i = 0; i < 13; i++) {
+          const x = 112 + i * 4,
+            y = 127 + Math.sin(i / 4) * 6 + i;
+          r(x, y, 2, 2, 2);
+          r(x + 2, y + 3, 2, 1, 2);
+        }
+        if (own('track'))
+          for (let i = 0; i < 150; i++) {
+            const x = 99 + i,
+              y = 124 + i * 0.38 + Math.sin(i / 23) * 6;
+            r(x, y, 1, 6 + rand(i) * 4, 9);
+            r(x, y + 2, 1, 3, 10);
+          }
+        for (let j = 0; j < 9; j++)
+          if (j === 7) {
+            oval(92, 131, 6, 4, 2);
+            oval(92, 129, 5, 3, 9);
+          } else tree(66 + (j % 3) * 26, 83 + Math.floor(j / 3) * 24, j + 13);
+      });
       for (let i = 0; i < 14; i++) {
         const x = 224 + Math.sin(i * 0.5) * 4 - i * 0.8,
           y = 221 + i * 3;
         r(x + (i % 2) * 3, y, 2, 2, 9);
       }
 
-      if (own('track'))
-        for (let i = 0; i < 150; i++) {
-          const x = 99 + i,
-            y = 124 + i * 0.38 + Math.sin(i / 23) * 6;
-          r(x, y, 1, 6 + rand(i) * 4, 9);
-          r(x, y + 2, 1, 3, 10);
-        }
       if (own('house'))
         for (let i = 0; i < 177; i++) {
           const x = 110 + i * 1.55,
@@ -844,27 +898,27 @@ export function IslandView({
           r(x, y + 2, 2, 6 + rand(i) * 3, 10);
           if (i % 7 === 0) r(x, y + 5, 2, 1, 3);
         }
+      // The paved path leads on from the cabin's front steps.
       if (own('path'))
         for (let j = 0; j < 23; j++) {
-          r(254 + Math.sin(j / 4) * 8, 114 + j * 5, 18, 4, 17);
-          r(255 + Math.sin(j / 4) * 8, 114 + j * 5, 15, 1, 18);
+          const u = home.x - 9 + Math.sin(j / 4) * 8,
+            v = home.y + 54 + j * 5;
+          r(u, v, 18, 4, 17);
+          r(u + 1, v, 15, 1, 18);
         }
       for (let j = 0; j < 18; j++) {
         const x = 70 + j * 24;
         if (Math.abs(x - 153) > 34 && Math.abs(x - 264) > 39)
           tree(x, 58 + rand(j) * 17, j);
       }
-      for (let j = 0; j < 9; j++)
-        if (j === 7) {
-          oval(92, 131, 6, 4, 2);
-          oval(92, 129, 5, 3, 9);
-        } else tree(66 + (j % 3) * 26, 83 + Math.floor(j / 3) * 24, j + 13);
-      for (let i = 0; i < 8; i++)
-        rock(388 + i * 10, 76 + rand(i) * 12, 8 + (i % 6));
-      if (own('pick')) {
-        oval(420, 78, 12, 12, 1);
-        r(409, 78, 23, 11, 0);
-      }
+      at('rocks', () => {
+        for (let i = 0; i < 8; i++)
+          rock(388 + i * 10, 76 + rand(i) * 12, 8 + (i % 6));
+        if (own('pick')) {
+          oval(420, 78, 12, 12, 1);
+          r(409, 78, 23, 11, 0);
+        }
+      });
       for (const [u, n] of [
         [0, 6],
         [2, 10],
@@ -882,11 +936,12 @@ export function IslandView({
         }
       }
 
-      if (own('kiln')) {
-        oval(487, -106, 12, 16, 19);
-        oval(487, -99, 6, 7, 1);
-        r(484, -99, 6, 4, 20);
-      }
+      if (own('kiln'))
+        at('carpentry', () => {
+          oval(487, -106, 12, 16, 19);
+          oval(487, -99, 6, 7, 1);
+          r(484, -99, 6, 4, 20);
+        });
       if (own('pier'))
         for (let j = 0; j < 14 + (bottom - 281) / 4; j++) {
           r(359, 239 + 4 * j, 26, 3, 2);
@@ -896,30 +951,34 @@ export function IslandView({
             r(383, 233 + 4 * j, 4, 9, 1);
           }
         }
-      if (own('field'))
-        for (let j = 0; j < 32; j++) {
-          const x = 333 + (j % 8) * 9,
-            y = 121 + Math.floor(j / 8) * 9;
-          r(x, y, 9, 9, 2);
-          r(x + 1, y + 1, 7, 7, s.watered ? 1 : 3);
-          if (s.planted || cover) {
-            r(x + 2, y, 5, 3, 5);
-            r(x + 3, y - 2, 2, 5, 7);
-            if ((s.day > s.planted && s.watered) || cover)
-              r(x + 3, y + 3, 3, 4, 21);
+      at('plot', () => {
+        if (own('field'))
+          for (let j = 0; j < 32; j++) {
+            const x = 333 + (j % 8) * 9,
+              y = 121 + Math.floor(j / 8) * 9;
+            r(x, y, 9, 9, 2);
+            r(x + 1, y + 1, 7, 7, s.watered ? 1 : 3);
+            if (s.planted || cover) {
+              r(x + 2, y, 5, 3, 5);
+              r(x + 3, y - 2, 2, 5, 7);
+              if ((s.day > s.planted && s.watered) || cover)
+                r(x + 3, y + 3, 3, 4, 21);
+            }
           }
-        }
-      if (own('fence'))
-        for (let i = 0; i < 12; i++) {
-          r(330 + i * 7, 113, 7, 2, 1);
-          r(330 + i * 7, 109, 3, 10, 3);
-        }
-      if (own('orchard'))
-        for (let j = 0; j < 4; j++)
-          tree(428 + (j % 2) * 27, 135 + Math.floor(j / 2) * 28, 4);
-      if (own('hive'))
-        for (let j = 0; j < 4; j++) r(432, 183 - j * 4, 14, 3, 12);
-      if (own('coop')) hut(466, 224);
+        if (own('fence'))
+          for (let i = 0; i < 12; i++) {
+            r(330 + i * 7, 113, 7, 2, 1);
+            r(330 + i * 7, 109, 3, 10, 3);
+          }
+      });
+      at('farm', () => {
+        if (own('orchard'))
+          for (let j = 0; j < 4; j++)
+            tree(428 + (j % 2) * 27, 135 + Math.floor(j / 2) * 28, 4);
+        if (own('hive'))
+          for (let j = 0; j < 4; j++) r(432, 183 - j * 4, 14, 3, 12);
+        if (own('coop')) hut(466, 224);
+      });
       if (own('tower')) {
         // A tapered, banded lighthouse on a rock footing.
         const lx = 154,
@@ -1049,7 +1108,14 @@ export function IslandView({
       if (own('east')) trail(1427, 147, 1052, 80);
       terrain(r, spots, own);
       sceneryDetails(r, 0, own);
-      landscape(r, home, own('house'), own('bench'), own('cable'));
+      landscape(
+        r,
+        home,
+        own('house'),
+        own('bench'),
+        own('cable'),
+        shiftOf('carpentry'),
+      );
       if (own('house')) hut(home.x, home.y - 3);
       forest.sort((a, b) => a.y - b.y);
       for (const a of forest) crown(a.x, a.y, a.i);
@@ -1235,6 +1301,19 @@ export function IslandView({
       snowMask.current = ground;
     }
     if (!cached) terrainCache.current = { key: terrainKey, base, forest };
+    const finds = map || cover ? [] : forageToday(s, season.season);
+    const mark = document.createElement('canvas');
+    mark.width = 200;
+    mark.height = 150;
+    const marker = mark.getContext('2d');
+    // Per-frame details of a place follow it to its spread-out spot.
+    const near = (id: string, draw: () => void) => {
+      const [dx, dy] = shiftOf(id);
+      ctx.save();
+      ctx.translate(dx, dy);
+      draw();
+      ctx.restore();
+    };
     const startAt = performance.now();
     let last = startAt,
       frame = 0,
@@ -1251,11 +1330,56 @@ export function IslandView({
     function route() {
       bridgeRoute.length = 0;
       if (map || !target) return;
-      target.y = clamp(target.y, west ? top + 26 : -326, bottom - 4);
+      target.y = clamp(
+        target.y,
+        west ? top + 26 : startRegion.north,
+        bottom - 4,
+      );
       if (!auto) target.y = Math.min(target.y, (rim(target.x) ?? bottom) + 2);
       const test = limits(target.y);
       target.x = clamp(target.x, test[0], test[1]);
       target = offFace(target);
+      // Find a way round trees, landmarks and cliffs, up stairs and over bridges.
+      const floor = west ? top + 26 : startRegion.north;
+      const bucket = (x: number, y: number) =>
+        Math.floor((x + 2048) / 16) + Math.floor((y + 2048) / 16) * 512;
+      const trunks = new Map<number, Pt[]>();
+      for (const a of forest) {
+        const k = bucket(a.x, a.y);
+        trunks.set(k, [...(trunks.get(k) ?? []), a]);
+      }
+      const open = (x: number, y: number) => {
+        if (y < floor || y > Math.min(bottom - 4, (rim(x) ?? bottom) + 2))
+          return false;
+        const [lo, hi] = limits(y);
+        if (x < lo || x > hi || !standable(x, y) || landmarkAt(x, y))
+          return false;
+        for (let j = -1; j <= 1; j++)
+          for (let i = -1; i <= 1; i++)
+            for (const a of trunks.get(bucket(x + i * 16, y + j * 16)) ?? [])
+              if (Math.abs(a.x - x) < 8 && Math.abs(a.y - y) < 5) return false;
+        return true;
+      };
+      const wade = (x: number, y: number) =>
+        y > -262 &&
+        Math.abs(x - riverX(y)) < 18 &&
+        Math.abs(y - 123) > 8 &&
+        Math.abs(y + 190) > 8
+          ? 7
+          : 1;
+      const path = findPath(
+        p,
+        target,
+        open,
+        passable,
+        { x0: left, x1: right, y0: top, y1: bottom },
+        wade,
+      );
+      if (path?.length) {
+        target = path[0];
+        bridgeRoute.push(...path.slice(1));
+        return;
+      }
       const legs = climb(p, target);
       if (legs.length) {
         bridgeRoute.push(...legs.slice(1), target);
@@ -1507,7 +1631,7 @@ export function IslandView({
         );
         const nextY = clamp(
           p.y + (dy * speed) / len,
-          map ? 83 : west ? top + 26 : -326,
+          map ? 83 : west ? top + 26 : startRegion.north,
           map ? 260 : bottom - 4,
         );
         const stepX = (dx * speed) / len;
@@ -1519,7 +1643,9 @@ export function IslandView({
         if (!map) {
           // Plateaus are walled except at their steps; tree trunks are solid.
           const trunk = (x: number, y: number) =>
-            forest.find((a) => Math.abs(a.x - x) < 7 && Math.abs(a.y - y) < 4);
+            forest.find(
+              (a) => Math.abs(a.x - x) < 7 && Math.abs(a.y - y) < 4,
+            ) ?? (map ? undefined : landmarkAt(x, y));
           const free = (x: number, y: number) => {
             const t = trunk(x, y);
             return passable(p, { x, y }) && (!t || t === trunk(p.x, p.y));
@@ -1533,7 +1659,13 @@ export function IslandView({
               [p.x, ny],
               // Slip around a trunk, as feet do, instead of stopping dead.
               ...(target || t ? [[p.x + side * step, p.y]] : []),
-              ...(target ? [[p.x, p.y + step]] : []),
+              ...(target
+                ? [
+                    [p.x, p.y + step],
+                    [p.x - side * step, p.y],
+                    [p.x, p.y - step],
+                  ]
+                : []),
             ].filter(
               ([x, y]) => Math.hypot(x - p.x, y - p.y) > 0.01 && free(x, y),
             );
@@ -1913,7 +2045,13 @@ export function IslandView({
           }
           ctx.restore();
         }
-        ornaments(r, season.holiday, 219, 172, time);
+        ornaments(
+          r,
+          season.holiday,
+          219 + shiftOf('camp')[0],
+          172 + shiftOf('camp')[1],
+          time,
+        );
       } else if (map === 1) ornaments(r, season.holiday, 338, 118, time);
       for (const k of stations) {
         if (
@@ -1939,6 +2077,42 @@ export function IslandView({
           scenery(r, own, k, a.x, a.y, time, dist(p, a) < 29);
       }
       if (!map) {
+        const night = minutes >= daylight(minutes, season.season).dusk - 25;
+        for (const l of landmarks)
+          if (Math.abs(l.x - p.x) < 460 && Math.abs(l.y - p.y) < 340)
+            landmark(r, l, time, season.season, night);
+        for (const f of finds) {
+          if (picked.current.has(s.day * 100 + f.i)) continue;
+          const y = f.shore ? (rim(f.x) ?? bottom) - 14 : f.y;
+          if (Math.abs(f.x - p.x) > 460 || Math.abs(y - p.y) > 340) continue;
+          const hover = Math.round(Math.sin(time * 2.4 + f.i) * 1.5);
+          ctx.globalAlpha = 0.3;
+          oval(f.x, y + 2, 5, 1, 0);
+          ctx.globalAlpha = 1;
+          ctx.save();
+          ctx.translate(f.x, y - 5 + hover);
+          ctx.scale(0.6, 0.6);
+          item(r, f.item, 0, 0);
+          ctx.restore();
+          if (Math.floor(time * 1.5 + f.i) % 3 === 0)
+            r(f.x + 4, y - 11 + hover, 1, 1, 15);
+          if (forage && !busy && Math.hypot(p.x - f.x, p.y - y) < 11) {
+            picked.current.add(s.day * 100 + f.i);
+            forage(f.i);
+          }
+        }
+        if (discover && !busy)
+          for (const l of landmarks)
+            if (
+              !found.current.has(l.id) &&
+              !s.found?.includes(l.id) &&
+              Math.hypot(p.x - l.x, p.y - l.y) < l.clear + 6
+            ) {
+              found.current.add(l.id);
+              discover(l.id);
+            }
+      }
+      if (!map) {
         const chop = action?.id === 'chop';
         {
           const a = spots[['grove', 'timber1', 'timber2'][(s.timber ?? 0) % 3]];
@@ -1953,7 +2127,7 @@ export function IslandView({
           ctx.restore();
         }
         if (!action && own('bottle') && remaining(s, 'branch'))
-          item(r, 'stick', 106, 136);
+          near('grove', () => item(r, 'stick', 106, 136));
         if (!action && own('bottle') && remaining(s, 'shell'))
           item(r, 'shell', 209, 267);
         if (own('bottle') && !cover && !zoom)
@@ -2098,7 +2272,8 @@ export function IslandView({
           }
         if (own('boat')) boat(397, bottom - 6 + bob);
 
-        if (action?.id === 'hunt') rabbit(160 + Math.sin(time) * 11, 145, time);
+        if (action?.id === 'hunt')
+          near('wild', () => rabbit(160 + Math.sin(time) * 11, 145, time));
         if (!own('bottle') && !action) {
           const drift = 266 + (fxOn ? bob : 0);
           ctx.save();
@@ -2140,15 +2315,26 @@ export function IslandView({
           ctx.restore();
         }
         if (own('bloom'))
-          for (let i = 0; i < 15; i++)
-            r(
-              420 + rand(i) * 35,
-              172 + rand(i + 4) * 14,
-              4,
-              4,
-              i % 2 ? 25 : 12,
-            );
-        if (own('wall')) for (let i = 0; i < 16; i++) rock(90 + i * 4, 44, 5);
+          near('farm', () => {
+            for (let i = 0; i < 15; i++)
+              r(
+                420 + rand(i) * 35,
+                172 + rand(i + 4) * 14,
+                4,
+                4,
+                i % 2 ? 25 : 12,
+              );
+          });
+        // A low dry-stone wall curves round the front of the lighthouse.
+        if (own('wall'))
+          for (let i = 0; i < 15; i++) {
+            const a = Math.PI * (0.05 + (i / 14) * 0.9),
+              x = Math.round(154 + Math.cos(a) * 34),
+              y = Math.round(70 + Math.sin(a) * 13);
+            r(x - 3, y - 6, 7, 7, 1);
+            r(x - 2, y - 5, 5, 5, i % 2 ? 17 : 18);
+            r(x - 2, y - 5, 5, 1, 15);
+          }
         if (own('pump')) {
           r(141, 195, 5, 15, 16);
           r(137, 193, 15, 4, 17);
@@ -2168,28 +2354,32 @@ export function IslandView({
         if (air.animals)
           rabbit(275 + Math.sin(time * 0.72) * 14, 244, time * 0.72);
         if (own('hen'))
-          for (let i = 0; i < 3; i++) {
-            const x = 421 + i * 11 + Math.sin(time * 0.8 + i) * 8;
-            oval(x, 216 + bob, 4, 4, 15);
-            r(x + 2, 210 + bob, 4, 5, 15);
-            r(x + 2, 209 + bob, 4, 2, 20);
-            r(x + 6, 212 + bob, 2, 2, 12);
-          }
-        if (own('fire')) {
-          lantern(ctx, pal, 240, 170, 23 + Math.sin(air.t * 4) * 2, 0.38);
-          firelight(r, ctx, air);
-        }
+          near('farm', () => {
+            for (let i = 0; i < 3; i++) {
+              const x = 421 + i * 11 + Math.sin(time * 0.8 + i) * 8;
+              oval(x, 216 + bob, 4, 4, 15);
+              r(x + 2, 210 + bob, 4, 5, 15);
+              r(x + 2, 209 + bob, 4, 2, 20);
+              r(x + 6, 212 + bob, 2, 2, 12);
+            }
+          });
+        if (own('fire'))
+          near('camp', () => {
+            lantern(ctx, pal, 240, 170, 23 + Math.sin(air.t * 4) * 2, 0.38);
+            firelight(r, ctx, air);
+          });
         if (own('house')) yard(r, ctx, home, air, snow.age, dist(p, home) < 24);
-        if (own('windmill')) {
-          r(415, 155, 5, 40, 2);
-          for (let i = 0; i < 4; i++) {
-            ctx.save();
-            ctx.translate(417, 155);
-            ctx.rotate(time + (i * Math.PI) / 2);
-            r(1, 0, 5, 21, 15);
-            ctx.restore();
-          }
-        }
+        if (own('windmill'))
+          near('farm', () => {
+            r(415, 155, 5, 40, 2);
+            for (let i = 0; i < 4; i++) {
+              ctx.save();
+              ctx.translate(417, 155);
+              ctx.rotate(time + (i * Math.PI) / 2);
+              r(1, 0, 5, 21, 15);
+              ctx.restore();
+            }
+          });
         if (!winter && air.animals && minutes < dusk && sky !== 2)
           for (let j = 0; j < 11; j++) {
             const u = 74 + j * 34 + Math.cos(time + j) * 9,
@@ -2342,6 +2532,31 @@ export function IslandView({
             ctx.drawImage(canopy, Math.round(a.x) - 36, Math.round(a.y) - 68);
             ctx.globalAlpha = 1;
           } else crown(a.x, a.y, a.i);
+        }
+        // Landmarks stay solid in front, and turn see-through over someone behind.
+        for (const l of landmarks) {
+          if (
+            !l.tall ||
+            p.y >= l.y - 2 ||
+            l.y - p.y > l.tall ||
+            Math.abs(l.x - p.x) > l.half
+          )
+            continue;
+          marker.setTransform(1, 0, 0, 1, 0, 0);
+          marker.clearRect(0, 0, 200, 150);
+          marker.translate(100 - l.x, 132 - l.y);
+          c = marker;
+          landmark(
+            r,
+            l,
+            time,
+            season.season,
+            minutes >= daylight(minutes, season.season).dusk - 25,
+          );
+          c = ctx;
+          ctx.globalAlpha = 0.62;
+          ctx.drawImage(mark, l.x - 100, l.y - 132);
+          ctx.globalAlpha = 1;
         }
       }
       if (!map && !busy && !zoom && fxOn)

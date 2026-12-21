@@ -1,3 +1,4 @@
+import { relocate } from './islandLayout.ts';
 import { restoreField } from './islandSeasons.ts';
 import { extend } from './islandAtlas.ts';
 type T = (en: string, zh: string) => string;
@@ -40,6 +41,8 @@ export type IslandSave = {
   record?: Record<string, { seen: number; right: number }>;
   climate?: number;
   cabinSite?: number;
+  forage?: { day: number; got: number[] };
+  found?: string[];
   timber?: number;
   units?: Record<number, number[]>;
   minutes?: number;
@@ -2376,6 +2379,8 @@ export function world(t: T) {
     if (j.id === 'study1') j.needs.push('study0');
     if (j.id === 'study2') j.needs.push('study1');
   }
+  // Gates above use the original places; the spread-out layout moves them after.
+  relocate(spots);
 
   return { items, spots, jobs };
 }

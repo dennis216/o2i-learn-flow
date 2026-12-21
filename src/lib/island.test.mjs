@@ -1005,3 +1005,98 @@ test('Every song is well formed, in range and fits its chords', async () => {
   assert.equal(at({ map: 2 }), 'sea');
   assert.equal(at({ map: 3 }), 'cave');
 });
+test('The spread-out first region keeps places apart, reachable and off the cliffs', async () => {
+  const { moved, startRegion, riverX } = await import('./islandLayout.ts');
+  const { hillOf } = await import('./islandSeasons.ts');
+  const first = Object.entries(spots).filter(
+    ([id, a]) =>
+      a.map === 0 &&
+      a.x >= 16 &&
+      a.x <= startRegion.east &&
+      a.y >= startRegion.north &&
+      a.y < 290 &&
+      id !== 'timber0',
+  );
+  const together = new Set(['ren dock', 'dock ren', 'timber0 grove']);
+  for (const id of Object.keys(moved)) {
+    const a = spots[id];
+    assert.deepEqual([a.x, a.y], moved[id].slice(2), id);
+    assert.equal(hillOf(a.x, a.y), -1, id + ' sits on a plateau');
+    assert.ok(a.x - riverX(a.y) > 40, id + ' is too close to the river');
+    for (const [other, b] of first)
+      if (other !== id && !together.has(id + ' ' + other))
+        assert.ok(
+          Math.hypot(a.x - b.x, a.y - b.y) >= 70,
+          id + ' crowds ' + other,
+        );
+    // The new places do not lock work behind later regions.
+    for (const j of jobs.filter((j) => j.spot === id))
+      assert.ok(!j.needs.includes('study2'), j.id);
+  }
+});
+test('Landmarks and ground finds stand clear of places, plateaus and water', async () => {
+  const { landmarks, landmarkAt } = await import(
+    '../components/islandLandmarks.ts'
+  );
+  const { forageSpots, forageToday, reachable } = await import(
+    './islandForage.ts'
+  );
+  const { hillOf } = await import('./islandSeasons.ts');
+  const { riverX } = await import('./islandLayout.ts');
+  const places = Object.values(spots).filter((a) => a.map === 0);
+  assert.equal(new Set(landmarks.map((l) => l.id)).size, landmarks.length);
+  for (const l of landmarks) {
+    assert.equal(hillOf(l.x, l.y), -1, l.id);
+    for (const a of places)
+      assert.ok(
+        Math.hypot(a.x - l.x, a.y - l.y) >= 50,
+        l.id + ' near ' + a.name,
+      );
+    for (const [dx, dy] of l.solid)
+      assert.equal(landmarkAt(l.x + dx, l.y + dy), l);
+    assert.ok(l.name[1] && l.line[1] && l.name[0] && l.line[0]);
+  }
+  for (const [x, y, h] of forageSpots) {
+    if (h === 'shore') continue;
+    assert.equal(hillOf(x, y), -1, `${x},${y}`);
+    assert.equal(landmarkAt(x, y), undefined, `${x},${y}`);
+    if (y > -259 && y < 259)
+      assert.ok(Math.abs(x - riverX(y)) > 18, `${x},${y} is in the river`);
+    for (const a of places)
+      assert.ok(Math.hypot(a.x - x, a.y - y) >= 24, `${x},${y} on ${a.name}`);
+  }
+  const fresh = { ...start(), done: ['bottle'], day: 3 };
+  const today = forageToday(fresh, 0);
+  assert.equal(today.length, 5);
+  assert.deepEqual(forageToday(fresh, 0), today);
+  assert.ok(today.every((f) => reachable(fresh, f.x, f.y)));
+  assert.ok(today.every((f) => f.x >= 16 && f.x <= 700 && f.y >= -410));
+  const picked = { ...fresh, forage: { day: 3, got: [today[0].i] } };
+  assert.equal(forageToday(picked, 0).length, 4);
+  // Yesterday's pickings do not hide today's finds.
+  assert.equal(forageToday({ ...picked, day: 4 }, 0).length, 5);
+  assert.ok(
+    forageToday({ ...fresh, done: ['bottle', 'cable', 'study2'] }, 0).length ===
+      9,
+  );
+  assert.ok(
+    forageToday(fresh, 3).every((f) => !['flower', 'reed'].includes(f.item)),
+  );
+});
+test('Saves keep the day’s finds and discovered landmarks', async () => {
+  const { loadIsland } = await import('./islandProgress.ts');
+  const base = { ...start(), units: { 0: [1] }, difficulty: 0 };
+  const ok = loadIsland(
+    JSON.stringify({
+      ...base,
+      forage: { day: 1, got: [2, 5] },
+      found: ['oak'],
+    }),
+  );
+  assert.deepEqual(ok.forage, { day: 1, got: [2, 5] });
+  assert.deepEqual(ok.found, ['oak']);
+  assert.throws(() =>
+    loadIsland(JSON.stringify({ ...base, forage: { day: 1, got: ['x'] } })),
+  );
+  assert.throws(() => loadIsland(JSON.stringify({ ...base, found: [3] })));
+});

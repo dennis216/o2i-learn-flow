@@ -38,6 +38,7 @@ export function landscape(
   built: boolean,
   woodshop: boolean,
   linked: boolean,
+  shop: [number, number] = [0, 0],
 ) {
   const x = home.x,
     y = home.y;
@@ -72,26 +73,27 @@ export function landscape(
       r(x - 24 + j * 2, y - 3 - j * 3, 29, 2, 3);
     }
   }
-  // Timber yard, saw horses, bark and stacked log ends.
+  // Timber yard, saw horses, bark and stacked log ends, wherever the sawmill stands.
+  const w: Paint = (u, v, x2, y2, n) => r(u + shop[0], v + shop[1], x2, y2, n);
   for (let j = 0; j < 8; j++) {
     const u = 428 + (j % 3) * 10,
       v = -106 - Math.floor(j / 3) * 6;
-    r(u, v - 4, 24, 6, 1);
-    r(u, v - 3, 23, 4, 2);
-    r(u, v - 3, 5, 4, 9);
-    r(u + 2, v - 2, 2, 2, 3);
+    w(u, v - 4, 24, 6, 1);
+    w(u, v - 3, 23, 4, 2);
+    w(u, v - 3, 5, 4, 9);
+    w(u + 2, v - 2, 2, 2, 3);
   }
   for (let i = 0; i < 2; i++) {
-    r(421 + i * 51, -132, 3, 31, 2);
-    r(422 + i * 51, -132, 1, 30, 9);
+    w(421 + i * 51, -132, 3, 31, 2);
+    w(422 + i * 51, -132, 1, 30, 9);
   }
   for (let i = 0; i < 11; i++) {
-    r(416 + i, -134 - i, 64 - 2 * i, 2, woodshop ? 20 : 3);
-    r(416 + i, -133 - i, 64 - 2 * i, 1, woodshop ? 19 : 2);
+    w(416 + i, -134 - i, 64 - 2 * i, 2, woodshop ? 20 : 3);
+    w(416 + i, -133 - i, 64 - 2 * i, 1, woodshop ? 19 : 2);
   }
-  r(419, -132, 58, 3, 1);
-  r(440, -131, 16, 8, 2);
-  r(443, -129, 10, 3, 9);
+  w(419, -132, 58, 3, 1);
+  w(440, -131, 16, 8, 2);
+  w(443, -129, 10, 3, 9);
   for (const [u, v] of [
     [82, -101],
     [-166, -205],
@@ -256,6 +258,8 @@ export function seaMist(
   west: boolean,
   east: boolean,
   pal: string[],
+  // Where the first region ends: fog hides the island beyond until it opens.
+  edge = { north: -410, east: 700 },
 ) {
   if (west && east) return null;
   const layer = document.createElement('canvas');
@@ -277,14 +281,14 @@ export function seaMist(
       brush.closePath();
       brush.moveTo(1560, top);
       for (let x = 1560; x >= -1040; x -= 4)
-        brush.lineTo(x, -360 + 8 * k + sway(x));
+        brush.lineTo(x, edge.north - 30 + 8 * k + sway(x));
       brush.lineTo(-1040, top);
       brush.closePath();
     }
     if (!east) {
       brush.moveTo(1560, bottom + 5);
       for (let y = bottom + 5; y >= top - 5; y -= 4)
-        brush.lineTo(621 - k * 9 + sway(y), y);
+        brush.lineTo(edge.east + 35 - k * 9 + sway(y), y);
       brush.lineTo(1560, top);
       brush.closePath();
     }
