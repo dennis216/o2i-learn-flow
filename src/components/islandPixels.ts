@@ -1,3 +1,4 @@
+import { well } from './islandBuildings.ts';
 import { explorer, still, type Pose } from './islandWalker.ts';
 import type { Job, IslandStyle } from '@/lib/island';
 export type Paint = (
@@ -495,15 +496,8 @@ export function scenery(
       if (own('smoker')) b(9, -11, 8, 12, 16);
       break;
     case 'well':
-      if (own('sink')) {
-        b(-9, -9, 19, 10, 16);
-        b(-8, -8, 17, 7, 17);
-        b(-6, -9, 13, 3, 11);
-        b(-8, -20, 2, 13, 2);
-        b(6, -20, 2, 13, 2);
-        b(-10, -21, 20, 4, 19);
-        if (own('bucket')) b(-2, -14, 5, 5, 3);
-      } else item(r, 'stick', x, y - 3);
+      if (own('sink')) well(r, x + 4, y, own('bucket'), time);
+      else item(r, 'stick', x, y - 3);
       break;
     case 'post':
       if (own('mailbox')) {

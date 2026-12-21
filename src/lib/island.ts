@@ -43,6 +43,9 @@ export type IslandSave = {
   cabinSite?: number;
   forage?: { day: number; got: number[] };
   found?: string[];
+  visits?: { day: number; ids: string[] };
+  fish?: Record<string, number>;
+  stars?: string[];
   timber?: number;
   units?: Record<number, number[]>;
   minutes?: number;

@@ -47,8 +47,15 @@ import {
 } from './islandLandscape';
 import { remaining } from '@/lib/island';
 import { cavern } from './islandCave';
-import { shiftOf, startRegion, viaBridge, riverX } from '@/lib/islandLayout';
+import {
+  shiftOf,
+  startRegion,
+  riverX,
+  roadPoints,
+  roadMask,
+} from '@/lib/islandLayout';
 import { landmarks, landmark, landmarkAt } from './islandLandmarks';
+import { kiln, camp, noticeBoard } from './islandBuildings';
 import { forageToday } from '@/lib/islandForage';
 import {
   zoneOf,
@@ -105,6 +112,7 @@ type Props = {
   transition?: boolean;
   forage?: (i: number) => void;
   discover?: (id: string) => void;
+  visit?: (id: string) => void;
 };
 const mapSize = (s: IslandSave) => (s.map ? 1024 : 2752);
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -136,6 +144,7 @@ export function IslandView({
   cover,
   forage,
   discover,
+  visit,
 }: Props) {
   const { t: translate } = useLanguage();
   const player = useRef<HTMLSpanElement>(null),
@@ -388,6 +397,8 @@ export function IslandView({
       }
     }
     const forest: { x: number; y: number; i: number }[] = cached?.forest ?? [];
+    const road = roadPoints(spots),
+      onRoad = roadMask(road);
     function tree(x: number, y: number, i: number, clearance = 33) {
       if (c !== bg || map) return crown(x, y, i);
       const m = bg.getTransform();
@@ -401,8 +412,11 @@ export function IslandView({
         ) ||
         (v > 230 && Math.abs(u - 36 - 27 * Math.sin((v + 259) / 57)) < 30) ||
         landmarks.some(
-          (l) => Math.abs(u - l.x) < l.clear && v > l.y - 26 && v < l.y + 40,
-        )
+          (l) => Math.abs(u - l.x) < l.clear && v > l.y - 26 && v < l.y + 62,
+        ) ||
+        onRoad(u, v) ||
+        onRoad(u - 8, v) ||
+        onRoad(u + 8, v)
       )
         return;
       if (
@@ -636,7 +650,26 @@ export function IslandView({
         ])
           r(x, top + offset + dy, 1, 20 - dy, n);
       }
-      for (let i = 0; i < 1050; i++) {
+      // Woods grow in stands with open meadow between them, not evenly.
+      const stands: [number, number, number, number][] = [
+        [215, -300, 125, 0.85], // pine woods behind the grove and hunting ground
+        [-60, -120, 150, 0.7], // west bank
+        [620, -95, 62, 0.75], // birch knoll
+        [505, -280, 80, 0.55], // north rocks
+        [100, -60, 60, 0.5], // river bend
+        [690, -300, 90, 0.6],
+        [-300, 0, 260, 0.55],
+        [1000, -100, 260, 0.55],
+      ];
+      const density = (x: number, y: number) =>
+        Math.max(
+          0.07,
+          ...stands.map(
+            ([u, v, k, w]) =>
+              w * Math.exp(-((x - u) ** 2 + (y - v) ** 2) / k / k),
+          ),
+        ) + (y < -430 ? 0.45 : 0);
+      for (let i = 0; i < 2800; i++) {
         const x = left + 38 + rand(i + 806) * (right - left - 76),
           y = top + 50 + rand(i + 431) * (bottom - top - 96);
         if (x > 46 && x < 486 && y > 20 && y < 284) continue;
@@ -648,16 +681,68 @@ export function IslandView({
         )
           continue;
         if (stops.some((a) => Math.hypot(x - a.x, y - a.y) < 42)) continue;
-        if (landmarks.some((l) => Math.hypot(x - l.x, y - l.y) < l.clear + 8))
+        if (
+          landmarks.some(
+            (l) => Math.hypot(x - l.x, (y - l.y) * 1.4) < l.clear + 34,
+          )
+        )
           continue;
-        if (i % 4 === 0) rock(x, y, 5 + (i % 7));
-        else if (i % 3 === 0 || x < 50 || y < -240)
+        if (onRoad(x, y) || onRoad(x - 10, y) || onRoad(x + 10, y)) continue;
+        const roll = rand(i + 71),
+          wood = density(x, y);
+        if (roll < wood)
           tree(
             x,
             y,
             x < 60 ? (i % 5) + 1 : y < -240 ? (i % 3 === 1 ? 2 : 4) : i % 7,
           );
-        else {
+        else if (roll < wood + 0.05) rock(x, y, 5 + (i % 7));
+        else if (roll < wood + 0.08) {
+          // A fallen log with its rings showing.
+          oval(x, y + 3, 15, 3, 7);
+          r(x - 13, y - 4, 24, 7, 1);
+          r(x - 12, y - 3, 22, 5, 2);
+          r(x - 12, y - 3, 22, 1, 3);
+          r(x + 9, y - 4, 5, 7, 1);
+          r(x + 10, y - 3, 3, 5, 27);
+          r(x + 11, y - 2, 1, 3, 2);
+          r(x - 5, y - 6, 3, 2, 5);
+          r(x - 3, y - 7, 2, 2, 6);
+        } else if (roll < wood + 0.11) {
+          // An old stump.
+          oval(x, y + 2, 9, 3, 7);
+          r(x - 6, y - 6, 12, 8, 1);
+          r(x - 5, y - 5, 10, 7, 2);
+          r(x - 5, y - 7, 10, 3, 27);
+          r(x - 3, y - 6, 6, 1, 3);
+          r(x - 8, y + 1, 3, 2, 1);
+          r(x + 6, y + 1, 3, 2, 1);
+        } else if (roll < wood + 0.17) {
+          // A round shrub, berries in summer and autumn, snow in winter.
+          const k = 7 + (i % 4);
+          oval(x, y + 2, k + 3, 4, 7);
+          for (const [u, v, w] of [
+            [-k * 0.6, -3, k * 0.7],
+            [k * 0.55, -2, k * 0.65],
+            [0, -6, k * 0.8],
+          ]) {
+            oval(x + u, y + v, w, w * 0.8, 4);
+            oval(x + u - 1, y + v - 1, w - 2, w * 0.8 - 2, 5);
+            oval(x + u - 2, y + v - 2, w * 0.4, w * 0.3, 6);
+          }
+          if (winter) {
+            oval(x, y - 10, k * 0.7, 2, 15);
+            oval(x - k * 0.6, y - 7, k * 0.4, 2, 15);
+          } else if (i % 3 === 0)
+            for (let j = 0; j < 5; j++)
+              r(
+                x - k + rand(i + j) * k * 2,
+                y - 8 + rand(i + j + 9) * 7,
+                2,
+                2,
+                j % 2 ? 19 : 24,
+              );
+        } else if (roll < wood + 0.24) {
           oval(x, y, 16, 7, 7);
           for (let j = 0; j < 14; j++) {
             const a = x + rand(i * 37 + j) * 27 - 13,
@@ -692,60 +777,27 @@ export function IslandView({
           7,
         );
       }
-      for (const [a, b] of [
-        ['ridge', 'wind'],
-        ['glade', 'ridge'],
-        ['wind', 'fern'],
-        ['fern', 'pressroom'],
-        ['pressroom', 'delta'],
-        ['glasshill', 'falls'],
-        ['orchid', 'glasshill'],
-        ['orchid', 'night'],
-        ['night', 'cliffs'],
-        ['rail', 'night'],
-        ['rail', 'pasture'],
-        ['pasture', 'saltern'],
-        ['saltern', 'cove'],
-        ['camp', 'tide'],
-        ['cape', 'dye'],
-        ['dye', 'delta'],
-        ['dye', 'nest'],
-        ['nest', 'glade'],
-        ['glade', 'falls'],
-        ['falls', 'ruins'],
-        ['ruins', 'winch'],
-        ['winch', 'timber2'],
-        ['carpentry', 'rocks'],
-        ['wormflat', 'farm'],
-        ['camp', 'well'],
-        ['well', 'building'],
-        ['building', 'timber2'],
-        ['timber2', 'dog'],
-        ['dog', 'home'],
-        ['grove', 'ruins'],
-        ['grove', 'wild'],
-        ['wild', 'carpentry'],
-        ['carpentry', 'dog'],
-        ['flowers', 'timber1'],
-        ['home', 'timber1'],
-        ['home', 'post'],
-        ['post', 'plot'],
-        ['plot', 'farm'],
-        ['farm', 'dry'],
-        ['dry', 'camp'],
-        ['cape', 'well'],
-        ['ruins', 'flowers'],
-        ['flowers', 'cliffs'],
-        ['cliffs', 'mill'],
-        ['mill', 'goat'],
-        ['goat', 'cove'],
-        ['plot', 'goat'],
-        ['rocks', 'flowers'],
-        ['duck', 'delta'],
-      ]) {
-        const legs = viaBridge(spots[a], spots[b]);
-        for (let k = 1; k < legs.length; k++)
-          trail(legs[k - 1].x, legs[k - 1].y, legs[k].x, legs[k].y);
+      // One ring road and its lanes: soft edges first, then the worn middle,
+      // so crossings merge instead of stacking.
+      const skipHome = (x: number, y: number) =>
+        Math.abs(x - home.x) < 48 && y < home.y + 7 && y > home.y - 79;
+      for (const q of road)
+        if (!skipHome(q.x, q.y)) oval(q.x, q.y, q.w + 1, q.w * 0.6 + 1, 3);
+      for (const q of road)
+        if (!skipHome(q.x, q.y)) oval(q.x, q.y, q.w, q.w * 0.6, 9);
+      for (const [i, q] of road.entries()) {
+        if (skipHome(q.x, q.y)) continue;
+        oval(q.x, q.y, q.w - 2, q.w * 0.6 - 1, 10);
+        if (i % 9 === 0)
+          r(
+            q.x + (rand(i) - 0.5) * q.w,
+            q.y + (rand(i + 3) - 0.5) * 4,
+            2,
+            1,
+            3,
+          );
+        if (q.w > 6 && i % 13 === 0)
+          r(q.x + (rand(i + 5) - 0.5) * q.w, q.y + 1, 3, 2, 15);
       }
       for (const j of [123, -190]) {
         const x = 36 + Math.sin((j + 259) / 57) * 27;
@@ -936,12 +988,7 @@ export function IslandView({
         }
       }
 
-      if (own('kiln'))
-        at('carpentry', () => {
-          oval(487, -106, 12, 16, 19);
-          oval(487, -99, 6, 7, 1);
-          r(484, -99, 6, 4, 20);
-        });
+      if (own('kiln')) at('carpentry', () => kiln(r, 512, -100, 0, true));
       if (own('pier'))
         for (let j = 0; j < 14 + (bottom - 281) / 4; j++) {
           r(359, 239 + 4 * j, 26, 3, 2);
@@ -1414,10 +1461,27 @@ export function IslandView({
     const keys = keysRef.current;
     if (paused || busy) keys.clear();
 
+    const nearLandmark = () =>
+      map || cover || !visit
+        ? undefined
+        : landmarks
+            .filter((l) => Math.hypot(p.x - l.x, p.y - l.y) < l.clear + 14)
+            .sort(
+              (a, b) =>
+                Math.hypot(p.x - a.x, p.y - a.y) -
+                Math.hypot(p.x - b.x, p.y - b.y),
+            )[0];
     const interact = (id: string) => {
-      if (!jump.current && !locked && id) {
+      if (jump.current || locked) return;
+      if (id) {
         locked = true;
         open(id);
+        return;
+      }
+      const l = nearLandmark();
+      if (l) {
+        locked = true;
+        visit(l.id);
       }
     };
     if (useCount.current !== useKey) {
@@ -2111,6 +2175,19 @@ export function IslandView({
               found.current.add(l.id);
               discover(l.id);
             }
+        // A speech bubble over a landmark you can use from here.
+        {
+          const l = nearLandmark();
+          if (l && !busy && !pins.some((id) => dist(p, spots[id]) < 32)) {
+            const bx = l.x,
+              by = l.y - l.tall - 12 + Math.round(Math.sin(time * 3));
+            r(bx - 9, by - 6, 19, 11, 1);
+            r(bx - 8, by - 5, 17, 9, 15);
+            r(bx - 2, by + 4, 5, 2, 1);
+            r(bx - 1, by + 4, 3, 1, 15);
+            for (let k = -1; k <= 1; k++) r(bx + k * 5 - 1, by - 1, 2, 2, 1);
+          }
+        }
       }
       if (!map) {
         const chop = action?.id === 'chop';
@@ -2363,6 +2440,11 @@ export function IslandView({
               r(x + 6, 212 + bob, 2, 2, 12);
             }
           });
+        near('camp', () => camp(r, 240, 170, time));
+        {
+          const a = spots.post;
+          noticeBoard(r, a.x + 26, a.y - 6);
+        }
         if (own('fire'))
           near('camp', () => {
             lantern(ctx, pal, 240, 170, 23 + Math.sin(air.t * 4) * 2, 0.38);
@@ -2628,7 +2710,11 @@ export function IslandView({
         if (prefs.lightCycle !== false) {
           const lamps: Pt[] = [];
           if (!map) {
-            if (own('fire')) lamps.push({ x: 240, y: 169 });
+            if (own('fire'))
+              lamps.push({
+                x: 240 + shiftOf('camp')[0],
+                y: 169 + shiftOf('camp')[1],
+              });
             if (own('light')) lamps.push({ x: 154, y: 19 });
             if (own('house'))
               lamps.push(

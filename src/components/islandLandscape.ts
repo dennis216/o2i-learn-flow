@@ -1,3 +1,4 @@
+import { workshop } from './islandBuildings.ts';
 import type { Paint } from './islandPixels';
 import { OWL, OWL_BLINK, drawSprite } from '../lib/owlSprite.ts';
 export type Point = { x: number; y: number };
@@ -75,25 +76,7 @@ export function landscape(
   }
   // Timber yard, saw horses, bark and stacked log ends, wherever the sawmill stands.
   const w: Paint = (u, v, x2, y2, n) => r(u + shop[0], v + shop[1], x2, y2, n);
-  for (let j = 0; j < 8; j++) {
-    const u = 428 + (j % 3) * 10,
-      v = -106 - Math.floor(j / 3) * 6;
-    w(u, v - 4, 24, 6, 1);
-    w(u, v - 3, 23, 4, 2);
-    w(u, v - 3, 5, 4, 9);
-    w(u + 2, v - 2, 2, 2, 3);
-  }
-  for (let i = 0; i < 2; i++) {
-    w(421 + i * 51, -132, 3, 31, 2);
-    w(422 + i * 51, -132, 1, 30, 9);
-  }
-  for (let i = 0; i < 11; i++) {
-    w(416 + i, -134 - i, 64 - 2 * i, 2, woodshop ? 20 : 3);
-    w(416 + i, -133 - i, 64 - 2 * i, 1, woodshop ? 19 : 2);
-  }
-  w(419, -132, 58, 3, 1);
-  w(440, -131, 16, 8, 2);
-  w(443, -129, 10, 3, 9);
+  workshop(w, 448, -101, woodshop, false);
   for (const [u, v] of [
     [82, -101],
     [-166, -205],

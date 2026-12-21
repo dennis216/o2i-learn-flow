@@ -1117,3 +1117,23 @@ body:has(.isle-start){overflow:hidden}
   .isle-hotbar .isle-slot:nth-child(n+7){display:none}
   .isle-dock{gap:4px}
 }
+
+/* Landmarks: fishing meter, star chart and the island journal. */
+.isle-fishing{display:grid;grid-template-columns:auto auto 1fr;gap:.75rem;align-items:center}
+.isle-fish-track{position:relative;width:54px;height:min(240px,46dvh);border:3px solid var(--ink);border-radius:8px;background:linear-gradient(#2ababa,#198caf 55%,#18233c);touch-action:none;user-select:none;cursor:pointer;overflow:hidden;box-shadow:inset 0 0 0 2px #8aeee1}
+.isle-fish-net{position:absolute;left:3px;right:3px;background:#89bf56cc;border:2px solid #21453e;border-radius:5px}
+.isle-fish-icon{position:absolute;left:50%;transform:translateX(-50%);pointer-events:none}
+.isle-fish-icon .isle-sprite{width:28px;height:28px}
+.isle-fish-line{width:12px;height:min(240px,46dvh);border:3px solid var(--ink);border-radius:6px;background:#432d28;display:flex;align-items:flex-end;overflow:hidden}
+.isle-fish-line i{display:block;width:100%;background:linear-gradient(#ffbf42,#e86739)}
+.isle-fishing p{font-size:.9rem}
+.isle-sky{margin:0}
+.isle-stars{width:100%;max-width:340px;image-rendering:pixelated;border:3px solid var(--ink);border-radius:8px}
+.isle-sky figcaption{font-size:.9rem;margin-top:.35rem}
+.isle-signs{display:grid;gap:.3rem;font-size:.9rem}
+.isle-signs b{display:inline-block;width:1.6rem;font-size:1.15rem;color:var(--edge)}
+.isle-journal summary{cursor:pointer;font-weight:700;font-size:.9rem}
+.isle-journal ul{display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.45rem}
+.isle-journal li{font-size:.8rem;padding:.1rem .45rem;border:2px solid var(--edge);border-radius:6px;opacity:.55}
+.isle-journal li[data-found=true]{opacity:1;background:var(--glow)}
+.isle-landmark .isle-confirm:disabled{opacity:.55;cursor:default}

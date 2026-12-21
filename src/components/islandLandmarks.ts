@@ -128,15 +128,12 @@ export const landmarks: Landmark[] = [
   },
   {
     id: 'telescope',
-    x: 670,
-    y: -392,
-    tall: 30,
-    half: 30,
+    x: 655,
+    y: -345,
+    tall: 58,
+    half: 26,
     clear: 40,
-    solid: [
-      [0, -1, 5, 3],
-      [-22, 0, 11, 3],
-    ],
+    solid: [[0, -3, 21, 5]],
     name: ['Star lookout', '观星台'],
     line: [
       'On clear nights the whole sky turns overhead.',
@@ -378,9 +375,21 @@ export function landmark(
           r(u - 1, v - 4, 1, 4, 20);
           r(u + 1, v - 4, 1, 4, 20);
           r(u, v - 6, 1, 2, 5);
-        } else {
-          oval(u, v - 1, 3, 2, 15);
-          if ((k + row) % 3 === 0) r(u - 1, v - 3, 3, 2, 21);
+        } else if (k === 0) {
+          // Winter: the furrows lie under snow, a few late pumpkins poking out.
+          r(x - 28, v - 2, 56, 3, 15);
+          r(x - 28, v + 1, 56, 1, 18);
+          for (let d = 0; d < 7; d++)
+            r(x - 26 + d * 8 + row * 2, v - 1, 3, 1, 18);
+          if (row !== 1) {
+            const a = x - 14 + row * 12;
+            oval(a, v - 1, 4, 3, 1);
+            oval(a, v - 1, 3, 2, 20);
+            r(a - 1, v - 3, 1, 3, 19);
+            r(a + 1, v - 3, 1, 3, 19);
+            oval(a, v - 3, 3, 1, 15);
+            r(a, v - 6, 1, 2, 2);
+          }
         }
       }
     }
@@ -405,13 +414,26 @@ export function landmark(
     oval(x, y, 15, 5, 8);
     for (let k = 0; k < 11; k++) {
       const a = (k / 11) * Math.PI * 2;
-      const u = Math.round(x + Math.cos(a) * 19),
-        v = Math.round(y + Math.sin(a) * 8);
-      r(u, v - 3, 2, 4, 15);
-      r(u - 2, v - 5, 6, 3, 1);
-      r(u - 1, v - 5, 4, 2, 20);
-      if (season === 3) r(u - 1, v - 6, 4, 1, 15);
-      r(u, v - 5, 1, 1, 15);
+      const u = Math.round(x + Math.cos(a) * 20),
+        v = Math.round(y + Math.sin(a) * 9),
+        big = k % 3 === 0;
+      // Stalk, then a domed red cap with white spots and a dark rim.
+      r(u - 1, v - 4, 3, 5, 1);
+      r(u, v - 4, 1, 4, 15);
+      if (big) {
+        r(u - 4, v - 8, 9, 4, 1);
+        r(u - 3, v - 9, 7, 1, 1);
+        r(u - 3, v - 8, 7, 3, 19);
+        r(u - 2, v - 9, 5, 1, 20);
+        r(u - 2, v - 7, 1, 1, 15);
+        r(u + 1, v - 8, 2, 1, 15);
+        if (season === 3) r(u - 3, v - 10, 7, 1, 15);
+      } else {
+        r(u - 2, v - 6, 6, 3, 1);
+        r(u - 1, v - 6, 4, 2, 20);
+        r(u, v - 6, 1, 1, 15);
+        if (season === 3) r(u - 1, v - 7, 4, 1, 15);
+      }
     }
     for (let k = 0; k < 5; k++) {
       const rise = (time * 0.4 + k * 0.2) % 1;
@@ -454,17 +476,54 @@ export function landmark(
     r(x - 12, y + 4, 3, 1, 21);
     r(x - 11, y + 3, 1, 3, 21);
   } else if (l.id === 'telescope') {
-    // A brass telescope on a tripod beside a bench, facing the sea.
-    r(x - 34, y - 6, 24, 3, 1);
-    r(x - 33, y - 6, 22, 2, 3);
-    for (const u of [-32, -14]) r(x + u, y - 4, 2, 5, 1);
-    r(x - 1, y - 14, 2, 15, 1);
-    r(x - 6, y - 6, 2, 7, 1);
-    r(x + 5, y - 6, 2, 7, 1);
-    for (let i = 0; i < 16; i++) {
-      r(x - 8 + i, y - 16 - i * 0.55, 3, 4, 1);
-      r(x - 7 + i, y - 15 - i * 0.55, 2, 2, i % 5 === 0 ? 12 : 17);
+    // A round stone observatory: a domed roof with its shutter open and the
+    // telescope's brass barrel pointing out at the sky.
+    oval(x, y + 1, 26, 4, 5);
+    for (let j = 0; j < 26; j++) {
+      const v = y - 26 + j;
+      r(x - 20, v, 40, 1, 1);
+      r(x - 19, v, 38, 1, j % 5 === 4 ? 16 : 17);
+      if (j % 5 !== 4)
+        for (let i = -19 + (Math.floor(j / 5) % 2) * 5; i < 19; i += 10)
+          r(x + i, v, 1, 1, 16);
     }
-    r(x + 8, y - 25, 3, 4, 12);
+    for (let i = -19; i < 19; i += 2) r(x + i, y - 26, 1, 1, 18);
+    r(x - 19, y - 26, 3, 26, 18);
+    r(x + 16, y - 26, 3, 26, 16);
+    // Door with steps, and a round window.
+    r(x - 5, y - 15, 11, 15, 1);
+    r(x - 4, y - 14, 9, 14, 2);
+    r(x - 4, y - 14, 9, 1, 3);
+    r(x + 2, y - 8, 2, 2, 12);
+    r(x - 7, y - 1, 15, 2, 18);
+    r(x - 6, y + 1, 13, 1, 16);
+    oval(x - 12, y - 17, 3, 3, 1);
+    oval(x - 12, y - 17, 2, 2, night ? 12 : 11);
+    oval(x + 12, y - 17, 3, 3, 1);
+    oval(x + 12, y - 17, 2, 2, night ? 12 : 11);
+    // Dome with panel seams and an open shutter.
+    for (let j = 0; j < 22; j++) {
+      const half = Math.round(Math.sqrt(1 - ((21 - j) / 22) ** 2) * 22);
+      r(x - half - 1, y - 48 + j, half * 2 + 2, 1, 1);
+      r(x - half, y - 48 + j, half * 2, 1, j < 4 ? 18 : 17);
+      r(x - half, y - 48 + j, 2, 1, 18);
+      for (const k of [-12, 12])
+        if (Math.abs(k) < half) r(x + k, y - 48 + j, 1, 1, 16);
+    }
+    r(x - 23, y - 27, 46, 2, 1);
+    r(x - 22, y - 27, 44, 1, 12);
+    r(x - 4, y - 47, 8, 20, 1);
+    r(x - 3, y - 46, 6, 19, night ? 0 : 16);
+    // The telescope tilted up through the slot.
+    for (let i = 0; i < 14; i++) {
+      r(x - 3 + i, y - 34 - i, 4, 4, 1);
+      r(x - 2 + i, y - 33 - i, 3, 2, i % 6 === 0 ? 20 : 12);
+    }
+    r(x + 12, y - 50, 4, 3, 21);
+    if (night)
+      for (let k = 0; k < 4; k++) {
+        const tw = Math.sin(time * 3 + k * 2) > 0.3;
+        if (tw) r(x - 30 + k * 19, y - 58 - (k % 2) * 6, 1, 1, 15);
+      }
   }
 }

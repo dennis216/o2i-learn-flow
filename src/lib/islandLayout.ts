@@ -51,3 +51,112 @@ export function viaBridge(
   const x = riverX(y);
   return [a, { x: x + sa * 30, y }, { x: x - sa * 30, y }, b];
 }
+
+// The road network: a ring road round the heart of the first region, with
+// lanes off it to each place and on to the rest of the island.
+export type Road = [string, string, 'main' | 'lane'];
+export const roads: Road[] = [
+  // Ring road: courtyard, cabin plot, sawmill bend, homestead, post and farm.
+  ['camp', 'well', 'main'],
+  ['well', 'building', 'main'],
+  ['building', 'timber2', 'main'],
+  ['timber2', 'dog', 'main'],
+  ['dog', 'home', 'main'],
+  ['home', 'post', 'main'],
+  ['post', 'plot', 'main'],
+  ['plot', 'farm', 'main'],
+  ['farm', 'dry', 'main'],
+  ['dry', 'camp', 'main'],
+  ['camp', 'beach', 'main'],
+  // Lanes in the first region.
+  ['camp', 'tide', 'lane'],
+  ['well', 'cape', 'lane'],
+  ['dry', 'dock', 'lane'],
+  ['farm', 'wormflat', 'lane'],
+  ['dog', 'carpentry', 'lane'],
+  ['carpentry', 'rocks', 'lane'],
+  ['carpentry', 'wild', 'lane'],
+  ['wild', 'grove', 'lane'],
+  ['grove', 'ruins', 'lane'],
+  ['ruins', 'timber2', 'lane'],
+  ['timber2', 'winch', 'lane'],
+  ['home', 'timber1', 'lane'],
+  ['timber1', 'flowers', 'lane'],
+  ['flowers', 'rocks', 'lane'],
+  // On to the rest of the island.
+  ['ruins', 'falls', 'lane'],
+  ['flowers', 'cliffs', 'lane'],
+  ['cliffs', 'mill', 'lane'],
+  ['mill', 'goat', 'lane'],
+  ['plot', 'goat', 'lane'],
+  ['goat', 'cove', 'lane'],
+  ['cape', 'dye', 'lane'],
+  ['dye', 'delta', 'lane'],
+  ['dye', 'nest', 'lane'],
+  ['nest', 'glade', 'lane'],
+  ['glade', 'falls', 'lane'],
+  ['duck', 'delta', 'lane'],
+  ['ridge', 'wind', 'lane'],
+  ['glade', 'ridge', 'lane'],
+  ['wind', 'fern', 'lane'],
+  ['fern', 'pressroom', 'lane'],
+  ['pressroom', 'delta', 'lane'],
+  ['glasshill', 'falls', 'lane'],
+  ['orchid', 'glasshill', 'lane'],
+  ['orchid', 'night', 'lane'],
+  ['night', 'cliffs', 'lane'],
+  ['rail', 'night', 'lane'],
+  ['rail', 'pasture', 'lane'],
+  ['pasture', 'saltern', 'lane'],
+  ['saltern', 'cove', 'lane'],
+];
+
+type Pt = { x: number; y: number };
+const hash = (s: string) => {
+  let h = 7;
+  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) % 1000003;
+  return h;
+};
+// Points along each road, one every two pixels, as gentle curves rather than
+// zigzags. Each road bows a little to one side, the same way every time.
+export function roadPoints(spots: Record<string, Spot>) {
+  const out: (Pt & { w: number })[] = [];
+  for (const [a, b, kind] of roads) {
+    if (spots[a]?.map !== 0 || spots[b]?.map !== 0) continue;
+    const legs = viaBridge(spots[a], spots[b]);
+    const seed = hash(a + b);
+    for (let k = 1; k < legs.length; k++) {
+      const p = legs[k - 1],
+        q = legs[k];
+      const length = Math.hypot(q.x - p.x, q.y - p.y);
+      if (length < 1) continue;
+      const bow =
+        legs.length > 2 ? 0 : ((seed % 9) - 4) * 0.035 * Math.min(length, 260);
+      const nx = -(q.y - p.y) / length,
+        ny = (q.x - p.x) / length;
+      const steps = Math.ceil(length / 2);
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps,
+          lift = 4 * t * (1 - t) * bow + Math.sin(t * Math.PI * 2 + seed) * 2;
+        out.push({
+          x: p.x + (q.x - p.x) * t + nx * lift,
+          y: p.y + (q.y - p.y) * t + ny * lift,
+          w: kind === 'main' ? 8 : 5,
+        });
+      }
+    }
+  }
+  return out;
+}
+// A coarse grid of road cells, to keep trees and clutter off the roads and
+// to let walkers prefer them.
+export function roadMask(points: (Pt & { w: number })[], cell = 8) {
+  const set = new Set<number>();
+  const key = (x: number, y: number) =>
+    Math.floor((x + 2048) / cell) * 4096 + Math.floor((y + 2048) / cell);
+  for (const p of points)
+    for (let dx = -p.w - 2; dx <= p.w + 2; dx += cell / 2)
+      for (let dy = -p.w + 1; dy <= p.w - 1; dy += cell / 2)
+        set.add(key(p.x + dx, p.y + dy));
+  return (x: number, y: number) => set.has(key(x, y));
+}

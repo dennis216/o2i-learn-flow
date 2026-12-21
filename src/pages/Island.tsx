@@ -49,6 +49,7 @@ import {
 } from '@/lib/islandSeasons';
 import IslandIntro from '@/components/IslandIntro';
 import IslandBag, { Sprite } from '@/components/IslandBag';
+import IslandLandmark from '@/components/IslandLandmark';
 import { duration } from '@/components/islandPixels';
 import IslandChallenge from '@/components/IslandChallenge';
 import {
@@ -892,6 +893,22 @@ export default function Island({
         >
           {t('Erase this course save', '确认清除此课程存档')}
         </button>
+      ) : panel.startsWith('mark:') ? (
+        <IslandLandmark
+          s={s}
+          id={panel.slice(5)}
+          season={season.season}
+          minutes={live.current.minutes}
+          rain={weather(s.day, s.climate) === 2}
+          night={live.current.minutes >= daylight(720, season.season).dusk}
+          items={items}
+          save={save}
+          notice={notice}
+          rest={(m) => {
+            live.current.minutes = Math.min(1380, live.current.minutes + m);
+            save(latest.current);
+          }}
+        />
       ) : panel === 'bag' ? (
         <IslandBag s={s} jobs={jobs} story={story} items={items} />
       ) : panel === 'quest' ? (
@@ -1648,6 +1665,10 @@ export default function Island({
               });
               cue('loot');
               notice(t('Found ', '捡到 ') + items[k] + ' ×1');
+            }}
+            visit={(id) => {
+              cue('open');
+              show('mark:' + id);
             }}
             discover={(id) => {
               const v = latest.current,

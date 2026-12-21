@@ -1100,3 +1100,56 @@ test('Saves keep the day’s finds and discovered landmarks', async () => {
   );
   assert.throws(() => loadIsland(JSON.stringify({ ...base, found: [3] })));
 });
+test('Landmark activities: fish by season, hour and rain; daily limits; constellations', async () => {
+  const A = await import('./islandActivities.ts');
+  const { landmarks } = await import('../components/islandLandmarks.ts');
+  // Every landmark has a daily rule, and something always bites by day.
+  for (const l of landmarks) assert.ok(l.id in A.perDay, l.id);
+  for (let season = 0; season < 4; season++) {
+    assert.ok(A.biting(season, 600, false).length > 0, 'day ' + season);
+    assert.ok(A.biting(season, 1380, false).length > 0, 'night ' + season);
+    for (const roll of [0, 0.3, 0.7, 0.999])
+      assert.ok(
+        A.biting(season, 600, true).includes(A.hooked(season, 600, true, roll)),
+      );
+  }
+  assert.ok(A.biting(3, 600, false).some((f) => f.id === 'icecod'));
+  assert.ok(!A.biting(1, 600, false).some((f) => f.id === 'icecod'));
+  assert.ok(A.biting(1, 600, true).some((f) => f.id === 'raincarp'));
+  assert.ok(!A.biting(1, 600, false).some((f) => f.id === 'raincarp'));
+  assert.ok(A.biting(0, 60, false).some((f) => f.id === 'catfish'));
+  // Three casts a day at the jetty, reset the next day.
+  let s = { ...start(), day: 4 };
+  for (let i = 0; i < 3; i++) s = A.used(s, 'jetty');
+  assert.equal(A.left(s, 'jetty'), 0);
+  assert.equal(A.left({ ...s, day: 5 }, 'jetty'), 3);
+  assert.equal(A.left(s, 'greenhouse'), 1);
+  // Constellations are distinct and their stars sit inside the chart.
+  assert.equal(
+    new Set(A.constellations.map((c) => c.id)).size,
+    A.constellations.length,
+  );
+  for (const c of A.constellations)
+    for (const [x, y] of c.stars)
+      assert.ok(x >= 0 && x <= 1 && y >= 0 && y <= 1, c.id);
+  assert.equal(A.tonight(6).id, A.constellations[0].id);
+});
+test('Saves keep landmark visits, fish and constellations', async () => {
+  const { loadIsland } = await import('./islandProgress.ts');
+  const base = { ...start(), units: { 0: [1] }, difficulty: 0 };
+  const ok = loadIsland(
+    JSON.stringify({
+      ...base,
+      visits: { day: 2, ids: ['jetty', 'oak'] },
+      fish: { trout: 2 },
+      stars: ['sine'],
+    }),
+  );
+  assert.deepEqual(ok.fish, { trout: 2 });
+  assert.throws(() =>
+    loadIsland(JSON.stringify({ ...base, fish: { trout: -1 } })),
+  );
+  assert.throws(() =>
+    loadIsland(JSON.stringify({ ...base, visits: { day: 2, ids: [3] } })),
+  );
+});

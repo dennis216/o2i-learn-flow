@@ -87,6 +87,22 @@ export function loadIsland(text: string): IslandSave {
       !x.found.every((v: unknown) => typeof v === 'string'))
   )
     throw Error();
+  const words = (v: unknown) =>
+    Array.isArray(v) && v.every((w: unknown) => typeof w === 'string');
+  if (
+    (x.visits &&
+      (typeof x.visits !== 'object' ||
+        !Number.isFinite(x.visits.day) ||
+        !words(x.visits.ids))) ||
+    (x.fish &&
+      (typeof x.fish !== 'object' ||
+        Array.isArray(x.fish) ||
+        !Object.values(x.fish).every(
+          (n: unknown) => Number.isInteger(n) && (n as number) >= 0,
+        ))) ||
+    (x.stars && !words(x.stars))
+  )
+    throw Error();
   if (
     x.designs &&
     (!Array.isArray(x.designs) ||
