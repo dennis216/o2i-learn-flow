@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { Link } from 'react-router-dom';
 import {
   world,
   start,
@@ -53,18 +54,27 @@ import { levels, subjects, assignment, pathTo } from '@/lib/islandMath';
 import { calendar, dates, chapters, narration } from '@/lib/islandCalendar';
 const btn = 'isle-action';
 const main = 'isle-action important';
-export function IslandCover() {
+// The finished island, drawn behind the title screen. It keeps animating
+// (water, snow, leaves) unless the player asked for reduced motion.
+export function IslandCover({ live = false }: { live?: boolean }) {
   const { t } = useLanguage();
+  const [still] = useState(
+    () => !live || matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
+  const s = useMemo(() => start(), []);
+  const season = useMemo(() => calendar(new Date()), []);
   return (
     <IslandView
-      s={start()}
+      s={s}
+      season={season}
       spots={world(t).spots}
       pins={[]}
       goal=""
       open={() => {}}
-      paused
+      paused={still}
       zoom={false}
       cover
+      coverWidth={live ? 640 : 460}
     />
   );
 }
@@ -291,7 +301,7 @@ export default function Island({
       latest.current = v;
       set(v);
       try {
-        localStorage.setItem(key, JSON.stringify(v));
+        localStorage.setItem(key, JSON.stringify({ ...v, at: Date.now() }));
       } catch {
         warn(true);
       }
@@ -1435,154 +1445,321 @@ function FieldSkill({ task, win }: { task: Job; win: () => void }) {
   );
 }
 
+type Slot = {
+  key: string;
+  pool: number[];
+  level: number;
+  day: number;
+  name: string;
+  hero: string;
+  lights: number;
+  at: number;
+};
+// Saves made before the title screen kept no time; list them after dated ones.
+function readSlots(): Slot[] {
+  const saved = new Map<string, Slot>();
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const id = localStorage.key(i);
+      if (!/^infinity-shore-v[34]-[0-9-]+$/.test(id)) continue;
+      try {
+        const file = JSON.parse(localStorage.getItem(id));
+        const arr: number[] = file?.subjects?.length
+          ? [...new Set<number>(file.subjects)].sort()
+          : [+id.split('-')[3]];
+        const difficulty = file.difficulty ?? 1;
+        if (
+          !Array.isArray(file.done) ||
+          !file.bag ||
+          !arr.every((x) => Number.isInteger(x) && x >= 0 && x < 6) ||
+          ![0, 1, 2].includes(difficulty)
+        )
+          continue;
+        const k = arr.join('-') + '-' + difficulty;
+        if (!saved.has(k) || id.includes('-v4-'))
+          saved.set(k, {
+            key: k,
+            pool: arr,
+            level: difficulty,
+            day: file.day,
+            name: file.style?.name?.trim() || '',
+            hero: file.style?.hero?.trim() || '',
+            lights: chapters((e) => e).filter(([c]) => file.done.includes(c))
+              .length,
+            at: file.at || 0,
+          });
+      } catch {
+        continue;
+      }
+    }
+  } catch {
+    /* storage disabled */
+  }
+  return [...saved.values()].sort((a, b) => b.at - a.at);
+}
+
 export function IslandStart() {
-  const { t } = useLanguage();
+  const { t, language, setLanguage, locale } = useLanguage();
   const [pool, select] = useState<number[]>([0]),
     [level, choose] = useState(1),
-    [playing, play] = useState(false);
+    [playing, play] = useState(false),
+    [step, goTo] = useState<'title' | 'subjects' | 'level' | 'saves'>('title');
   const config = pool.join('-') + '-' + level;
   const key = 'infinity-shore-v4-' + config;
-  const slots = useMemo(() => {
-    const saved = new Map<
-      string,
-      { pool: number[]; level: number; day: number }
-    >();
-    if (playing) return saved;
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const id = localStorage.key(i);
-        if (!/^infinity-shore-v[34]-[0-9-]+$/.test(id)) continue;
-        try {
-          const file = JSON.parse(localStorage.getItem(id));
-          const arr: number[] = file?.subjects?.length
-            ? [...new Set<number>(file.subjects)].sort()
-            : [+id.split('-')[3]];
-          const difficulty = file.difficulty ?? 1;
-          if (
-            !Array.isArray(file.done) ||
-            !file.bag ||
-            !arr.every((x) => Number.isInteger(x) && x >= 0 && x < 6) ||
-            ![0, 1, 2].includes(difficulty)
-          )
-            continue;
-          const k = arr.join('-') + '-' + difficulty;
-          if (!saved.has(k) || id.includes('-v4-'))
-            saved.set(k, { pool: arr, level: difficulty, day: file.day });
-        } catch {
-          continue;
-        }
-      }
-    } catch {
-      /* storage disabled */
-    }
-    return saved;
-  }, [playing]);
-  const active = slots.get(config);
-  return (
-    <main className="mx-auto max-w-6xl p-3 sm:px-6">
-      {playing ? (
+  const slots = useMemo(() => (playing ? [] : readSlots()), [playing]);
+  const active = slots.find((x) => x.key === config);
+  const recent = slots[0];
+  const total = chapters(t).length;
+  const blurbs = [
+    t('Functions, exponents, trigonometry', '函数、指数、三角'),
+    t('Derivatives and integrals (AP AB)', '导数与积分（AP AB）'),
+    t(
+      'Series, vectors, parametric curves (AP BC)',
+      '级数、向量、参数方程（AP BC）',
+    ),
+    t('Equations, sequences, quadratics', '方程、数列、二次函数'),
+    t('Area, Pythagoras, perimeter', '面积、勾股定理、周长'),
+    t('Mean, median, probability', '平均数、中位数、概率'),
+  ];
+  const tiers: [string, string][] = [
+    [
+      t(
+        'Small numbers, and a hint opens with every question.',
+        '数字较小，每道题自动打开提示。',
+      ),
+      '2·2³ = ?',
+    ],
+    [
+      t(
+        'The full range of numbers; open a hint when you need one.',
+        '完整的数字范围，需要时再看提示。',
+      ),
+      '2·2⁷ = ?',
+    ],
+    [
+      t(
+        'Work out u first, then put it into a second formula.',
+        '先算出 u，再代入第二个式子。',
+      ),
+      '2·2⁴ = u, 3u + 2 = ?',
+    ],
+  ];
+  function open(slot: Slot) {
+    select(slot.pool);
+    choose(slot.level);
+    play(true);
+  }
+  function summary(slot: Slot) {
+    return (
+      slot.pool.map((i) => subjects(t)[i]).join(' + ') +
+      ' · ' +
+      levels(t)[slot.level]
+    );
+  }
+  function progress(slot: Slot) {
+    return (
+      t('Day', '第') +
+      ' ' +
+      slot.day +
+      t('', ' 天') +
+      ' · ' +
+      t('Story', '主线') +
+      ' ' +
+      slot.lights +
+      '/' +
+      total
+    );
+  }
+  if (playing)
+    return (
+      <main className="mx-auto max-w-6xl p-3 sm:px-6">
         <Island
           key={key}
           course={pool[0]}
           setup={pool}
           rank={level}
           slot={key}
-          back={() => play(false)}
+          back={() => {
+            goTo('title');
+            play(false);
+          }}
         />
-      ) : (
-        <section className="isle-start">
-          <div className="isle-jacket">
-            <img
-              src="/games/island-prologue.jpg"
-              alt={t('Infinity Island', '无穷岛')}
-            />
-          </div>
-          <div className="isle-pick">
-            <p className="section-kicker">
-              O2I · {t('Seven lights home', '七盏归航灯')}
-            </p>
-            <h1 className="text-4xl font-bold">
-              {t('Infinity Island', '无穷岛')}
-            </h1>
-            <p>
-              {t(
-                'Follow a message in a bottle. Build your cabin, sail to the reef and guide the keeper home.',
-                '循着漂流瓶的线索建小屋、造帆船，去东礁接守塔人回家。',
-              )}
-            </p>
-            <h3>{t('Subjects · select more than one', '科目 · 可多选')}</h3>
-            <div className="flex flex-wrap gap-2">
-              {subjects(t).map((name, i) => (
-                <button
-                  key={i}
-                  className={pool.includes(i) ? main : btn}
-                  aria-pressed={pool.includes(i)}
-                  disabled={pool.length === 1 && pool.includes(i)}
-                  onClick={() =>
-                    select(
-                      pool.includes(i)
-                        ? pool.filter((x) => x !== i)
-                        : [...pool, i].sort(),
-                    )
-                  }
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-            <h3>{t('Difficulty', '难度')}</h3>
-            <div className="flex flex-wrap gap-2">
-              {levels(t).map((name, i) => (
-                <button
-                  key={i}
-                  aria-pressed={level === i}
-                  className={level === i ? main : btn}
-                  onClick={() => choose(i)}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-            <small>
-              {t(
-                'Your course mix and difficulty stay fixed for this save.',
-                '科目和难度会随这份存档固定。',
-              )}
-            </small>
-            <button className="isle-confirm" onClick={() => play(true)}>
-              {active
-                ? t('Continue journey', '继续旅程') +
-                  ' · ' +
-                  t('Day', '天数') +
-                  ' ' +
-                  active.day
-                : t('Explore the island', '进入海岛')}{' '}
-              →
+      </main>
+    );
+  return (
+    <section
+      className="isle-game isle-cinema isle-title"
+      aria-label={t('Infinity Island', '无穷岛')}
+      data-step={step}
+    >
+      <div className="isle-title-bg" aria-hidden="true">
+        <IslandCover live />
+      </div>
+      <div className="isle-title-top">
+        <button
+          onClick={() => setLanguage(language === 'zh' ? 'en' : 'zh')}
+          lang={language === 'zh' ? 'en' : 'zh-CN'}
+        >
+          {language === 'zh' ? 'English' : '中文'}
+        </button>
+      </div>
+      {step === 'title' ? (
+        <div className="isle-title-menu">
+          <p className="isle-kicker">Seven lights home</p>
+          <h1>{t('Infinity Island', '无穷岛')}</h1>
+          <p className="isle-hook">
+            {t(
+              'A bottle washes ashore. Build a cabin, light seven beacons and bring the keeper home.',
+              '一只漂流瓶冲上岸。盖小屋、点亮七盏信标，接守塔人回家。',
+            )}
+          </p>
+          <nav className="isle-menu">
+            {recent && (
+              <button className="main" onClick={() => open(recent)}>
+                {t('Continue', '继续旅程')}
+                <small>
+                  {progress(recent)}
+                  <br />
+                  {summary(recent)}
+                </small>
+              </button>
+            )}
+            <button
+              className={recent ? '' : 'main'}
+              onClick={() => goTo('subjects')}
+            >
+              {t('New journey', '新的旅程')}
+              <small>
+                {t('Choose subjects and difficulty', '选科目和难度')}
+              </small>
             </button>
-            {slots.size > 0 && (
-              <details>
-                <summary>
-                  {t('Continue journey', '继续旅程')} · {slots.size}
-                </summary>
-                {[...slots.entries()].map(([k, v]) => (
-                  <button
-                    key={k}
-                    className="block underline text-sm py-2"
-                    onClick={() => {
-                      select(v.pool);
-                      choose(v.level);
-                      play(true);
-                    }}
-                  >
-                    {v.pool.map((i) => subjects(t)[i]).join(' + ')} ·{' '}
-                    {levels(t)[v.level]} · {t('Day', '天数')} {v.day}
-                  </button>
-                ))}
-              </details>
+            {slots.length > 1 && (
+              <button className="ghost" onClick={() => goTo('saves')}>
+                {t('All saves', '全部存档')}
+                <small>{slots.length}</small>
+              </button>
+            )}
+          </nav>
+          <Link className="isle-leave" to="/">
+            ← {t('Back to O2I', '返回 O2I 网站')}
+          </Link>
+        </div>
+      ) : (
+        <div className="isle-setup-wrap">
+          <div className="isle-setup">
+            <button
+              className="isle-back"
+              onClick={() => goTo(step === 'level' ? 'subjects' : 'title')}
+            >
+              ← {t('Back', '返回')}
+            </button>
+            {step === 'saves' ? (
+              <>
+                <h2>{t('All saves', '全部存档')}</h2>
+                <div className="isle-saves">
+                  {slots.map((slot) => (
+                    <button key={slot.key} onClick={() => open(slot)}>
+                      <strong>
+                        {slot.name || t('Infinity Island', '无穷岛')}
+                        {slot.hero && ' · ' + slot.hero}
+                      </strong>
+                      <span>{progress(slot)}</span>
+                      <span>{summary(slot)}</span>
+                      {slot.at > 0 && (
+                        <small>
+                          {t('Last played', '上次游玩')}{' '}
+                          {new Date(slot.at).toLocaleDateString(locale)}
+                        </small>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : step === 'subjects' ? (
+              <>
+                <p className="isle-step">
+                  {t('Step 1 of 2', '第 1 步，共 2 步')}
+                </p>
+                <h2>{t('What are you studying?', '你在学什么？')}</h2>
+                <p>
+                  {t(
+                    'Pick one or more. Questions rotate through the subjects you choose.',
+                    '可以多选，题目会在选中的科目之间轮换。',
+                  )}
+                </p>
+                <div className="isle-cards">
+                  {subjects(t).map((name, i) => (
+                    <button
+                      key={i}
+                      aria-pressed={pool.includes(i)}
+                      onClick={() =>
+                        select(
+                          pool.includes(i)
+                            ? pool.length > 1
+                              ? pool.filter((x) => x !== i)
+                              : pool
+                            : [...pool, i].sort(),
+                        )
+                      }
+                    >
+                      <strong>{name}</strong>
+                      <span>{blurbs[i]}</span>
+                    </button>
+                  ))}
+                </div>
+                <button className="isle-confirm" onClick={() => goTo('level')}>
+                  {t('Next: difficulty', '下一步：选难度')} →
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="isle-step">
+                  {t('Step 2 of 2', '第 2 步，共 2 步')}
+                </p>
+                <h2>{t('How hard should it be?', '选择难度')}</h2>
+                <div className="isle-cards" data-wide>
+                  {levels(t).map((name, i) => (
+                    <button
+                      key={i}
+                      aria-pressed={level === i}
+                      onClick={() => choose(i)}
+                    >
+                      <strong>{name}</strong>
+                      <span>{tiers[i][0]}</span>
+                      <code>
+                        {t('e.g. ', '例：')}
+                        {tiers[i][1]}
+                      </code>
+                    </button>
+                  ))}
+                </div>
+                <p className="isle-fine">
+                  {pool.map((i) => subjects(t)[i]).join(' + ')} ·{' '}
+                  {levels(t)[level]}
+                  {t('. ', '。')}
+                  {active
+                    ? t(
+                        'You already have a save with this mix; it will continue from where you left off.',
+                        '这个组合已有存档，会从上次的进度继续。',
+                      )
+                    : t(
+                        'Subjects and difficulty stay fixed for this save.',
+                        '科目和难度会随这份存档固定。',
+                      )}
+                </p>
+                <button className="isle-confirm" onClick={() => play(true)}>
+                  {active
+                    ? t('Continue this save', '继续这份存档') +
+                      ' · ' +
+                      progress(active)
+                    : t('Start the journey', '开始旅程')}{' '}
+                  →
+                </button>
+              </>
             )}
           </div>
-        </section>
+        </div>
       )}
-    </main>
+    </section>
   );
 }

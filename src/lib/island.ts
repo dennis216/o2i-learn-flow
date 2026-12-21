@@ -41,6 +41,7 @@ export type IslandSave = {
   }[];
   intro?: boolean;
   ended?: boolean;
+  at?: number;
   energy: number;
   turn: number;
   done: string[];

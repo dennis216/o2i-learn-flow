@@ -33,6 +33,8 @@ type Props = {
   current?: string;
   choices?: React.ReactNode;
   cover?: boolean;
+  /** Canvas width in world pixels for the cover; wider shows more island. */
+  coverWidth?: number;
   walk?: number;
   hike?: number;
   edit?: (x: number, y: number, valid: boolean) => void;
@@ -64,12 +66,13 @@ export function IslandView({
   stations = [],
   transition,
   cover,
+  coverWidth = 460,
 }: Props) {
   const { t: translate } = useLanguage();
   const player = useRef<HTMLSpanElement>(null),
     prefs = s.style || {};
   const view = cover
-    ? 460
+    ? coverWidth
     : zoom
       ? mapSize(s)
       : [464, 560, 704][prefs.view ?? 1];
@@ -1170,7 +1173,7 @@ export function IslandView({
             ? -237
             : -930
           : cover
-            ? 43
+            ? 503 - coverWidth
             : Math.round(
                 clamp(p.x, map ? 240 : left + 203, map ? 310 : right - 203) -
                   w / 2,
