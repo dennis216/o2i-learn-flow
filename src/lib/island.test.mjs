@@ -960,19 +960,40 @@ test('Waves wrap around both sides of the southern cove and the reclaimed beach'
   }
 });
 
-test('Every music track is a clean eight-bar loop in playable range', async () => {
-  const { songs } = await import('../components/islandAudio.ts');
+test('Every song is well formed, in range and fits its chords', async () => {
+  const { songs, pickTrack, chord } = await import(
+    '../components/islandSongs.ts'
+  );
+  assert.deepEqual(chord('C').notes, [55, 60, 64]);
+  assert.deepEqual(chord('G').notes, [55, 59, 62]);
+  assert.equal(chord('E').root, 40);
   for (const [name, song] of Object.entries(songs)) {
-    assert.equal(song.lead.length, 64, name + ' lead');
-    assert.equal(song.bass.length, 64, name + ' bass');
-    assert.equal(song.chords.length, 8, name + ' chords');
-    assert.ok(song.bpm >= 60 && song.bpm <= 140, name + ' tempo');
-    for (const m of song.lead.filter((n) => n !== null))
-      assert.ok(m >= 60 && m <= 96, name + ' lead ' + m);
-    for (const m of song.bass.filter((n) => n !== null))
-      assert.ok(m >= 36 && m <= 62, name + ' bass ' + m);
-    for (const chord of song.chords) assert.equal(chord.length, 3, name);
-    // The loop must not end on a held note that clips the downbeat.
-    assert.notEqual(song.lead[0], null, name + ' starts on the beat');
+    assert.ok(song.bpm >= 56 && song.bpm <= 120, name + ' tempo');
+    assert.ok(song.form.length >= 2, name + ' form');
+    for (const id of song.form) {
+      const sec = song.sections[id];
+      assert.ok(sec, name + ' section ' + id);
+      assert.equal(sec.lead.length, sec.chords.length * 8, name + ' bars');
+      assert.ok(sec.lead.some(Boolean), name + ' has a tune');
+      sec.lead.forEach((hit, i) => {
+        if (!hit) return;
+        assert.ok(hit.m >= 60 && hit.m <= 91, name + ' note ' + hit.m);
+        assert.ok(i + hit.steps <= sec.lead.length, name + ' note overruns');
+        // Notes on the beat belong to the bar's chord or the key's scale.
+        if (i % 2 === 0 && hit.steps >= 4) {
+          const pcs = sec.chords[Math.floor(i / 8)].map((n) => n % 12);
+          assert.ok(pcs.includes(hit.m % 12), name + ' long note ' + i);
+        }
+      });
+      for (const r of sec.roots) assert.ok(r >= 40 && r <= 51, name + ' bass');
+    }
   }
+  const at = (o) =>
+    pickTrack({ map: 0, minutes: 600, dusk: 1080, storm: false, season: 0, ...o });
+  assert.equal(at({}), 'spring');
+  assert.equal(at({ season: 3 }), 'winter');
+  assert.equal(at({ minutes: 1200 }), 'night');
+  assert.equal(at({ storm: true }), 'night');
+  assert.equal(at({ map: 2 }), 'sea');
+  assert.equal(at({ map: 3 }), 'cave');
 });

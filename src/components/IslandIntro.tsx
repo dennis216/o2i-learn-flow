@@ -90,7 +90,7 @@ export default function IslandIntro({
         ))}
       </button>
       <button className="isle-skip" onClick={finish}>
-        {t('Skip prologue', '跳过序章')} ↗
+        {t('Skip prologue', '跳过序章')} »
       </button>
       <button className="isle-advance" onClick={next}>
         {step === 5 ? t('Go ashore', '登岛') : t('Next', '下一步')} →

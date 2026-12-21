@@ -1058,9 +1058,6 @@ body:has(.isle-cinema){overflow:hidden}
 }
 /* Sound: mute on the title, volume sliders in settings */
 .isle-start{position:relative}
-.isle-start-sound{position:absolute;z-index:3;top:14px;left:14px;display:grid;place-items:center;width:40px;height:40px;color:var(--pen);background:var(--page);border:2px solid var(--pen);border-radius:9px;box-shadow:0 3px 0 var(--pen)}
-.isle-start-sound:hover{background:var(--glow)}
-.isle-start-sound svg{width:20px;height:20px}
 .isle-volume{display:grid;gap:6px;margin:8px 0;padding:8px 10px;border:2px solid var(--faint);border-radius:8px}
 .isle-volume legend{padding:0 4px;font-weight:700}
 .isle-volume label{display:flex;align-items:center;gap:8px}
@@ -1073,3 +1070,29 @@ body:has(.isle-cinema){overflow:hidden}
 .isle-submit .isle-confirm{width:100%}
 .isle-submit .isle-confirm:disabled{background:var(--faint,#c9b69a);color:var(--ink);box-shadow:none;cursor:default}
 .isle-option{scroll-margin-bottom:76px}
+/* Title: a full-screen game title rather than a card inside the site page */
+.isle-start{position:fixed;inset:0;z-index:105;margin:0!important;max-width:none!important;height:100dvh;border:0!important;border-radius:0!important;box-shadow:none!important;grid-template-columns:minmax(0,1.2fr) minmax(380px,1fr)!important;grid-template-rows:100%}
+body:has(.isle-start){overflow:hidden}
+.isle-start .isle-jacket{min-height:0;height:100%}
+.isle-start .isle-pick{justify-content:flex-start;overflow-y:auto;overscroll-behavior:contain;padding:clamp(18px,4vw,64px) clamp(20px,4vw,64px)}
+.isle-start .isle-pick>:first-child{margin-top:auto}
+.isle-start .isle-pick>:last-child{margin-bottom:auto}
+.isle-start .isle-pick h1{font-size:clamp(40px,4.4vw,68px)}
+.isle-start-top{position:absolute;z-index:3;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));display:flex;gap:8px}
+.isle-start-top>*{display:grid;place-items:center;min-width:40px;height:40px;padding:0 10px;font:700 14px var(--isle-type);color:var(--pen);background:var(--page);border:2px solid var(--pen);border-radius:9px;box-shadow:0 3px 0 var(--pen)}
+.isle-start-top>*:hover{background:var(--glow)}
+.isle-start-top svg{width:20px;height:20px}
+@media(orientation:portrait) and (max-width:820px){
+.isle-start{grid-template-columns:1fr!important;grid-template-rows:minmax(150px,30dvh) minmax(0,1fr)}
+.isle-start .isle-pick h1{font-size:clamp(34px,9vw,52px)}
+}
+@media(orientation:landscape) and (max-height:540px){
+.isle-start{grid-template-columns:minmax(0,.75fr) minmax(0,1.25fr)!important}
+.isle-start .isle-pick{gap:8px;padding:14px 20px 14px 18px}
+.isle-start .isle-pick h1{font-size:30px;margin:0}
+.isle-start-top>*{min-width:34px;height:34px;padding:0 8px}
+.isle-start .isle-begin{position:sticky;bottom:4px;z-index:2;flex:none}
+.isle-start .isle-units button{padding:5px 8px}
+}
+.isle-ending{font-size:1.6rem!important;text-align:center;color:var(--pine);letter-spacing:.06em}
+.isle-ending-stats{text-align:center;color:var(--shade);font-weight:600}

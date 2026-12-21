@@ -41,6 +41,7 @@ export function SoundSliders() {
   const rows = [
     ['music', t('Music', '音乐')],
     ['effects', t('Sound effects', '音效')],
+    ['ambience', t('Nature sounds', '环境声')],
   ] as const;
   return (
     <fieldset className="isle-volume">

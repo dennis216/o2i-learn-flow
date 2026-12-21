@@ -14,10 +14,14 @@ import { daylight } from '@/components/islandLife';
 import {
   cue,
   enableIslandSound,
+  restartMusic,
+  setAmbience,
   setMusic,
   shoreSound,
-  type Track,
+  toolSound,
+  type Tool,
 } from '@/components/islandAudio';
+import { pickTrack } from '@/components/islandSongs';
 import { SoundToggle } from '@/components/IslandSound';
 import Harbor from '@/components/IslandHarbor';
 import { freshSnow, clearDrift } from '@/components/islandTracks';
@@ -61,6 +65,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { Link } from 'react-router-dom';
 import {
   fieldJobs,
   timed,
@@ -221,6 +226,7 @@ export default function Island({
   const [action, animate] = useState<Job>(null);
   const [destination, depart] = useState<number>(null);
   const [reward, loot] = useState('');
+  const [ending, end] = useState(false);
   const [filter, changeFilter] = useState(1);
   const [reviewing, revise] = useState(false);
   const [recall, retain] = useState<IslandCard[]>([]);
@@ -546,7 +552,36 @@ export default function Island({
     close();
     report('');
     enableIslandSound();
-    cue(j.id);
+    const gains = Object.keys(j.gain).join(' ');
+    const tool: Tool | '' = /\b(rock|ore|iron|coal|gem|fossil)\b/.test(gains)
+      ? 'clink'
+      : /\b(water|salt|fish|tuna|crab|pearl)\b/.test(gains)
+        ? 'splash'
+        : /\b(reed|herb|flower)\b/.test(gains)
+          ? 'swish'
+          : /\b(mud|seed|worm|carrot|lotus|soil|shell)\b/.test(gains)
+            ? 'dig'
+            : /\b(wood|stick|plank)\b/.test(gains)
+              ? 'chop'
+              : Object.keys(j.cost).length && !gains
+                ? 'craft'
+                : '';
+    if (
+      [
+        'chop',
+        'bottle',
+        'fish',
+        'bait',
+        'house',
+        'bench',
+        'cable',
+        'rest',
+        'camp-rest',
+      ].includes(j.id) ||
+      !tool
+    )
+      cue(j.id);
+    else toolSound(tool);
     animate(j);
   }
   function commit(j: Job) {
@@ -636,10 +671,16 @@ export default function Island({
           ? t('Gale damage · check wood stocks', '台风来袭，检查木材损耗')
           : '';
     loot(j.id === 'bottle' ? 'bottle' : Object.keys(j.gain)[0] || '');
+    if (j.gain.gold) setTimeout(() => cue('coin'), 250);
+    else if (Object.keys(j.gain).length) setTimeout(() => cue('loot'), 250);
     report((list(rewards) || j.name + ' ✓') + ' ' + event);
     if (story[j.id] && !has(s, j.id)) {
       report(story[j.id] + ' ' + event);
-      if (!subtitles[j.id]) show('story');
+      // The last chapter gets a proper ending card, not just a caption.
+      if (j.id === 'festival') {
+        end(true);
+        show('story');
+      } else if (!subtitles[j.id]) show('story');
       else report(j.name + ' ✓');
     }
   }
@@ -794,13 +835,32 @@ export default function Island({
         />
       ) : panel === 'story' ? (
         <>
+          {ending && (
+            <h2 className="isle-ending">
+              {t('Finale · The fleet comes home', '终章 · 船队归港')}
+            </h2>
+          )}
           <div className="isle-story">{reward && <Sprite id={reward} />}</div>
           <p className="text-lg leading-relaxed">{result}</p>
+          {ending && (
+            <p className="isle-ending-stats">
+              {t('Day', '第')} {s.day}
+              {t('', ' 天')} · {t('Seven lights lit', '七盏灯全部点亮')}
+              {!fieldTest &&
+                ' · ' + t('Answered right', '答对') + ' ' + s.right}
+              <br />
+              {t(
+                'The island stays open. Keep building, fishing and practising.',
+                '岛屿会一直在这里。可以继续建造、钓鱼和练习。',
+              )}
+            </p>
+          )}
           <button
             className={main}
             onClick={() => {
               close();
               report('');
+              end(false);
             }}
           >
             {t('Explore', '继续探索')}
@@ -960,8 +1020,15 @@ export default function Island({
           </div>
           {!error && stored && <p role="status">{stored}</p>}
           <p>
-            {sky[weather(s.day, s.climate)]}
-            {!fieldTest && ' · ' + s.right + '/' + s.attempts}
+            {t('Day', '第')} {s.day}
+            {t('', ' 天')} · {sky[weather(s.day, s.climate)]}
+            {!fieldTest &&
+              ' · ' +
+                t('Answered right', '答对') +
+                ' ' +
+                s.right +
+                '/' +
+                s.attempts}
           </p>
           <div className="flex flex-wrap gap-2">
             <button className={main} onClick={() => show('style')}>
@@ -1364,19 +1431,74 @@ export default function Island({
   }, [running, s.map]);
   // Background music follows the place, the hour, the weather and the season.
   const rough = storm(s);
+  const wx = weather(s.day, s.climate);
   useEffect(() => {
-    const pick = (): Track => {
-      const m = live.current.minutes;
-      if (s.map === 2) return 'sea';
-      if (s.map === 3 || rough) return 'night';
-      if (m < 330 || m >= daylight(720, season.season).dusk) return 'night';
-      return season.season === 3 ? 'snow' : 'day';
+    const tune = () => {
+      const minutes = live.current.minutes,
+        dusk = daylight(720, season.season).dusk;
+      const dark = minutes < 330 || minutes >= dusk,
+        outside = s.map === 0 || s.map === 2,
+        winter = season.season === 3;
+      setMusic(
+        pickTrack({
+          map: s.map,
+          minutes,
+          dusk,
+          storm: rough,
+          season: season.season,
+        }),
+      );
+      // The island's own sounds: birds by day, crickets on warm nights,
+      // wind in winter and storms, rain on wet days, drips in the cave.
+      setAmbience({
+        birds: s.map === 0 && !dark && !winter && wx !== 2,
+        crickets:
+          s.map === 0 &&
+          dark &&
+          (season.season === 1 || season.season === 2) &&
+          wx === 0,
+        wind: !outside
+          ? 0
+          : wx === 2
+            ? 1
+            : winter
+              ? 0.5
+              : s.map === 2
+                ? 0.35
+                : 0,
+        rain: outside && wx >= 1 && !winter ? (wx === 2 ? 1 : 0.6) : 0,
+        drips: s.map === 3,
+        fire: s.map === 1,
+      });
     };
-    setMusic(pick());
-    const id = setInterval(() => setMusic(pick()), 3000);
+    tune();
+    const id = setInterval(tune, 3000);
     return () => clearInterval(id);
-  }, [s.map, rough, season.season]);
-  useEffect(() => () => setMusic(null), []);
+  }, [s.map, rough, season.season, wx]);
+  useEffect(
+    () => () => {
+      setMusic(null);
+      setAmbience({});
+    },
+    [],
+  );
+  // A new morning gets its own little jingle and a fresh start of the song.
+  const dayHeard = useRef(s.day);
+  useEffect(() => {
+    if (dayHeard.current === s.day) return;
+    dayHeard.current = s.day;
+    cue('morning');
+    restartMusic();
+  }, [s.day]);
+  // Panels pop open and shut; story lines arrive with a soft blip.
+  const opened = useRef(panel);
+  useEffect(() => {
+    if (!!panel !== !!opened.current) cue(panel ? 'open' : 'close');
+    opened.current = panel;
+  }, [panel]);
+  useEffect(() => {
+    if (caption) cue('caption');
+  }, [caption]);
   useEffect(() => {
     if (fold || comic || caption) return;
     const id = setTimeout(() => foldGuide(true), 5200);
@@ -2101,7 +2223,7 @@ export function IslandStart({
   loadLive?: () => Promise<IslandCard[]>;
   loadReview?: () => Promise<IslandCard[]>;
 }) {
-  const { t } = useLanguage();
+  const { t, language, setLanguage } = useLanguage();
   const [sel, select] = useState<Selection>({ 0: [1] }),
     [level, choose] = useState(1);
   const [extras, install] = useState<IslandCard[]>([]),
@@ -2311,7 +2433,7 @@ export function IslandStart({
   }
   // The title plays the quiet night theme; the island picks its own tracks.
   useEffect(() => {
-    if (!play) setMusic('night');
+    if (!play) setMusic('title');
     return () => setMusic(null);
   }, [play]);
   return (
@@ -2339,7 +2461,23 @@ export function IslandStart({
       ) : (
         <section className="isle-start">
           <Harbor />
-          <SoundToggle className="isle-start-sound" />
+          <nav className="isle-start-top">
+            <Link to="/" className="isle-start-home">
+              ← O2I
+            </Link>
+            <SoundToggle className="isle-start-sound" />
+            <button
+              className="isle-start-lang"
+              title={t('Language', '语言')}
+              onClick={() =>
+                setLanguage(
+                  language === 'zh' ? 'en' : language === 'en' ? 'es' : 'zh',
+                )
+              }
+            >
+              {language === 'zh' ? '中文' : language === 'en' ? 'EN' : 'ES'}
+            </button>
+          </nav>
           <div className="isle-pick">
             <p className="section-kicker">
               O2I ✦ {t('Seven lights home', '七盏归航灯')}
