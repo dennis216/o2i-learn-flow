@@ -1700,9 +1700,26 @@ export default function Island({
                     {s.style.name}
                   </small>
                 )}
-                {t('Day', '天数')} {s.day} ·{' '}
-                <span ref={clock}>{timeLabel(live.current.minutes)}</span>
+                <b className="isle-date">
+                  {
+                    [
+                      t('Spring', '春'),
+                      t('Summer', '夏'),
+                      t('Autumn', '秋'),
+                      t('Winter', '冬'),
+                    ][season.season]
+                  }{' '}
+                  · {t('Day', '第')} {s.day}
+                  {t('', ' 天')}
+                </b>
+                <span className="isle-time" ref={clock}>
+                  {timeLabel(live.current.minutes)}
+                </span>
               </div>
+              <span className="isle-purse" title={t('Gold', '金币')}>
+                <Sprite id="gold" />
+                {s.bag.gold || 0}
+              </span>
             </div>
             <div className="isle-controls">
               {s.map < 2 && has(s, 'kit') && (
@@ -1955,36 +1972,60 @@ export default function Island({
                 <Navigation />
                 <span>{guide}</span>
               </button>
-
-              {!fieldTest && (
+              <div className="isle-hotbar">
+                {Array.from({ length: 8 }, (_, i) => {
+                  const [k, n] =
+                    Object.entries(s.bag).filter(
+                      ([k, n]) => n > 0 && k !== 'gold' && items[k],
+                    )[i] ?? [];
+                  return (
+                    <button
+                      key={i}
+                      className="isle-slot"
+                      disabled={!k}
+                      title={k ? items[k] + ' ×' + n : t('Empty', '空')}
+                      aria-label={k ? items[k] + ' ×' + n : t('Empty', '空')}
+                      onClick={() => {
+                        close();
+                        show('bag');
+                      }}
+                    >
+                      {k && <Sprite id={k} />}
+                      {k && n > 1 && <small>{n}</small>}
+                    </button>
+                  );
+                })}
+                <i className="isle-sep" aria-hidden="true" />
+                {!fieldTest && (
+                  <button
+                    title={t('Study desk', '学习台')}
+                    onClick={() => show('study')}
+                  >
+                    <GraduationCap />
+                  </button>
+                )}
                 <button
-                  title={t('Study desk', '学习台')}
-                  onClick={() => show('study')}
+                  title={t('Bag', '背包')}
+                  aria-pressed={panel === 'bag'}
+                  onClick={() => {
+                    close();
+                    if (panel !== 'bag') show('bag');
+                  }}
                 >
-                  <GraduationCap />
+                  <Backpack />
                 </button>
-              )}
-              <button
-                title={t('Bag', '背包')}
-                aria-pressed={panel === 'bag'}
-                onClick={() => {
-                  close();
-                  if (panel !== 'bag') show('bag');
-                }}
-              >
-                <Backpack />
-              </button>
-              <button
-                title={t('Journal', '日志')}
-                aria-pressed={panel === 'journal'}
-                onClick={() => {
-                  close();
-                  changeFilter(1);
-                  if (panel !== 'journal') show('journal');
-                }}
-              >
-                <BookOpen />
-              </button>
+                <button
+                  title={t('Journal', '日志')}
+                  aria-pressed={panel === 'journal'}
+                  onClick={() => {
+                    close();
+                    changeFilter(1);
+                    if (panel !== 'journal') show('journal');
+                  }}
+                >
+                  <BookOpen />
+                </button>
+              </div>
             </div>
           )}
           {!photo && running && (

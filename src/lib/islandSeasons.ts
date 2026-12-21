@@ -25,6 +25,68 @@ export function elevation(x: number, y: number) {
   }
   return 0;
 }
+// Plateaus are walled by their rock face; one flight of steps climbs each front.
+type Pt = { x: number; y: number };
+const stairWidth = 6;
+export function hillOf(x: number, y: number) {
+  return hills.findIndex(([cx, cy, w, h]) => {
+    const dx = (x - cx) / w,
+      dy = (y - cy) / h;
+    return dx * dx + dy * dy < 1;
+  });
+}
+// Screen row where the grass top of column x meets the rock face (as painted).
+export function brink(k: number, x: number) {
+  const [cx, cy, w, h] = hills[k],
+    i = Math.round(x - cx),
+    u = Math.max(-1, Math.min(1, i / w)),
+    v = Math.round(cy + Math.sin(i / 17) * 4 + Math.cos(i / 9) * 2),
+    height = Math.round(h * Math.sqrt(1 - u * u));
+  return { lip: v + height * 0.18, foot: v + height };
+}
+export const stairs = hills.map(([cx, cy, w, h], k) => {
+  const x = Math.round(cx + w * (k % 2 ? -0.34 : 0.34)),
+    f = Math.sqrt(1 - ((x - cx) / w) ** 2);
+  return {
+    x,
+    foot: { x, y: Math.round(cy + h * f + 5) },
+    top: { x, y: Math.round(cy + h * f * 0.2) },
+  };
+});
+const onStairs = (k: number, p: Pt) =>
+  Math.abs(p.x - stairs[k].x) <= stairWidth && p.y > hills[k][1];
+export function standable(x: number, y: number) {
+  const k = hillOf(x, y);
+  if (k < 0) return true;
+  return y - elevation(x, y) <= brink(k, x).lip - 3 || onStairs(k, { x, y });
+}
+export function passable(a: Pt, b: Pt) {
+  // Never trap someone an old save left on a rock face.
+  if (!standable(a.x, a.y)) return true;
+  if (!standable(b.x, b.y)) return false;
+  const from = hillOf(a.x, a.y),
+    to = hillOf(b.x, b.y);
+  if (from === to) return true;
+  return [from, to].every((k) => k < 0 || onStairs(k, b) || onStairs(k, a));
+}
+// Waypoints that climb or descend the steps between two points.
+export function climb(a: Pt, b: Pt) {
+  const from = hillOf(a.x, a.y),
+    to = hillOf(b.x, b.y);
+  if (from === to) return [];
+  const legs: Pt[] = [];
+  if (from >= 0) legs.push(stairs[from].top, stairs[from].foot);
+  if (to >= 0) legs.push(stairs[to].foot, stairs[to].top);
+  return legs.map((p) => ({ ...p }));
+}
+// Move a point that lands on a rock face to the ground just below it.
+export function settle(p: Pt) {
+  const k = hillOf(p.x, p.y);
+  if (k < 0 || standable(p.x, p.y)) return p;
+  const [cx, cy, w, h] = hills[k],
+    u = (p.x - cx) / w;
+  return { x: p.x, y: Math.round(cy + h * Math.sqrt(1 - u * u) + 4) };
+}
 // Invert screen y = ground y - height on the traversable slope.
 export function ground(x: number, y: number) {
   let lo = y,

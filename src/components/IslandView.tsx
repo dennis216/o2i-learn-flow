@@ -2,7 +2,6 @@ import {
   strand,
   breakers,
   bay,
-  ledge,
   hopFrame,
   shower,
   type Hop,
@@ -47,6 +46,7 @@ import {
   owlFlight,
 } from './islandLandscape';
 import { remaining } from '@/lib/island';
+import { cavern } from './islandCave';
 import {
   zoneOf,
   coverAt,
@@ -54,6 +54,10 @@ import {
   ground,
   elevation,
   sites,
+  stairs,
+  passable,
+  climb,
+  settle as offFace,
 } from '../lib/islandSeasons.ts';
 import { drawGround, snowCap, weatherMotion } from './islandWeather';
 import { useEffect, useRef, useState } from 'react';
@@ -374,7 +378,11 @@ export function IslandView({
         v = y + m.f - 990;
       if (
         elevation(u, v) > 2 ||
-        sites.some(([a, b]) => Math.abs(a - u) < 21 && Math.abs(v - b) < 24)
+        sites.some(([a, b]) => Math.abs(a - u) < 21 && Math.abs(v - b) < 24) ||
+        stairs.some(
+          (q) => Math.abs(q.x - u) < 20 && Math.abs(q.foot.y - v) < 22,
+        ) ||
+        (v > 230 && Math.abs(u - 36 - 27 * Math.sin((v + 259) / 57)) < 30)
       )
         return;
       if (
@@ -880,7 +888,7 @@ export function IslandView({
         r(484, -99, 6, 4, 20);
       }
       if (own('pier'))
-        for (let j = 0; j < 14; j++) {
+        for (let j = 0; j < 14 + (bottom - 281) / 4; j++) {
           r(359, 239 + 4 * j, 26, 3, 2);
           r(360, 239 + 4 * j, 24, 2, 3);
           if (j % 4 === 0) {
@@ -913,12 +921,50 @@ export function IslandView({
         for (let j = 0; j < 4; j++) r(432, 183 - j * 4, 14, 3, 12);
       if (own('coop')) hut(466, 224);
       if (own('tower')) {
-        r(142, 25, 24, 44, 15);
-        r(142, 39, 24, 12, 20);
-        if (own('optic')) {
-          r(138, 14, 32, 12, 19);
-          r(146, 15, 16, 9, 12);
+        // A tapered, banded lighthouse on a rock footing.
+        const lx = 154,
+          base = 69;
+        oval(lx, base + 2, 21, 6, 16);
+        oval(lx, base + 1, 18, 5, 17);
+        for (let y = 30; y <= base; y++) {
+          const half = Math.round(7 + ((y - 30) / (base - 30)) * 5),
+            red = Math.floor((y - 30) / 10) % 2 === 1;
+          r(lx - half - 1, y, half * 2 + 3, 1, 1);
+          r(lx - half, y, half * 2 + 1, 1, red ? 20 : 15);
+          r(
+            lx + Math.round(half * 0.35),
+            y,
+            Math.ceil(half * 0.65) + 1,
+            1,
+            red ? 19 : 26,
+          );
+          r(lx - half + 1, y, 1, 1, red ? 21 : 35);
         }
+        r(lx - 4, base - 10, 8, 10, 1);
+        r(lx - 3, base - 9, 6, 9, 62);
+        r(lx + 1, base - 5, 1, 1, 12);
+        for (const y of [35, 55]) {
+          r(lx - 2, y, 4, 5, 1);
+          r(lx - 1, y + 1, 2, 3, 39);
+        }
+        if (own('stairs'))
+          for (let k = 0; k < 3; k++)
+            r(lx - 6 + k, base + 1 + k * 2, 12 - k * 2, 2, 18);
+        if (own('optic')) {
+          r(lx - 11, 28, 23, 3, 1);
+          r(lx - 10, 28, 21, 1, 18);
+          r(lx - 10, 23, 21, 1, 1);
+          for (let k = 0; k < 6; k++) r(lx - 10 + k * 4, 23, 1, 5, 1);
+          r(lx - 6, 15, 13, 13, 1);
+          r(lx - 5, 16, 11, 11, own('light') ? 46 : 32);
+          r(lx - 5, 16, 2, 11, own('light') ? 15 : 33);
+          r(lx - 2, 18, 5, 6, own('light') ? 12 : 37);
+          r(lx, 16, 1, 11, 1);
+          for (let k = 0; k < 5; k++)
+            r(lx - 7 + k, 14 - k, 15 - 2 * k, 1, k ? 20 : 19);
+          r(lx - 1, 7, 3, 3, 1);
+          r(lx, 6, 1, 2, 12);
+        } else r(lx - 9, 27, 19, 3, 1);
       }
       if (own('north')) {
         bg.save();
@@ -1042,6 +1088,25 @@ export function IslandView({
         }
       }
       strand(r, bg, bottom, rim);
+      // The river runs on across the beach and fans out into the surf.
+      for (let y = 240; y < bottom + 16; y++) {
+        const x = 36 + Math.sin((y + 259) / 57) * 27,
+          line = rim(Math.round(x)) ?? bottom;
+        if (y > line + 9) break;
+        const fan = Math.max(0, y - line + 24) * 0.42,
+          shore = y > line - 20;
+        if (y > line) bg.globalAlpha = Math.max(0, 1 - (y - line) / 10);
+        for (const [width, n] of [
+          [16, shore ? 10 : 5],
+          [14, 9],
+          [12, 14],
+          [10, 13],
+          [8, 11],
+        ])
+          r(x - width - fan, y, (width + fan) * 2, 1, n);
+        if (y % 7 === 0) r(x + Math.sin(y) * (8 + fan), y, 5, 1, 14);
+        bg.globalAlpha = 1;
+      }
     } else if (!cached && map === 1) {
       r(44, 26, 462, 253, 1);
       r(48, 30, 454, 64, 2);
@@ -1144,32 +1209,7 @@ export function IslandView({
         r(364 + rand(i) * 43, 197 + rand(i + 32) * 31, 5, 8, i % 2 ? 24 : 21);
       boat(427, 77);
     } else if (!cached) {
-      oval(275, 154, 241, 135, 16);
-      oval(275, 154, 225, 122, 17);
-      for (let i = 0; i < 32; i++) rock(67 + i * 13, 65 + rand(i) * 19, 14);
-      for (let i = 0; i < 12; i++)
-        r(116 + i * 5, 85 + rand(i) * 16, 4, 14, i % 2 ? 25 : 14);
-
-      for (let j = 0; j < 140; j++) {
-        const x = 116 + rand(j + 4) * 300,
-          y = 94 + rand(j) * 141;
-        r(x, y, 2 + (j % 3), 1, 16);
-      }
-      for (let j = 0; j < 15; j++) {
-        r(208 + j * 10, 123, 5, 36, 2);
-        r(208 + j * 10, 122, 5, 1, 3);
-      }
-      r(197, 128, 171, 3, 16);
-      r(197, 151, 171, 3, 16);
-      for (let j = 0; j < 8; j++) {
-        const x = 99 + j * 46;
-        rock(x, 235 + Math.sin(j) * 9, 11);
-        r(x - 2, 203, 3, 27, 2);
-        r(x - 3, 197, 6, 9, 12);
-      }
-      oval(285, 195, 49, 22, 11);
-      for (let i = 0; i < 7; i++) rock(339 + i * 10, 104, 10);
-      if (own('drill')) r(370, 71, 6, 44, 12);
+      cavern(r, bg, oval, rock, rand, own);
     }
 
     if (!cached && !map && winter) {
@@ -1215,6 +1255,13 @@ export function IslandView({
       if (!auto) target.y = Math.min(target.y, (rim(target.x) ?? bottom) + 2);
       const test = limits(target.y);
       target.x = clamp(target.x, test[0], test[1]);
+      target = offFace(target);
+      const legs = climb(p, target);
+      if (legs.length) {
+        bridgeRoute.push(...legs.slice(1), target);
+        target = legs[0];
+        return;
+      }
       const bank = (q: Pt) => q.x - (36 + Math.sin((q.y + 259) / 57) * 27);
       if (
         bank(p) * bank(target) >= 0 ||
@@ -1469,45 +1516,31 @@ export function IslandView({
           : coastalStep(p, stepX, nextY - p.y, limits);
         if (!map && !auto && ny > p.y)
           ny = Math.min(ny, Math.max(p.y, (rim(nx) ?? bottom) + 2));
-        const edge = map ? null : ledge(p, { x: nx, y: ny });
-        if (edge) {
-          if (edge.down) {
-            const y = edge.landing,
-              [a, b] = limits(y);
-            const x = clamp(nx + stepX * 1.5, a, b);
-            jump.current = {
-              from: { ...p },
-              to: { x, y },
-              elapsed: 0,
-              duration: reduced ? 0.12 : 0.31 + (y - p.y) * 0.003,
-            };
-            pose.face = 'down';
-            if (target && target.y < y && !auto && !bridgeRoute.length)
-              target = { x, y };
-          } else if (target) {
-            const [a, b] = limits(edge.lip);
-            const opts = [edge.left, edge.right].filter(
-              (x) => x >= a && x <= b,
+        if (!map) {
+          // Plateaus are walled except at their steps; tree trunks are solid.
+          const trunk = (x: number, y: number) =>
+            forest.find((a) => Math.abs(a.x - x) < 7 && Math.abs(a.y - y) < 4);
+          const free = (x: number, y: number) => {
+            const t = trunk(x, y);
+            return passable(p, { x, y }) && (!t || t === trunk(p.x, p.y));
+          };
+          if (!free(nx, ny)) {
+            const step = Math.hypot(nx - p.x, ny - p.y),
+              t = trunk(nx, ny),
+              side = t ? (p.x >= t.x ? 1 : -1) : Math.sign(stepX) || 1;
+            const options = [
+              [nx, p.y],
+              [p.x, ny],
+              // Slip around a trunk, as feet do, instead of stopping dead.
+              ...(target || t ? [[p.x + side * step, p.y]] : []),
+              ...(target ? [[p.x, p.y + step]] : []),
+            ].filter(
+              ([x, y]) => Math.hypot(x - p.x, y - p.y) > 0.01 && free(x, y),
             );
-            const x = opts.sort(
-              (u, v) =>
-                Math.abs(p.x - u) +
-                Math.abs(target.x - u) -
-                Math.abs(p.x - v) -
-                Math.abs(target.x - v),
-            )[0];
-            if (x != null) {
-              bridgeRoute.unshift({ x, y: edge.lip - 6 }, target);
-              target = { x, y: edge.lip + 5 };
-            } else {
-              target = null;
-              auto = '';
-            }
+            [nx, ny] = options[0] ?? [p.x, p.y];
           }
-          ny = p.y;
-          if (edge.down || target) nx = p.x;
         }
-        if (!edge && dt > 0 && target && p.x === nx && p.y === ny) {
+        if (dt > 0 && target && p.x === nx && p.y === ny) {
           target = null;
           auto = '';
         }
@@ -2001,7 +2034,8 @@ export function IslandView({
           oval(home.x - 1, home.y - 19, 4, 4, 2);
           r(home.x - 3, home.y - 17, 5, 3, 24);
         }
-        if (own('promise')) boat(330, 284 + bob);
+        // Moored boats follow the shoreline when the south shore is reclaimed.
+        if (own('promise')) boat(330, bottom + 3 + bob);
         if (own('north')) {
           ctx.save();
           ctx.translate(266, -847);
@@ -2062,7 +2096,7 @@ export function IslandView({
               r(x + 2, h - 13 + bob, 5, 1, 47);
             }
           }
-        if (own('boat')) boat(397, 275 + bob);
+        if (own('boat')) boat(397, bottom - 6 + bob);
 
         if (action?.id === 'hunt') rabbit(160 + Math.sin(time) * 11, 145, time);
         if (!own('bottle') && !action) {
@@ -2291,7 +2325,9 @@ export function IslandView({
           if (
             !subjects.some(
               (q) => q.y < a.y && a.y - q.y < 52 && Math.abs(a.x - q.x) < 29,
-            )
+            ) ||
+            // Someone standing in front of this tree must stay in front of it.
+            (p.y >= a.y && p.y - a.y < 44 && Math.abs(a.x - p.x) < 26)
           )
             continue;
           if (Math.abs(a.x - p.x) < 28 && p.y < a.y && a.y - p.y < 53) {
@@ -2302,7 +2338,7 @@ export function IslandView({
             c = leaves;
             crown(a.x, a.y, a.i);
             c = ctx;
-            ctx.globalAlpha = 0.17;
+            ctx.globalAlpha = 0.62;
             ctx.drawImage(canopy, Math.round(a.x) - 36, Math.round(a.y) - 68);
             ctx.globalAlpha = 1;
           } else crown(a.x, a.y, a.i);
@@ -2365,7 +2401,7 @@ export function IslandView({
         len &&
         !busy &&
         p.y > -259 &&
-        p.y < 257 &&
+        p.y < bottom - 8 &&
         Math.abs(p.y - 123) > 9 &&
         Math.abs(p.y + 190) > 9 &&
         Math.abs(p.x - 36 - 27 * Math.sin((p.y + 259) / 57)) < 12

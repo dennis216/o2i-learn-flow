@@ -176,7 +176,7 @@ export function world(t: T) {
     mill: { map: 0, x: 717, y: -79, name: t('Wild meadow', '风草甸') },
     delta: { map: 0, x: -212, y: 183, name: t('Reed flats', '芦洲') },
     cove: { map: 0, x: 735, y: 228, name: t('Amber cove', '琥珀湾') },
-    tide: { map: 0, x: 34, y: 258, name: t('Tide pools', '潮池') },
+    tide: { map: 0, x: 104, y: 262, name: t('Tide pools', '潮池') },
     nest: { map: 0, x: -125, y: -113, name: t('Fallen nest', '坠落的鸟巢') },
     dog: { map: 0, x: 197, y: 191, name: t('Stray pup', '流浪小狗') },
     dye: { map: 0, x: -162, y: 90, name: t('Indigo bank', '蓝草滩') },

@@ -815,42 +815,43 @@ test('Each hidden chest follows its own beacon and the prize can only be retriev
   }
 });
 
+import { hopFrame, surfLine, shower } from '../components/islandCoast.ts';
 import {
-  ledge,
-  hopFrame,
-  surfLine,
-  shower,
-} from '../components/islandCoast.ts';
-import { hills as ridges, elevation as heightOf } from './islandSeasons.ts';
+  hills as ridges,
+  hillOf,
+  passable,
+  standable,
+  climb,
+  stairs as plateauStairs,
+} from './islandSeasons.ts';
 import { verifyStep } from './islandGuide.ts';
 import { liveDeck } from './islandBank.ts';
 import { reefQuest } from './islandProgress.ts';
-test('Every central ledge drops one way, with walkable shoulders', () => {
-  for (const [x, y, w, h] of ridges) {
-    const top = { x, y: y + 0.29 * h - 1 },
-      base = { x, y: y + 0.29 * h + 1 };
-    const jump = ledge(top, base);
-    assert.ok(jump.down);
-    assert.equal(ledge(base, top).down, false);
-    for (const d of [-1, 1])
-      assert.equal(
-        ledge(
-          { ...top, x: x + d * w * 0.72 },
-          { ...base, x: x + d * w * 0.72 },
-        ),
-        undefined,
-      );
-    const j = {
-      from: top,
-      to: { x, y: jump.landing },
-      elapsed: 0,
-      duration: 0.5,
-    };
-    assert.equal(hopFrame(j).altitude, heightOf(x, top.y));
-    assert.ok(hopFrame({ ...j, elapsed: 0.25 }).altitude > 0);
-    const landed = hopFrame({ ...j, elapsed: 1 });
-    assert.equal(landed.y, jump.landing);
-    assert.ok(landed.altitude < 0.001);
+test('Plateaus are walled, and one flight of steps climbs each', () => {
+  for (const [k, [x, y, w, h]] of ridges.entries()) {
+    const st = plateauStairs[k];
+    assert.equal(hillOf(st.foot.x, st.foot.y), -1);
+    assert.equal(hillOf(st.top.x, st.top.y), k);
+    let at = { ...st.foot };
+    for (let v = st.foot.y - 1; v >= st.top.y; v--) {
+      const next = { x: st.x, y: v };
+      assert.ok(passable(at, next), `steps ${k} at ${v}`);
+      at = next;
+    }
+    for (const u of [x, x - w * 0.6, x + w * 0.6]) {
+      let q = { x: u, y: y + h + 3 },
+        blocked = false;
+      for (let v = q.y - 1; v > y - h && !blocked; v--) {
+        const next = { x: u, y: v };
+        if (passable(q, next)) q = next;
+        else blocked = true;
+      }
+      assert.ok(blocked, `hill ${k} climbable at ${u}`);
+    }
+    assert.ok(!standable(x, y + h * 0.8));
+    const below = { x: st.x, y: st.foot.y + 6 };
+    assert.deepEqual(climb(below, { x, y }), [st.foot, st.top]);
+    assert.deepEqual(climb({ x, y }, below), [st.top, st.foot]);
   }
 });
 test('Tide contours track reclamation without abrupt height jumps', () => {
@@ -989,7 +990,14 @@ test('Every song is well formed, in range and fits its chords', async () => {
     }
   }
   const at = (o) =>
-    pickTrack({ map: 0, minutes: 600, dusk: 1080, storm: false, season: 0, ...o });
+    pickTrack({
+      map: 0,
+      minutes: 600,
+      dusk: 1080,
+      storm: false,
+      season: 0,
+      ...o,
+    });
   assert.equal(at({}), 'spring');
   assert.equal(at({ season: 3 }), 'winter');
   assert.equal(at({ minutes: 1200 }), 'night');

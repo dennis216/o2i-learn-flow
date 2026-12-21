@@ -1,4 +1,4 @@
-import { hills, elevation } from '../lib/islandSeasons.ts';
+import { hills, elevation, stairs, brink } from '../lib/islandSeasons.ts';
 import type { Paint } from './islandPixels';
 import { outposts } from '@/lib/islandAtlas';
 import type { Spot } from '@/lib/island';
@@ -53,6 +53,24 @@ export function terrain(
       r(u - 3, v - 9, 7, 3, 15);
       r(u - 3, v - 8, 7, 1, 20);
     }
+  }
+  // Stone steps cut into each front face: the only way on or off a plateau.
+  for (const [k, st] of stairs.entries()) {
+    const { lip, foot } = brink(k, st.x),
+      top = Math.round(lip) - 3,
+      base = Math.round(foot) + 2;
+    r(st.x - 9, top, 19, base - top + 1, 1);
+    for (let y = top; y < base; y += 4) {
+      r(st.x - 7, y, 15, 4, 16);
+      r(st.x - 7, y, 15, 2, 18);
+      r(st.x - 7, y + 2, 15, 1, 17);
+      r(st.x - 6, y, 2, 1, 15);
+    }
+    r(st.x - 9, top, 2, base - top, 2);
+    r(st.x + 8, top, 2, base - top, 2);
+    r(st.x - 9, top, 2, 1, 3);
+    r(st.x + 8, top, 2, 1, 3);
+    r(st.x - 10, base, 21, 2, 9);
   }
   for (const [i, k] of outposts.entries()) {
     const { x, y } = spots[k],

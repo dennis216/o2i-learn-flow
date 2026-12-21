@@ -1,4 +1,4 @@
-import { hills, elevation } from '../lib/islandSeasons.ts';
+import { elevation } from '../lib/islandSeasons.ts';
 import type { Paint } from './islandPixels';
 type Point = { x: number; y: number };
 type Box = Point & { w: number; h: number };
@@ -138,21 +138,6 @@ export function breakers(
       if (noise(y + side) > 0.63) r(x - dir * (10 + f), y, 2, 1, 53);
       c.globalAlpha = 1;
     }
-  }
-}
-export function ledge(a: Point, b: Point) {
-  for (const [x, y, w, h] of hills) {
-    const lip = y + h * 0.29;
-    if (a.y < lip === b.y < lip) continue;
-    const u = a.x + ((b.x - a.x) * (lip - a.y)) / (b.y - a.y);
-    if (Math.abs(u - x) > w * 0.63) continue;
-    return {
-      down: b.y > a.y,
-      lip,
-      landing: y + h * 1.04,
-      left: x - w * 0.72,
-      right: x + w * 0.72,
-    };
   }
 }
 export type Hop = { from: Point; to: Point; elapsed: number; duration: number };

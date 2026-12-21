@@ -515,9 +515,29 @@ export function scenery(
       } else b(-4, -5, 9, 6, 3);
       break;
     case 'tide':
-      b(-15, -1, 30, 3, 14);
-      b(-11, -1, 24, 2, 11);
-      item(r, 'shell', x, y - 4 + bob);
+      // A rock pool ringed with stones, a starfish and a shell inside.
+      b(-12, -6, 24, 11, 16);
+      b(-15, -4, 30, 7, 16);
+      b(-11, -5, 22, 9, 17);
+      b(-13, -3, 26, 5, 17);
+      b(-9, -4, 18, 7, 11);
+      b(-11, -2, 22, 3, 11);
+      b(-8, -3, 16, 5, 13);
+      b(-6, -3, 6, 1, bob > 0 ? 15 : 14);
+      for (const [i, j] of [
+        [-15, -3],
+        [11, -2],
+        [-5, -7],
+        [4, 3],
+        [-10, 2],
+        [8, -6],
+      ])
+        b(i, j, 4, 3, 18);
+      b(2, -1, 5, 1, 20);
+      b(4, -3, 1, 5, 20);
+      b(3, -2, 3, 3, 21);
+      b(-6, 0, 3, 2, 25);
+      b(-5, -1, 1, 1, 26);
       break;
     case 'dye':
       for (let i = -10; i < 10; i += 3) {
@@ -530,9 +550,26 @@ export function scenery(
       }
       break;
     case 'music':
+      // Crystal chimes hang from a timber frame; strings add a small harp.
+      b(-15, -28, 3, 29, 2);
+      b(13, -28, 3, 29, 2);
+      b(-16, -29, 33, 3, 2);
+      b(-16, -29, 33, 1, 3);
       for (let i = 0; i < 6; i++) {
-        b(i * 4 - 11, -10 - i * 2, 3, 11 + i * 2, i % 2 ? 23 : 14);
-        if (own('strings')) b(i * 4 - 10, -22, 1, 21, 12);
+        const u = -11 + i * 4,
+          len = 15 - i * 2,
+          swing = Math.round(Math.sin(time * 2 + i) * (near ? 1 : 0));
+        b(u + 1, -26, 1, 3, 18);
+        b(u + swing, -23, 3, len, i % 2 ? 23 : 13);
+        b(u + swing, -23, 1, len, i % 2 ? 25 : 14);
+        b(u + swing, -24 + len, 3, 1, i % 2 ? 22 : 11);
+      }
+      if (own('strings')) {
+        b(18, -22, 2, 22, 12);
+        b(18, -23, 9, 2, 12);
+        b(26, -21, 2, 14, 12);
+        b(20, -8, 8, 2, 21);
+        for (let i = 0; i < 3; i++) b(21 + i * 2, -21, 1, 13, 15);
       }
       break;
     case 'oven':
