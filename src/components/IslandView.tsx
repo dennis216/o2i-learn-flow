@@ -231,7 +231,7 @@ export function IslandView({
       wildlife.current = visitors();
       camera.current = null;
     }
-    if (s.style?.sounds && ride !== rideNo.current) cue('cable');
+    if (!map && ride !== rideNo.current) cue('cable');
     const reduced = window.matchMedia(
       '(prefers-reduced-motion: reduce)',
     ).matches;
@@ -1259,7 +1259,7 @@ export function IslandView({
         );
     }
     function key(e: KeyboardEvent) {
-      if (prefs.sounds && !paused) enableIslandSound();
+      if (!paused) enableIslandSound();
       if (
         rideState.current ||
         cover ||
@@ -1315,7 +1315,7 @@ export function IslandView({
         open('');
         return;
       }
-      if (prefs.sounds) enableIslandSound();
+      enableIslandSound();
       const box = el.getBoundingClientRect();
       target = {
         x: cx + ((e.x - box.left) * w) / box.width,
@@ -1439,7 +1439,7 @@ export function IslandView({
         if (step.t >= 1) {
           jump.current = null;
           landed.current = { ...p, at: path.time };
-          if (prefs.sounds) footSound(sky ? 'mud' : 'turf', winter, 1);
+          footSound(sky ? 'mud' : 'turf', winter, 1);
         }
       } else if (rideState.current && !paused && !map) {
         const { from, to, at } = rideState.current,
@@ -1529,7 +1529,7 @@ export function IslandView({
               snow,
             );
           else path.distance += Math.hypot(nx - p.x, ny - p.y);
-          if (prefs.sounds && playing && !sea) {
+          if (playing && !sea) {
             if (!map && lastSide !== path.side)
               footSound(path.prints.at(-1).surface, winter, path.side);
             if (map && Math.floor(path.distance / strideLength) !== prevStep)

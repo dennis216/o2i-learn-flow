@@ -1,5 +1,5 @@
 import { still, type Facing } from './islandWalker';
-import { cue, enableIslandSound } from './islandAudio';
+import { SoundSliders } from './IslandSound';
 import { useEffect, useRef, useState } from 'react';
 import type { IslandStyle } from '@/lib/island';
 import { stamp, names } from '@/lib/islandDecor';
@@ -202,20 +202,7 @@ export function Wardrobe({
           </select>
         </label>
       ))}
-      <label>
-        <input
-          type="checkbox"
-          checked={!!style.sounds}
-          onChange={(e) => {
-            if (e.target.checked) {
-              enableIslandSound();
-              cue('start');
-            }
-            save({ ...style, sounds: e.target.checked });
-          }}
-        />{' '}
-        {t('Footsteps and action sounds', '脚步与动作音效')}
-      </label>
+      <SoundSliders />
       {ticks.map(([key, label]) => (
         <label className="block" key={key}>
           <input

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { cue } from './islandAudio';
 import { useLanguage } from '@/contexts/LanguageContext';
 
 export default function IslandIntro({
@@ -42,6 +43,7 @@ export default function IslandIntro({
   ];
   const next = () => {
     if (step === 5) return finish();
+    cue('page');
     advance(step + 1);
     bookmark?.(step + 1);
   };

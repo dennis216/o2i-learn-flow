@@ -7,6 +7,7 @@ import { subjects, levels } from '@/lib/islandMath';
 import IslandScratch, { ResizeGrip } from './IslandScratch';
 import type { Job, IslandStyle } from '@/lib/island';
 import type { IslandCard } from '@/lib/islandBank';
+import { cue } from './islandAudio';
 
 function typeset(source: string) {
   if (/\\[([]|\$/.test(source)) return source;
@@ -128,6 +129,11 @@ export default function IslandChallenge({
 }) {
   const { t } = useLanguage();
   const [picked, choose] = useState<number | null>(null);
+  // A first tap only marks a choice; a second tap or the confirm button
+  // submits, so a stray tap or a held movement key never answers.
+  const [marked, mark] = useState<number | null>(null);
+  const shown = useRef(0),
+    options = useRef<HTMLDivElement>(null);
   const [issued, setCard] = useState<IslandCard | null>(null),
     [error, report] = useState(false),
     [waiting, wait] = useState(false),
@@ -172,6 +178,7 @@ export default function IslandChallenge({
         setCard(done);
       }
       choose(i);
+      cue(i === done.correct ? 'right' : 'wrong');
       if (i !== done.correct) miss(done);
     } catch {
       if (alive.current) report(true);
@@ -183,6 +190,20 @@ export default function IslandChallenge({
   const feedback = useRef<HTMLDivElement>(null);
   const checked = picked !== null,
     good = picked === card?.correct;
+  useEffect(() => {
+    mark(null);
+    shown.current = performance.now();
+  }, [card]);
+  useEffect(() => {
+    if (marked !== null)
+      options.current?.children[marked]?.scrollIntoView({ block: 'nearest' });
+  }, [marked]);
+  function pick(i: number) {
+    if (checked || waiting) return;
+    if (marked === i) return void submit(i);
+    mark(i);
+    cue('pick');
+  }
   useEffect(() => {
     if (checked) feedback.current?.scrollIntoView({ block: 'nearest' });
     else feedback.current?.closest('.isle-dialog')?.scrollTo({ top: 0 });
@@ -200,10 +221,19 @@ export default function IslandChallenge({
           e.target.closest('textarea,input,select,[contenteditable]'))
       )
         return;
-      const i = 'abcde'.indexOf(e.key.toLowerCase());
+      // Ignore keys still held from walking when the question opened.
+      if (performance.now() - shown.current < 400) return;
+      if (e.key === 'Enter' && marked !== null) {
+        if (e.target instanceof HTMLButtonElement) return;
+        e.preventDefault();
+        void submit(marked);
+        return;
+      }
+      const k = e.key.toLowerCase();
+      const i = '12345'.includes(k) ? +k - 1 : 'abcde'.indexOf(k);
       if (i >= 0 && i < card.choices.length) {
         e.preventDefault();
-        void submit(i);
+        pick(i);
       }
     }
     window.addEventListener('keydown', key);
@@ -273,12 +303,13 @@ export default function IslandChallenge({
         {rule && <MathLine text={'\\(' + rule + '\\)'} />}
         {!rule && <p>{verifyStep(card.formulaKey || card.skill || '', t)}</p>}
       </details>
-      <div className="grid gap-2">
+      <div className="grid gap-2" ref={options}>
         {card.choices.map((value, i) => (
           <button
             key={i}
             className="isle-option"
             disabled={checked || waiting}
+            aria-pressed={!checked && marked === i}
             data-result={
               checked && i === card.correct
                 ? 'right'
@@ -286,15 +317,26 @@ export default function IslandChallenge({
                   ? 'miss'
                   : ''
             }
-            onClick={() => {
-              void submit(i);
-            }}
+            onClick={() => pick(i)}
           >
             <b>{'ABCDE'[i]}</b>
             <MathLine text={value} choice />
           </button>
         ))}
       </div>
+      {!checked && (
+        <div className="isle-submit">
+          <button
+            className="isle-confirm"
+            disabled={marked === null || waiting}
+            onClick={() => marked !== null && void submit(marked)}
+          >
+            {marked === null
+              ? t('Pick an answer', '先选一个答案')
+              : t('Confirm answer', '确认答案') + ' ' + 'ABCDE'[marked]}
+          </button>
+        </div>
+      )}
       {waiting && <p>{t('Checking answer…', '正在核对答案…')}</p>}
       {error && (
         <p role="alert">
@@ -342,7 +384,10 @@ export default function IslandChallenge({
             className="isle-confirm"
             onClick={() => {
               if (good) finish(card);
-              else choose(null);
+              else {
+                choose(null);
+                mark(null);
+              }
             }}
           >
             {good ? job.name + ' ✓' : t('Try this question again', '重做本题')}

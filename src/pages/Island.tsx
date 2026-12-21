@@ -9,10 +9,16 @@ import {
   markAnswer,
   combined,
 } from '@/lib/islandProgress';
-import { shoreSound } from '@/components/islandAudio';
 import { GraduationCap, Hand, RotateCw } from 'lucide-react';
 import { daylight } from '@/components/islandLife';
-import { cue, enableIslandSound } from '@/components/islandAudio';
+import {
+  cue,
+  enableIslandSound,
+  setMusic,
+  shoreSound,
+  type Track,
+} from '@/components/islandAudio';
+import { SoundToggle } from '@/components/IslandSound';
 import Harbor from '@/components/IslandHarbor';
 import { freshSnow, clearDrift } from '@/components/islandTracks';
 import {
@@ -539,10 +545,8 @@ export default function Island({
     if (action || !afford(s, j) || !allowed(s, j)) return;
     close();
     report('');
-    if (s.style?.sounds) {
-      enableIslandSound();
-      cue(j.id);
-    }
+    enableIslandSound();
+    cue(j.id);
     animate(j);
   }
   function commit(j: Job) {
@@ -614,7 +618,9 @@ export default function Island({
       v.attempts++;
     }
     save(v);
-    if (s.style?.sounds && j.topic >= 0) cue('success');
+    if (j.id.startsWith('study') && !has(s, j.id)) cue('beacon');
+    else if (story[j.id] && !has(s, j.id)) cue('beacon');
+    else if (j.topic >= 0) cue('success');
     close();
     if (j.seasonal && j.seasonal.phase % 5 < 4)
       track('season-' + (j.seasonal.zone * 5 + (j.seasonal.phase % 5) + 1));
@@ -1346,18 +1352,31 @@ export default function Island({
       stick.current = { x: 0, y: 0 };
       return;
     }
-    if (!s.style?.sounds) return;
     let beat = 0;
     const id = setInterval(() => {
       if (!document.hidden)
         shoreSound(
           beat++,
           s.map === 2 || (!s.map && live.current.pos?.y > 175),
-          live.current.minutes > 1100,
         );
     }, 1050);
     return () => clearInterval(id);
-  }, [running, s.map, s.style?.sounds]);
+  }, [running, s.map]);
+  // Background music follows the place, the hour, the weather and the season.
+  const rough = storm(s);
+  useEffect(() => {
+    const pick = (): Track => {
+      const m = live.current.minutes;
+      if (s.map === 2) return 'sea';
+      if (s.map === 3 || rough) return 'night';
+      if (m < 330 || m >= daylight(720, season.season).dusk) return 'night';
+      return season.season === 3 ? 'snow' : 'day';
+    };
+    setMusic(pick());
+    const id = setInterval(() => setMusic(pick()), 3000);
+    return () => clearInterval(id);
+  }, [s.map, rough, season.season]);
+  useEffect(() => () => setMusic(null), []);
   useEffect(() => {
     if (fold || comic || caption) return;
     const id = setTimeout(() => foldGuide(true), 5200);
@@ -1593,6 +1612,7 @@ export default function Island({
               >
                 <Settings />
               </button>
+              <SoundToggle />
               <button
                 title={
                   large ? fullName : t('Landscape full screen', '横屏全屏')
@@ -2263,7 +2283,7 @@ export function IslandStart({
       );
       return;
     }
-    if (data.style?.sounds) enableIslandSound();
+    enableIslandSound();
     enter({ data, id: id.endsWith('-0') ? newKey() : id });
   };
   const canPlay = available(cards, sel, level);
@@ -2289,6 +2309,11 @@ export function IslandStart({
         /* Native rotation is optional. The scene still fills the available viewport. */
       });
   }
+  // The title plays the quiet night theme; the island picks its own tracks.
+  useEffect(() => {
+    if (!play) setMusic('night');
+    return () => setMusic(null);
+  }, [play]);
   return (
     <main className="mx-auto max-w-6xl p-3 sm:px-6">
       {play ? (
@@ -2314,6 +2339,7 @@ export function IslandStart({
       ) : (
         <section className="isle-start">
           <Harbor />
+          <SoundToggle className="isle-start-sound" />
           <div className="isle-pick">
             <p className="section-kicker">
               O2I ✦ {t('Seven lights home', '七盏归航灯')}

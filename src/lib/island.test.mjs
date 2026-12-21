@@ -959,3 +959,20 @@ test('Waves wrap around both sides of the southern cove and the reclaimed beach'
     }
   }
 });
+
+test('Every music track is a clean eight-bar loop in playable range', async () => {
+  const { songs } = await import('../components/islandAudio.ts');
+  for (const [name, song] of Object.entries(songs)) {
+    assert.equal(song.lead.length, 64, name + ' lead');
+    assert.equal(song.bass.length, 64, name + ' bass');
+    assert.equal(song.chords.length, 8, name + ' chords');
+    assert.ok(song.bpm >= 60 && song.bpm <= 140, name + ' tempo');
+    for (const m of song.lead.filter((n) => n !== null))
+      assert.ok(m >= 60 && m <= 96, name + ' lead ' + m);
+    for (const m of song.bass.filter((n) => n !== null))
+      assert.ok(m >= 36 && m <= 62, name + ' bass ' + m);
+    for (const chord of song.chords) assert.equal(chord.length, 3, name);
+    // The loop must not end on a held note that clips the downbeat.
+    assert.notEqual(song.lead[0], null, name + ' starts on the beat');
+  }
+});
