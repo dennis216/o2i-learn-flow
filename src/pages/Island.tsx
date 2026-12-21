@@ -153,6 +153,7 @@ export default function Island({
   const [action, animate] = useState<Job>(null);
   const [destination, depart] = useState<number>(null);
   const [reward, loot] = useState('');
+  const [aside, note] = useState('');
   const [filter, changeFilter] = useState(1);
   const [reviewing, revise] = useState(false);
   const queue = s.review || [],
@@ -358,10 +359,13 @@ export default function Island({
           : '';
     loot(j.id === 'bottle' ? 'bottle' : Object.keys(j.gain)[0] || '');
     report((list(rewards) || j.name + ' ✓') + ' ' + event);
+    // A story beat always opens its panel the first time, with the narration
+    // line beneath it, so the bottle letter and the ending are actually read.
     if (story[j.id] && !has(s, j.id)) {
-      report(story[j.id] + ' ' + event);
-      if (!subtitles[j.id]) show('story');
-      else report(j.name + ' ✓');
+      report((story[j.id] + ' ' + event).trim());
+      note(subtitles[j.id] || '');
+      say('');
+      show('story');
     }
   }
   function choose(j: Job) {
@@ -489,13 +493,31 @@ export default function Island({
         </>
       ) : panel === 'story' ? (
         <>
+          {reward === 'bottle' && <h2>{t('Message in a bottle', '瓶中信')}</h2>}
+          {has(s, 'festival') && !s.ended && (
+            <h2>{t('Finale · A fleet comes home', '终章 · 船队归港')}</h2>
+          )}
           <div className="isle-story">{reward && <Sprite id={reward} />}</div>
           <p className="text-lg leading-relaxed">{result}</p>
+          {aside && <p className="text-sm italic opacity-80">{aside}</p>}
+          {has(s, 'festival') && !s.ended && (
+            <p className="text-sm">
+              {t('Day', '第')} {s.day}
+              {t('', ' 天')} · {t('Correct answers', '答对')} {s.right}/
+              {s.attempts} ·{' '}
+              {t(
+                'The island stays open: keep building and exploring.',
+                '岛屿会一直开放，可以继续建造和探索。',
+              )}
+            </p>
+          )}
           <button
             className={main}
             onClick={() => {
+              if (has(s, 'festival') && !s.ended) save({ ...s, ended: true });
               close();
               report('');
+              note('');
             }}
           >
             {t('Explore', '继续探索')}

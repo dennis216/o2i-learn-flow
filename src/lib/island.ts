@@ -40,6 +40,7 @@ export type IslandSave = {
     level: number;
   }[];
   intro?: boolean;
+  ended?: boolean;
   energy: number;
   turn: number;
   done: string[];

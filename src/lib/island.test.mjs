@@ -312,6 +312,40 @@ test('Six subjects and three levels produce four distinct options and render', (
         }
   assert.equal(assignment({ ...start(), subjects: [1, 4], right: 3 }, 1), 4);
 });
+test('No simple rule picks the right answer without doing the maths', () => {
+  const rules = {
+    smallest: (o) => Math.min(...o),
+    largest: (o) => Math.max(...o),
+    secondSmallest: (o) => [...o].sort((a, b) => a - b)[1],
+    secondLargest: (o) => [...o].sort((a, b) => a - b)[2],
+    plusTwo: (o) => o.find((x) => o.includes(x + 2)),
+    minusTwo: (o) => o.find((x) => o.includes(x - 2)),
+    plusOne: (o) => o.find((x) => o.includes(x + 1)),
+    nearMean: (o) => {
+      const m = o.reduce((a, b) => a + b) / 4;
+      return [...o].sort((a, b) => Math.abs(a - m) - Math.abs(b - m))[0];
+    },
+    oddParity: (o) => {
+      const odd = o.filter((x) => x % 2);
+      return odd.length === 1 ? odd[0] : o.find((x) => !(x % 2));
+    },
+    firstSlot: (o) => o[0],
+  };
+  for (let level = 0; level < 3; level++) {
+    const hits = Object.fromEntries(Object.keys(rules).map((k) => [k, 0]));
+    let total = 0;
+    for (let course = 0; course < 6; course++)
+      for (let topic = 0; topic < 7; topic++)
+        for (let seed = 0; seed < 60; seed++) {
+          const q = exercise((e) => e, course, topic, seed, level);
+          total++;
+          for (const [k, rule] of Object.entries(rules))
+            if (rule(q.options) === q.answer) hits[k]++;
+        }
+    for (const [k, n] of Object.entries(hits))
+      assert.ok(n / total < 0.4, `level ${level} rule ${k}: ${n}/${total}`);
+  }
+});
 test('Main quest navigation reaches each chapter without seeded inventory', () => {
   let s = { ...start(), climate: 0 };
   for (const [id] of chapters((e) => e)) {
@@ -388,7 +422,7 @@ test('Field readings use 20 site-specific measurements, six courses and all thre
           if (tex) katex.renderToString(tex, { throwOnError: true });
 
         assert.ok(q.data.prompt && q.data.hint);
-        const n = level === 0 ? 3 : 6,
+        const n = 6,
           b = n + 2 + (field % 3);
         const answer = [b, 2 + (field % 3) + 8 * n, 2 * b, b, 5 * n, b][course];
         assert.equal(q.answer, level === 2 ? 3 * answer + 5 : answer);

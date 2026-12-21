@@ -135,7 +135,8 @@ export function exercise(
   level: number,
   field?: number,
 ) {
-  const index = level === 0 ? seed % 3 : seed;
+  // Basic keeps small numbers (2–7) but still cycles through six versions.
+  const index = level === 0 ? seed % 6 : seed;
   const n = 2 + (index % 8),
     A = n + 2,
     B = 2 * n;
@@ -289,18 +290,13 @@ export function exercise(
   const factor = 2 + (seed % 3),
     offset = 1 + (seed % 5);
   const answer = hard ? factor * base.answer + offset : base.answer;
-  const options = [
+  const options = choices(
     answer,
-    answer + (seed % 2 ? 1 : -1),
-    answer + 2,
-    answer + (hard ? -offset - 3 : n + 3),
-  ];
-  let state = (seed + 37) * 139 + topic * 47 + course;
-  for (let i = 3; i > 0; i--) {
-    state = (state * 16807) % 2147483647;
-    const j = state % (i + 1);
-    [options[i], options[j]] = [options[j], options[i]];
-  }
+    // Two-step questions offer the slips students make: stopping after the
+    // first step, or applying only half of the second formula.
+    hard ? [base.answer, factor * base.answer, base.answer + offset] : [],
+    (seed + 37) * 139 + topic * 47 + course * 7 + level,
+  );
   return {
     ...base,
     data,
@@ -320,6 +316,56 @@ export function exercise(
           offset
         : ''),
   };
+}
+// Four distinct choices with no layout that gives the answer away.
+export function choices(answer: number, slips: number[], seed: number) {
+  let state = Math.floor(seed) | 0;
+  const next = () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let x = Math.imul(state ^ (state >>> 15), 1 | state);
+    x ^= x + Math.imul(x ^ (x >>> 7), 61 | x);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+  const ok = (x: number) =>
+    Number.isFinite(x) && x !== answer && (answer <= 0 || x > 0);
+  // Pick how many wrong values sit below the answer first, so the answer is
+  // equally often the smallest, second, third or largest choice.
+  let below = Math.floor(next() * 4),
+    above = 3 - below;
+  const picked: number[] = [];
+  const slip = slips.filter(ok);
+  if (slip.length) {
+    const x = slip[Math.floor(next() * slip.length)];
+    if (x < answer && below) {
+      picked.push(x);
+      below--;
+    } else if (x > answer && above) {
+      picked.push(x);
+      above--;
+    }
+  }
+  const side = (sign: number) =>
+    Array.from({ length: 6 }, (_, i) => answer + sign * (i + 1)).filter(
+      (x) => ok(x) && !picked.includes(x),
+    );
+  const low = side(-1),
+    high = side(1);
+  if (low.length < below) {
+    above += below - low.length;
+    below = low.length;
+  }
+  for (const [pool, count] of [
+    [low, below],
+    [high, above],
+  ] as const)
+    for (let i = 0; i < count; i++)
+      picked.push(pool.splice(Math.floor(next() * pool.length), 1)[0]);
+  const options = [answer, ...picked];
+  for (let i = 3; i > 0; i--) {
+    const j = Math.floor(next() * (i + 1));
+    [options[i], options[j]] = [options[j], options[i]];
+  }
+  return options;
 }
 // Resolve prerequisites before pointing to the next destination.
 export function pathTo(
