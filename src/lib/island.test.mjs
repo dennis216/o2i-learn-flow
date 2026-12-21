@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   world,
+  fieldJobs,
+  remaining,
+  timed,
+  limit,
   complete,
   start,
   allowed,
@@ -22,11 +26,15 @@ import {
 } from '../components/islandPixels.ts';
 test('100 new activities at 20 sites have distinct IDs, mapped rewards and dependencies', () => {
   const life = jobs.filter(
-    (j) => j.motion && !j.id.startsWith('study') && !j.id.includes('-'),
+    (j) =>
+      j.motion &&
+      j.id !== 'bait' &&
+      !j.id.startsWith('study') &&
+      !j.id.includes('-'),
   );
-  assert.equal(jobs.length, 368);
+  assert.equal(jobs.length, 371);
   assert.equal(life.length, 100);
-  assert.equal(new Set(jobs.map((j) => j.id)).size, 368);
+  assert.equal(new Set(jobs.map((j) => j.id)).size, 371);
   assert.equal(new Set(life.map((j) => j.name)).size, 100);
   const locations = new Set(life.map((j) => j.spot));
   assert.equal(locations.size, 20);
@@ -56,7 +64,7 @@ import {
 import { snowCap, drawGround } from '../components/islandWeather.ts';
 const en = (text) => text;
 test('Traversable slopes rise, descend and project taps back to ground level', () => {
-  assert.equal(hills.length, 9);
+  assert.equal(hills.length, 13);
   for (const [x, y, w, h] of hills) {
     assert.ok(elevation(x, y) > 14);
     assert.equal(elevation(x - w, y), 0);
@@ -187,8 +195,12 @@ test('Opening puzzle and all seven field challenges are available on their inten
     [0, 1, 2, 3, 4, 5, 6],
   );
   for (const j of field) {
-    assert.ok(allowed(s, j));
-    assert.ok(allowed(complete(s, j), j));
+    const ready = { ...s, done: [...s.done, ...j.needs] };
+    assert.ok(allowed(ready, j));
+    assert.ok(
+      allowed(complete(ready, j), j) ||
+        remaining(complete(ready, j), j.id) === 0,
+    );
     assert.equal(spots[j.spot].map, 0);
   }
 });
@@ -224,6 +236,7 @@ test('Every task reachable from an empty bag without free items', () => {
     const m = spots[j.spot].map;
     if (m) assert.ok(passage(s, ['', 'home', 'dock', 'rocks'][m]), id);
     if (m === 2 && storm(s)) run('rest');
+    if (!remaining(s, j.id)) run('camp-rest');
     if (!allowed(s, j) && has(s, id)) return;
     assert.ok(allowed(s, j), id);
     s = complete({ ...s, map: m }, j);
@@ -250,24 +263,7 @@ test('Storm schedule is stable after loading and never blocks two consecutive da
       if (weather(day, seed) === 2) assert.notEqual(weather(day + 1, seed), 2);
     }
 });
-import katex from 'katex';
-import { lesson } from './islandLessons.ts';
-import { question } from './islandQuestions.ts';
-test('All 168 island formulas and worked steps render with four answer choices', () => {
-  for (let course = 0; course < 3; course++)
-    for (let topic = 0; topic < 7; topic++)
-      for (let seed = 0; seed < 8; seed++) {
-        const { problem, step, hint } = lesson((en) => en, course, topic, seed);
-        const q = question(course, topic, seed);
-        assert.ok(hint.length > 10);
-        assert.ok(q.options.includes(q.answer));
-        for (const tex of [problem, step]) {
-          assert.doesNotMatch(tex, /undefined|NaN/);
-          assert.ok(katex.renderToString(tex, { throwOnError: true }));
-        }
-      }
-});
-import { exercise, assignment, pathTo } from './islandMath.ts';
+import { assignment, pathTo, subjects, levels } from './islandMath.ts';
 import { calendar, chapters } from './islandCalendar.ts';
 test('150 expansion stages and their dependencies are valid', () => {
   const stages = jobs.filter((j) => j.id.startsWith('exp-'));
@@ -293,58 +289,15 @@ test('Calendar reads local dates across year boundaries', () => {
 });
 test('Unlimited actions and voluntary rest', () => {
   let s = complete(start(), by('bottle'));
-  for (let i = 0; i < 70; i++) s = complete(s, by('branch'));
+  for (let i = 0; i < 70; i++) s = complete(s, by('flint'));
   assert.equal(s.day, 1);
-  assert.equal(s.bag.stick, 280);
+  assert.equal(s.bag.rock, 350);
   assert.equal(complete({ ...s, done: [...s.done, 'bed'] }, by('rest')).day, 2);
 });
-test('Six subjects and three levels produce four distinct options and render', () => {
-  for (let course = 0; course < 6; course++)
-    for (let level = 0; level < 3; level++)
-      for (let topic = 0; topic < 7; topic++)
-        for (let seed = 0; seed < 24; seed++) {
-          const q = exercise((e) => e, course, topic, seed, level);
-          assert.equal(new Set(q.options).size, 4);
-          assert.ok(q.options.includes(q.answer) && Number.isFinite(q.answer));
-          assert.equal(Boolean(q.transform), level === 2);
-          for (const f of [q.problem, q.step, q.transform])
-            katex.renderToString(f, { throwOnError: true, strict: false });
-        }
-  assert.equal(assignment({ ...start(), subjects: [1, 4], right: 3 }, 1), 4);
-});
-test('No simple rule picks the right answer without doing the maths', () => {
-  const rules = {
-    smallest: (o) => Math.min(...o),
-    largest: (o) => Math.max(...o),
-    secondSmallest: (o) => [...o].sort((a, b) => a - b)[1],
-    secondLargest: (o) => [...o].sort((a, b) => a - b)[2],
-    plusTwo: (o) => o.find((x) => o.includes(x + 2)),
-    minusTwo: (o) => o.find((x) => o.includes(x - 2)),
-    plusOne: (o) => o.find((x) => o.includes(x + 1)),
-    nearMean: (o) => {
-      const m = o.reduce((a, b) => a + b) / 4;
-      return [...o].sort((a, b) => Math.abs(a - m) - Math.abs(b - m))[0];
-    },
-    oddParity: (o) => {
-      const odd = o.filter((x) => x % 2);
-      return odd.length === 1 ? odd[0] : o.find((x) => !(x % 2));
-    },
-    firstSlot: (o) => o[0],
-  };
-  for (let level = 0; level < 3; level++) {
-    const hits = Object.fromEntries(Object.keys(rules).map((k) => [k, 0]));
-    let total = 0;
-    for (let course = 0; course < 6; course++)
-      for (let topic = 0; topic < 7; topic++)
-        for (let seed = 0; seed < 60; seed++) {
-          const q = exercise((e) => e, course, topic, seed, level);
-          total++;
-          for (const [k, rule] of Object.entries(rules))
-            if (rule(q.options) === q.answer) hits[k]++;
-        }
-    for (const [k, n] of Object.entries(hits))
-      assert.ok(n / total < 0.4, `level ${level} rule ${k}: ${n}/${total}`);
-  }
+test('Only Precal and the calculus courses are available', () => {
+  assert.equal(subjects(en).length, 3);
+  assert.deepEqual(levels(en), ['Easy', 'Medium', 'Hard']);
+  assert.equal(assignment({ ...start(), subjects: [0, 2], right: 3 }, 0), 2);
 });
 test('Main quest navigation reaches each chapter without seeded inventory', () => {
   let s = { ...start(), climate: 0 };
@@ -364,15 +317,6 @@ test('Main quest navigation reaches each chapter without seeded inventory', () =
   }
 });
 
-for (let c = 0; c < 3; c++)
-  test('Course ' + c + ' has four distinct options per task', () => {
-    for (let topic = 0; topic < 7; topic++)
-      for (let seed = 0; seed < 80; seed++) {
-        const q = question(c, topic, seed);
-        assert.equal(new Set(q.options).size, 4);
-        assert.ok(q.options.includes(q.answer));
-      }
-  });
 import { designs, stamp, place, names } from './islandDecor.ts';
 test('100 distinct decorations draw and place without changing gameplay', () => {
   assert.equal(new Set(designs.map((rows) => rows.join('/'))).size, 100);
@@ -411,23 +355,607 @@ test('Course, difficulty and appearance carry through tasks and a new day', () =
   assert.deepEqual(next.subjects, [1, 5]);
   assert.equal(next.difficulty, 2);
 });
-test('Field readings use 20 site-specific measurements, six courses and all three difficulties', () => {
-  const units = new Set();
-  for (let field = 0; field < 20; field++)
-    for (let course = 0; course < 6; course++)
-      for (let level = 0; level < 3; level++) {
-        const q = exercise(en, course, field % 7, 4, level, field);
-        units.add(q.data.unit);
-        for (const tex of [q.problem, q.step, q.transform])
-          if (tex) katex.renderToString(tex, { throwOnError: true });
-
-        assert.ok(q.data.prompt && q.data.hint);
-        const n = 6,
-          b = n + 2 + (field % 3);
-        const answer = [b, 2 + (field % 3) + 8 * n, 2 * b, b, 5 * n, b][course];
-        assert.equal(q.answer, level === 2 ? 3 * answer + 5 : answer);
-        assert.equal(new Set(q.options).size, 4);
-        assert.ok(q.options.includes(q.answer));
+import {
+  available,
+  islandBank,
+  deal,
+  courseUnits,
+  readCards,
+} from './islandBank.ts';
+import { coastline, coastalStep } from '../components/islandLandscape.ts';
+test('All 400 existing practice cards retain unique references, answers and explanations across tiers', () => {
+  const bank = islandBank(en),
+    zh = islandBank((e, z) => z);
+  assert.equal(bank.length, 400);
+  assert.equal(new Set(bank.map((q) => q.id)).size, 400);
+  for (const [i, q] of bank.entries()) {
+    assert.equal(zh[i].id, q.id);
+    assert.ok(q.solution && zh[i].solution);
+    assert.ok(q.id.startsWith('https://openstax.org/'));
+    assert.ok(q.choices[q.correct]);
+    assert.equal(q.correct, zh[i].correct);
+    assert.equal(q.choices.length, new Set(q.choices).size);
+  }
+  for (let level = 0; level < 3; level++)
+    for (let unit = 1; unit <= 4; unit++) {
+      assert.ok(available(bank, { 0: [unit] }, level));
+      assert.equal(deal(bank, 0, [unit], level, 341).unit, unit);
+    }
+  assert.equal(available(bank, { 1: [1] }, 0), false);
+  assert.deepEqual(
+    courseUnits(en).map((a) => a.length),
+    [4, 8, 10],
+  );
+});
+test('Unpublished or incomplete imports never substitute a generated question', () => {
+  const card = { ...islandBank(en)[0], course: 'AB', unit: 9 };
+  assert.throws(() => readCards([card]));
+  assert.throws(() => readCards([{ ...card, course: 'BC', solution: '' }]));
+  assert.equal(readCards([{ ...card, course: 'BC' }])[0].unit, 9);
+});
+test('Daily foraging is limited, variable, stable on reload and restored next dawn', () => {
+  let s = complete({ ...start(), climate: 0 }, by('bottle'));
+  const qty = [];
+  for (let day = 1; day <= 8; day++) {
+    const n = limit(s, 'shell');
+    assert.ok(n === 1 || n === 2);
+    for (let k = 0; k < n; k++) {
+      const shell = fieldJobs(s, [by('shell')])[0];
+      qty.push(shell.gain.shell);
+      assert.deepEqual(
+        shell,
+        fieldJobs(JSON.parse(JSON.stringify(s)), [by('shell')])[0],
+      );
+      s = complete(s, shell);
+    }
+    assert.equal(remaining(s, 'shell'), 0);
+    assert.equal(complete(s, by('shell')), s);
+    s = timed(s, 1440);
+    assert.equal(s.day, day + 1);
+    assert.equal(s.minutes, 360);
+    assert.ok(remaining(s, 'shell') > 0);
+  }
+  assert.ok(new Set(qty).size >= 3);
+});
+test('Quest rolls are stable, mixed, frequent and do not affect the opening bottle', () => {
+  let n = 0;
+  for (let i = 0; i < 100; i++) {
+    const s = { ...start(), climate: i };
+    const [q, b] = fieldJobs(s, [by('house'), by('bottle')]);
+    if (q.topic >= 0) n++;
+    assert.equal(b.topic, 0);
+  }
+  assert.equal(n, 78);
+});
+test('The main quest works with daily caps, timed jobs, fog gates and alternate trees', () => {
+  for (let climate = 0; climate < 12; climate++) {
+    let s = { ...start(), climate };
+    for (const [id] of chapters(en))
+      for (let n = 0; n <= 150 && !has(s, id); n++) {
+        assert.ok(n < 150, id);
+        const all = fieldJobs(s, jobs);
+        const j = pathTo(
+          id,
+          all,
+          all.filter((q) => allowed(s, q)),
+          s,
+        );
+        assert.ok(j && afford(s, j), id);
+        s = complete(s, j);
       }
-  assert.equal(units.size, 20);
+    assert.ok(has(s, 'cable'));
+    assert.ok(has(s, 'festival'));
+    assert.equal(
+      new Set(
+        [0, 1, 2].map(
+          (timber) => fieldJobs({ ...s, timber }, [by('chop')])[0].spot,
+        ),
+      ).size,
+      3,
+    );
+  }
+});
+test('Action and cable endpoints are on land at each stage of expansion', () => {
+  for (let i = 0; i < 5; i++)
+    for (const [k, a] of Object.entries(spots)) {
+      if (
+        a.map !== 0 ||
+        ['north', 'west', 'east', 'south'].slice(i).includes(k)
+      )
+        continue;
+      const [lo, hi] = coastline(
+        a.y + 1,
+        i >= 1 ? -916 : -784,
+        i >= 4 ? 422 : 281,
+        i >= 2 ? -969 : -809,
+        i >= 3 ? 1490 : 1334,
+      );
+      assert.ok(
+        a.x - 15 >= lo + 3 && a.x <= hi - 3,
+        k + ' ' + i + ' ' + lo + ' ' + hi,
+      );
+    }
+});
+
+test('Selected units alternate before the next question in a unit', () => {
+  const bank = islandBank(en);
+  const five = Array.from({ length: 5 }, (_, i) =>
+    deal(bank, 0, [1, 3, 4], 2, i),
+  );
+  assert.deepEqual(
+    five.map((q) => q.unit),
+    [1, 3, 4, 1, 3],
+  );
+  assert.equal(new Set(five.map((q) => q.id)).size, 5);
+});
+test('Following both steep shores respects walking speed', () => {
+  const limits = (y) => coastline(y, -916, 422, -969, 1490);
+  for (const dir of [0, 1]) {
+    let p = { x: limits(-890)[dir], y: -890 };
+    for (let i = 0; i < 5000 && p.y < 414; i++) {
+      const next = coastalStep(p, 0, 2, limits);
+      assert.ok(Math.hypot(next.x - p.x, next.y - p.y) <= 2.001);
+      assert.ok(next.y > p.y);
+      p = next;
+    }
+    assert.ok(p.y >= 414);
+  }
+});
+
+import {
+  orientation,
+  behavior,
+  explorer,
+  actorScale,
+  still,
+} from '../components/islandWalker.ts';
+import {
+  freshSnow,
+  tread,
+  depth,
+  settleSnow,
+  clearDrift,
+  material,
+  Tracks,
+  cell,
+} from '../components/islandTracks.ts';
+import { daylight } from '../components/islandLife.ts';
+import { fauna, visitors } from '../components/islandVisitors.ts';
+test('Explorer faces the dominant axis, retaining facing when stationary or near a diagonal', () => {
+  assert.equal(orientation(0, 1, 'side'), 'down');
+  assert.equal(orientation(0, -1, 'side'), 'up');
+  assert.equal(orientation(-1, 0, 'up'), 'side');
+  assert.equal(orientation(1, 1, 'down'), 'down');
+  assert.equal(orientation(1, 1, 'side'), 'side');
+  assert.equal(orientation(0, 0, 'up'), 'up');
+});
+test('Standing and walking stay below half a mature pine in every outfit and direction', () => {
+  for (const face of ['up', 'down', 'side']) {
+    for (const wearHat of [false, true]) {
+      for (let step = -1; step < 8; step++) {
+        let top = Infinity,
+          bottom = -Infinity;
+        explorer(
+          (_, y, w, h) => {
+            top = Math.min(top, y);
+            bottom = Math.max(bottom, y + h);
+          },
+          { ...still, face, step },
+          { wearHat },
+          wearHat,
+          wearHat,
+        );
+        const height = Math.round((bottom - top) * actorScale);
+        assert.ok(
+          height >= 18 && height <= 21,
+          JSON.stringify({ face, step, wearHat, height }),
+        );
+      }
+    }
+  }
+});
+test('All three drawn angles have distinct silhouettes and alternating contacts', () => {
+  const renders = new Set();
+  for (const face of ['up', 'down', 'side']) {
+    const strides = new Set();
+    for (const step of [-1, 0, 1, 2, 3, 4, 5, 6, 7]) {
+      const pixels = [];
+      explorer(
+        (...args) => {
+          assert.ok(args.every(Number.isFinite));
+          pixels.push(args);
+        },
+        { ...still, face, step },
+        {},
+        false,
+        false,
+      );
+      const key = JSON.stringify(pixels);
+      strides.add(key);
+      if (step === -1) renders.add(key);
+    }
+    assert.ok(strides.size >= 6, face);
+  }
+  assert.equal(renders.size, 3);
+});
+test('Winter breath, delayed shivering in a coat, shelter, motion and warm weather', () => {
+  const chilly = { ...still, cold: true, idle: 7.3 };
+  assert.ok(behavior({ ...chilly, idle: 2.1 }, false).breath < 0.2);
+  assert.ok(behavior(chilly, false).shiver);
+  assert.ok(!behavior(chilly, true).shiver);
+  assert.ok(behavior({ ...chilly, idle: 14.2 }, true).shiver);
+  for (const opt of [
+    { step: 0 },
+    { riding: true },
+    { sheltered: true },
+    { cold: false },
+    { reduced: true },
+  ]) {
+    const b = behavior({ ...chilly, ...opt }, false);
+    assert.ok(!b.shiver);
+    assert.equal(b.breath, 10);
+  }
+  assert.ok(behavior({ ...still, idle: 10, hot: true }, false).wipe);
+  assert.ok(behavior({ ...still, idle: 11, night: true }, false).yawn);
+});
+test('Powder deepens off the path, compacts per cell and refills more slowly after repeated traffic', () => {
+  const snow = freshSnow(),
+    before = depth(snow, 100, 50);
+  settleSnow(snow, 95);
+  assert.ok(depth(snow, 100, 50) > before);
+  tread(snow, 100, 50);
+  for (let i = 0; i < 4; i++) tread(snow, 130, 50);
+  assert.equal(depth(snow, 100, 50), 0);
+  const restored = JSON.parse(JSON.stringify(snow));
+  settleSnow(restored, 25);
+  assert.ok(depth(restored, 100, 50) > depth(restored, 130, 50));
+  assert.ok(depth(restored, 130, 50) < depth(restored, 150, 50));
+  settleSnow(restored, 105);
+  assert.equal(Object.keys(restored.marks).length, 0);
+  assert.equal(depth(restored, 130, 50), 1);
+});
+test('Clearing one seasonal site leaves all other banks intact, including across the origin', () => {
+  const s = freshSnow();
+  settleSnow(s, 180);
+  clearDrift(s, 3);
+  assert.equal(depth(s, 337, 52), 0);
+  assert.equal(depth(s, 132, 126), 1);
+  assert.notEqual(cell(-1, -1), cell(0, 0));
+  for (let i = 0; i < 3000; i++)
+    tread(s, (i % 100) * 9, Math.floor(i / 100) * 9);
+  settleSnow(s, 6);
+  assert.ok(Object.keys(s.marks).length <= 1024);
+});
+test('Footfalls are distance driven and independent of frame granularity', () => {
+  const snapshots = [1, 3, 9].map((d) => {
+    const tracks = new Tracks(),
+      s = freshSnow();
+    for (let x = 0; x < 180; x += d)
+      tracks.update(180 + x, 144, d, 0, 3, false, false, 9, s);
+    assert.equal(tracks.prints.length, 21);
+    for (let i = 1; i < tracks.prints.length; i++)
+      assert.notEqual(tracks.prints[i - 1].side, tracks.prints[i].side);
+    return tracks.prints;
+  });
+  assert.deepEqual(snapshots[0], snapshots[2]);
+  assert.deepEqual(snapshots[0], snapshots[1]);
+});
+test('Surface effects distinguish ice, water, both bridges, pier, sand, mud and high ground', () => {
+  assert.equal(material(114, 185, true, false), 'ice');
+  assert.equal(material(114, 185, false, false), 'water');
+  for (const y of [123, -190])
+    assert.equal(
+      material(36 + 27 * Math.sin((y + 259) / 57), y, false, false),
+      'wood',
+    );
+  assert.equal(material(370, 260, false, true), 'wood');
+  assert.equal(material(370, 260, false, false), 'sand');
+  assert.equal(material(546, 248, true, true), 'mud');
+  assert.equal(material(337, 52, false, false), 'stone');
+});
+test('Winter dusk arrives earlier, shadows reverse and sunset fades continuously', () => {
+  assert.ok(daylight(1040, 3).dark > daylight(1040, 1).dark);
+  assert.ok(daylight(360, 0).shadow > 0 && daylight(1050, 0).shadow < 0);
+  assert.equal(daylight(720, 0).warm, 0);
+  assert.equal(daylight(1300, 0).dark, 1);
+});
+test('Wildlife reacts to the player, settles again and respects quiet mode', () => {
+  const list = visitors(),
+    bird = list[0],
+    area = { x: 0, y: 0, w: 550, h: 315 },
+    air = {
+      season: 1,
+      t: 10,
+      weather: 0,
+      minute: 390,
+      animals: true,
+      motion: true,
+    };
+  const paint = () => {},
+    ctx = { save() {}, restore() {}, translate() {}, scale() {} };
+  fauna(paint, ctx, { x: bird.x0 - 10, y: bird.y0 }, air, list, area, false);
+  assert.equal(bird.start, 10);
+  fauna(paint, ctx, { x: 0, y: 0 }, { ...air, t: 11 }, list, area, false);
+  assert.ok(bird.x > bird.x0 + 30);
+  fauna(paint, ctx, { x: 0, y: 0 }, { ...air, t: 17 }, list, area, false);
+  assert.ok(Math.abs(bird.x - bird.x0) < 7);
+  fauna(
+    () => assert.fail('wildlife disabled'),
+    ctx,
+    { x: 0, y: 0 },
+    { ...air, animals: false },
+    list,
+    area,
+    false,
+  );
+});
+
+test('Island shows the positive inverse branch for OpenStax 3.8 #11 in every reused option', () => {
+  const cards = islandBank(en).filter((q) =>
+    q.choices.some((s) => s.includes('\\sqrt{9-x}')),
+  );
+  assert.equal(cards.length, 4);
+  for (const card of cards)
+    assert.ok(card.choices.includes('\\(f^{-1}(x)=\\sqrt{9-x}\\)'));
+  const q = cards.find((card) => card.source.endsWith('#11'));
+  assert.equal(q.choices[q.correct], '\\(f^{-1}(x)=\\sqrt{9-x}\\)');
+  assert.ok(q.solution.includes('y\\ge0') && q.solution.includes('x\\le9'));
+});
+
+import {
+  markAnswer,
+  progress,
+  loadIsland,
+  combined,
+} from './islandProgress.ts';
+import { answeredCards } from './islandBank.ts';
+import { formula } from './islandWording.ts';
+
+test('Game migration merges AB and BC without losing multi-unit choices', () => {
+  assert.deepEqual(combined({ 0: [2], 1: [2, 1], 2: [1, 9, 10] }), {
+    0: [2],
+    1: [1, 2, 9, 10],
+  });
+});
+test('A saved dawn preserves the player, choices and visual state', () => {
+  const data = {
+    ...start(),
+    units: { 1: [1, 8] },
+    difficulty: 0,
+    playerPos: { x: 101, y: 178 },
+    intro: true,
+    snow: { age: 34, marks: { 17: [4, 2] } },
+  };
+  const restored = loadIsland(JSON.stringify(timed(data, 1440)));
+  assert.equal(restored.minutes, 360);
+  assert.equal(restored.day, 2);
+  assert.deepEqual(restored.snow, data.snow);
+  assert.deepEqual(restored.playerPos, data.playerPos);
+  assert.deepEqual(restored.subjects, [1]);
+});
+test('Reject damage before opening a save in the live scene', () => {
+  const data = { ...start(), units: { 0: [1] }, difficulty: 0 };
+  for (const invalid of [
+    { map: 4 },
+    { units: { 0: [5] } },
+    { snow: { marks: [] } },
+    { style: { hero: {} } },
+    { page: 6 },
+    { review: [null] },
+    { playerPos: { x: null, y: 23 } },
+    { record: { q: { seen: 1, right: 2 } } },
+  ])
+    assert.throws(() => loadIsland(JSON.stringify({ ...data, ...invalid })));
+  assert.throws(() => loadIsland('{'));
+});
+test('Study desk aggregates individual attempts without changing story inventory', () => {
+  const s = start(),
+    q = islandBank(en)[0];
+  s.record = markAnswer(s, q, false);
+  assert.equal(progress(s, [q]).weak, q.skill);
+  for (let i = 0; i < 4; i++) s.record = markAnswer(s, q, true);
+  const state = progress(s, [q]);
+  assert.equal(state.seen, 5);
+  assert.equal(state.right, 4);
+  assert.equal(state.mastered, 1);
+  assert.deepEqual(s.bag, {});
+  assert.deepEqual(s.done, []);
+});
+test('Website review adapter retains option IDs and excludes unanswered, out-of-scope, duplicate and image questions', () => {
+  const q = {
+    version_id: 'v',
+    difficulty: 'easy',
+    topic: { code: '1.5' },
+    options: [
+      { id: 'b', text: 'B' },
+      { id: 'a', text: 'A' },
+    ],
+    stem: 's',
+    attempt: { solution: 'solution', correct_option_id: 'a' },
+  };
+  const cards = answeredCards(
+    [
+      q,
+      q,
+      { ...q, version_id: 'old' },
+      { ...q, version_id: 'fig', requires_figure: true },
+      { ...q, version_id: 'next', attempt: null },
+    ],
+    ['v', 'fig', 'next'],
+  );
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0].correct, 1);
+  assert.equal(cards[0].level, 0);
+  assert.ok(!JSON.stringify(cards).includes('correct_option_id'));
+});
+test('Chinese game prompts and options avoid untranslated source prose', () => {
+  const zh = islandBank((_, z) => z);
+  for (const q of zh) {
+    assert.ok(/[\u4e00-\u9fa5]/.test(q.stem));
+    for (const text of [q.stem, ...q.choices, q.solution])
+      assert.doesNotMatch(
+        text.replace(/\\\([\s\S]*?\\\)/g, ''),
+        /\b(?:domain|inverse|there|solutions?|graph|evaluate|given|only|vertical|asymptote|multiplicity|equal|endpoints|foci|and|the)\b/i,
+      );
+    assert.ok(formula(q.formulaKey), q.formulaKey);
+  }
+});
+
+import { cacheJobs, caches } from './islandProgress.ts';
+test('Each hidden chest follows its own beacon and the prize can only be retrieved once', () => {
+  let s = start();
+  assert.equal(cacheJobs(s, en).length, 0);
+  for (const c of caches) {
+    s.done.push(c.requires);
+    const jobs = cacheJobs(s, en);
+    assert.equal(jobs.length, 1);
+    s = complete(s, jobs[0]);
+    assert.equal(s.bag[c.prize], 1);
+    assert.equal(cacheJobs(s, en).length, 0);
+  }
+});
+
+import {
+  ledge,
+  hopFrame,
+  surfLine,
+  shower,
+} from '../components/islandCoast.ts';
+import { hills as ridges, elevation as heightOf } from './islandSeasons.ts';
+import { verifyStep } from './islandGuide.ts';
+import { liveDeck } from './islandBank.ts';
+import { reefQuest } from './islandProgress.ts';
+test('Every central ledge drops one way, with walkable shoulders', () => {
+  for (const [x, y, w, h] of ridges) {
+    const top = { x, y: y + 0.29 * h - 1 },
+      base = { x, y: y + 0.29 * h + 1 };
+    const jump = ledge(top, base);
+    assert.ok(jump.down);
+    assert.equal(ledge(base, top).down, false);
+    for (const d of [-1, 1])
+      assert.equal(
+        ledge(
+          { ...top, x: x + d * w * 0.72 },
+          { ...base, x: x + d * w * 0.72 },
+        ),
+        undefined,
+      );
+    const j = {
+      from: top,
+      to: { x, y: jump.landing },
+      elapsed: 0,
+      duration: 0.5,
+    };
+    assert.equal(hopFrame(j).altitude, heightOf(x, top.y));
+    assert.ok(hopFrame({ ...j, elapsed: 0.25 }).altitude > 0);
+    const landed = hopFrame({ ...j, elapsed: 1 });
+    assert.equal(landed.y, jump.landing);
+    assert.ok(landed.altitude < 0.001);
+  }
+});
+test('Tide contours track reclamation without abrupt height jumps', () => {
+  for (let x = -850; x < 1500; x++) {
+    assert.ok(Math.abs(surfLine(x + 1, 281) - surfLine(x, 281)) < 1);
+    assert.ok(Math.abs(surfLine(x, 422) - surfLine(x, 281) - 141) < 0.01);
+  }
+});
+test('Four reward patterns have distinct trajectories and colors', () => {
+  const shapes = new Set(
+    [0, 1, 2, 3].map((i) => {
+      const a = [];
+      shower((...q) => a.push(q), { x: 10, y: 20 }, 0.55, i);
+      return JSON.stringify(a);
+    }),
+  );
+  assert.equal(shapes.size, 4);
+});
+test('Turtle side story unlocks in order and has no main-line cost', () => {
+  let state = start();
+  const jobs = reefQuest(en);
+  assert.ok(jobs.every((j) => !by(j.id) && !allowed(state, j)));
+  state = complete(state, by('bottle'));
+  for (const j of jobs) {
+    assert.ok(allowed(state, j));
+    assert.ok(afford(state, j));
+    state = complete(state, j);
+  }
+  assert.equal(state.bag.pearl, 1);
+});
+test('Each local skill has a checking strategy in both languages', () => {
+  for (const q of islandBank(en)) {
+    assert.notEqual(verifyStep(q.formulaKey, en), verifyStep('', en));
+    assert.match(
+      verifyStep(q.formulaKey, (e, z) => z),
+      /[\u4e00-\u9fa5]/,
+    );
+  }
+});
+test('Official catalog refresh, per-unit requests, deduplication and delayed grading', async () => {
+  const log = [];
+  let total = 12;
+  const rpc = async (action, args) => {
+    log.push({ action, args });
+    if (action === 'catalog') return { counts: { 1: total, 9: 6, 10: 0 } };
+    if (action === 'next')
+      return {
+        status: 'ok',
+        topic: '1.4 · Test',
+        unit: 1,
+        tier: 1,
+        stem: 'stem',
+        opts: ['a', 'b', 'c', 'd'],
+        issue_id: 'one',
+      };
+    return {
+      status: 'ok',
+      selected_index: 1,
+      correct_index: 2,
+      explanation: 'solution',
+    };
+  };
+  const deck = await liveDeck(rpc);
+  assert.equal(deck.length, 6);
+  assert.equal(log.length, 1);
+  const slot = deck[1].live;
+  const [a, b] = await Promise.all([slot.draw(), slot.draw()]);
+  assert.equal(a, b);
+  assert.equal(log.length, 2);
+  assert.equal(log[1].args.tier, 2);
+  assert.equal(a.level, 0);
+  assert.equal(a.correct, -1);
+  assert.equal(a.solution, '');
+  await assert.rejects(a.judge(8));
+  assert.deepEqual(await a.judge(1), {
+    selected: 1,
+    correct: 2,
+    solution: 'solution',
+  });
+  await slot.draw();
+  assert.equal(log.length, 4);
+  total++;
+  assert.equal((await liveDeck(rpc))[0].live.count, 13);
+});
+test('Unavailable live questions can be retried without a substitute', async () => {
+  let attempt = 0;
+  const [slot] = await liveDeck(async (action) =>
+    action === 'catalog'
+      ? { counts: { 1: 2 } }
+      : (attempt++, { status: 'rate_limited' }),
+  );
+  await assert.rejects(slot.live.draw());
+  await assert.rejects(slot.live.draw());
+  assert.equal(attempt, 2);
+});
+
+import { bay } from '../components/islandCoast.ts';
+test('Waves wrap around both sides of the southern cove and the reclaimed beach', () => {
+  for (const bottom of [281, 422]) {
+    const rim = bay(bottom, (y) => coastline(y, -784, bottom, -809, 1334));
+    for (const x of [0, 75, 170, 300, 410, 530]) {
+      assert.ok(Number.isFinite(rim(x)));
+      assert.ok(
+        new Set(Array.from({ length: 40 }, (_, i) => rim(x + i))).size >= 3,
+      );
+    }
+  }
 });

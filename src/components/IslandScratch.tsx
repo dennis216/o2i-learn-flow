@@ -16,6 +16,72 @@ import type { IslandStyle } from '@/lib/island';
 type Mark = { erase: boolean; points: number[][] };
 type Sheet = { lines: Mark[]; text: string };
 const papers = new Map<string, Sheet>();
+export function ResizeGrip({
+  resize,
+  pad = false,
+}: {
+  resize: (change: IslandStyle) => void;
+  pad?: boolean;
+}) {
+  const { t } = useLanguage();
+  const drag = useRef<{ x: number; y: number; w: number; h: number }>(null);
+  return (
+    <span className="isle-grips" aria-hidden="true">
+      {['w', 'e', 's', 'se', 'sw', 'n'].map((dir) => (
+        <i
+          key={dir}
+          data-edge={dir}
+          title={t('Drag to resize', '拖动调整大小')}
+          onPointerDown={(e) => {
+            const box = e.currentTarget
+              .closest(pad ? '.isle-scratch' : '.isle-dialog')
+              .getBoundingClientRect();
+            drag.current = {
+              x: e.clientX,
+              y: e.clientY,
+              w: box.width,
+              h: box.height,
+            };
+            e.currentTarget.setPointerCapture(e.pointerId);
+            e.preventDefault();
+          }}
+          onPointerMove={(e) => {
+            const d = drag.current;
+            if (!d || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+            const width = Math.round(
+              Math.min(
+                innerWidth * 0.96,
+                Math.max(
+                  260,
+                  d.w +
+                    (e.clientX - d.x) *
+                      (dir.includes('w') ? -1 : dir.includes('e') ? 1 : 0),
+                ),
+              ),
+            );
+            const height = Math.round(
+              Math.min(
+                innerHeight * 0.94,
+                Math.max(
+                  210,
+                  d.h +
+                    (e.clientY - d.y) *
+                      (dir.includes('n') ? -2 : dir.includes('s') ? 2 : 0),
+                ),
+              ),
+            );
+            resize(
+              pad
+                ? { padWidth: width, padHeight: height }
+                : { quizWidth: width, quizHeight: height },
+            );
+          }}
+          onLostPointerCapture={() => (drag.current = null)}
+        />
+      ))}
+    </span>
+  );
+}
 export default function IslandScratch({
   size,
   resize,
@@ -137,7 +203,14 @@ export default function IslandScratch({
           </label>
           <button
             className="underline text-sm"
-            onClick={() => resize({ quizWidth: 440, quizHeight: 640 })}
+            onClick={() =>
+              resize({
+                quizWidth: 440,
+                quizHeight: 640,
+                padWidth: undefined,
+                padHeight: undefined,
+              })
+            }
           >
             {t('Reset size', '恢复大小')}
           </button>
@@ -150,11 +223,18 @@ export default function IslandScratch({
             className="isle-scratch"
             style={
               {
+                width: size.padWidth
+                  ? 'min(96vw,' + size.padWidth + 'px)'
+                  : undefined,
+                height: size.padHeight
+                  ? 'min(92dvh,' + size.padHeight + 'px)'
+                  : undefined,
                 '--quiz': (size.quizWidth ?? 440) + 'px',
               } as React.CSSProperties
             }
             aria-label={t('Scratchpad', '草稿纸')}
           >
+            <ResizeGrip pad resize={resize} />
             <div className="flex gap-1 flex-wrap">
               <button
                 aria-pressed={!erase}

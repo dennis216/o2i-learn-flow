@@ -2,15 +2,19 @@ import type { IslandSave, Job, Spot } from './island';
 import type { Translate } from './islandQuestions';
 
 export const hills = [
-  [-434, -278, 128, 57],
-  [60, -81, 91, 44],
+  [-434, -278, 148, 65],
+  [-41, -59, 91, 44],
   [357, -32, 86, 36],
   [822, -196, 126, 52],
   [607, 15, 68, 33],
   [954, -346, 85, 31],
-  [-265, -424, 63, 30],
+  [-265, -424, 62, 30],
   [-331, 8, 104, 51],
   [337, 52, 54, 32],
+  [-496, -503, 121, 68],
+  [224, -628, 130, 82],
+  [1050, -499, 104, 61],
+  [1196, 16, 65, 36],
 ];
 export function elevation(x: number, y: number) {
   for (const [cx, cy, w, h] of hills) {
@@ -24,7 +28,7 @@ export function elevation(x: number, y: number) {
 // Invert screen y = ground y - height on the traversable slope.
 export function ground(x: number, y: number) {
   let lo = y,
-    hi = y + 32;
+    hi = y + 48;
   for (let n = 0; n < 12; n++) {
     const m = (lo + hi) / 2;
     if (m - elevation(x, m) > y) hi = m;

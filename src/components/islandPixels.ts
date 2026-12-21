@@ -1,3 +1,4 @@
+import { explorer, still, type Pose } from './islandWalker.ts';
 import type { Job, IslandStyle } from '@/lib/island';
 export type Paint = (
   x: number,
@@ -204,6 +205,7 @@ export function actor(
   coat: boolean,
   scarf: boolean,
   style: IslandStyle = {},
+  pose: Pose = still,
 ) {
   const mode = motion(job),
     hit = mode === 'chop' || mode === 'dig' || mode === 'build';
@@ -242,61 +244,8 @@ export function actor(
         n,
       );
   };
-  for (const d of [-1, 1]) {
-    r(d * 2 - 2, -6, 4, 5 + d * step, 16);
-    r(d * 2 - 2, -2 + d * step, 5, 2, 1);
-  }
-  r(lean - 5, -13 + drop, 10, 7, 0);
-  r(lean - 4, -12 + drop, 8, 5, style.shirt ?? (coat ? 11 : 16));
-  r(-5, -9 + drop, 4, 4, 2);
-  r(-5, -10 + drop, 3, 2, 9);
-  r(lean - 5, -20 + drop, 10, 8, 1);
-  r(lean - 2, -18 + drop, 7, 6, 10);
-  r(lean + 3, -17 + drop, 1, 2, 0);
-  if (style.wearHat) {
-    r(lean - 6, -22 + drop, 11, 5, 1);
-    r(lean - 5, -22 + drop, 9, 4, style.hat ?? 12);
-    r(lean - 5, -19 + drop, 10, 2, 19);
-    r(lean - 8, -18 + drop, 16, 2, 1);
-    r(lean - 7, -18 + drop, 14, 1, 9);
-  } else {
-    r(lean - 6, -21 + drop, 12, 5, 0);
-    r(lean - 5, -17 + drop, 5, 3, 0);
-    for (const [x, y] of [
-      [-8, -22],
-      [-6, -24],
-      [-3, -23],
-      [0, -25],
-      [3, -23],
-      [6, -21],
-    ]) {
-      r(lean + x, y + drop, 2, 3, 0);
-      r(lean + x - 1, y + drop + 2, 3, 2, 0);
-    }
-    r(lean - 4, -21 + drop, 3, 1, 16);
-    r(lean + 1, -20 + drop, 3, 1, 16);
-    r(lean + 1, -17 + drop, 2, 1, 15);
-    r(lean + 4, -18 + drop, 2, 1, 0);
-    r(lean - 5, -13 + drop, 10, 2, 19);
-    r(lean - 8, -13 + drop, 5, 2, 20);
-    r(lean - 10, -14 + drop, 3, 2, 19);
-  }
-  // A patched collar, satchel straps and compass match the journal portrait.
-  r(lean - 6, -11 + drop, 4, 6, 1);
-  r(lean - 6, -10 + drop, 3, 4, 3);
-  r(lean - 5, -9 + drop, 2, 1, 9);
-  r(lean - 3, -11 + drop, 1, 5, 9);
-  r(lean + 1, -10 + drop, 1, 4, 18);
-  r(lean - 4, -6 + drop, 8, 1, 1);
-  r(lean - 1, -6 + drop, 2, 1, 12);
-  r(lean - 3, -8 + drop, 2, 2, 12);
-  r(lean - 3, -8 + drop, 1, 1, 15);
-  r(lean + 4, -14 + drop, 1, 1, 26);
-  r(lean + 1, -15 + drop, 1, 1, 26);
-  if (scarf) {
-    r(lean - 5, -13 + drop, 10, 2, 23);
-    r(lean - 8, -12 + drop, 5, 2, 22);
-  }
+  explorer(r, pose, style, coat, scarf, job ? { lean, drop } : undefined);
+  if (!job) return;
   let x = 4 + lean,
     y = -7 + drop + step;
   if (mode === 'sweep') {
@@ -428,7 +377,7 @@ export function actor(
     if (job.id !== 'rest') item(r, job.id === 'sip' ? 'tea' : tool, x + 4, y);
     else r(1, -17, 4, 1, 1);
   }
-  line(lean, -10 + drop, x, y, coat ? 11 : 19, 3);
+  line(lean, -10 + drop, x, y, style.shirt ?? (coat ? 11 : 20), 3);
   r(x, y, 3, 3, 10);
 }
 export function scenery(

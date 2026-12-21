@@ -10,8 +10,22 @@ export type IslandStyle = {
   roof?: number;
   rug?: number;
   hero?: string;
+  necker?: number;
+  hair?: number;
+  pack?: boolean;
+  tracks?: boolean;
+  wildlife?: boolean;
+  lightCycle?: boolean;
+  idle?: boolean;
+  shadows?: boolean;
+  waves?: boolean;
+  sounds?: boolean;
+  smooth?: boolean;
+  route?: boolean;
   showName?: boolean;
   wearHat?: boolean;
+  padWidth?: number;
+  padHeight?: number;
   quizWidth?: number;
   quizHeight?: number;
   speed?: number;
@@ -23,7 +37,18 @@ export type IslandStyle = {
   zoomFx?: boolean;
 };
 export type IslandSave = {
+  record?: Record<string, { seen: number; right: number }>;
   climate?: number;
+  cabinSite?: number;
+  timber?: number;
+  units?: Record<number, number[]>;
+  minutes?: number;
+  snow?: import('../components/islandTracks').SnowState;
+  harvest?: Record<string, number>;
+  actions?: number;
+  playerPos?: { x: number; y: number };
+  savedAt?: number;
+  fileName?: string;
   subjects?: number[];
   difficulty?: number;
   guideGone?: boolean;
@@ -33,6 +58,7 @@ export type IslandSave = {
   style?: IslandStyle;
   designs?: Decoration[];
   review?: {
+    questionId?: string;
     field?: number;
     course: number;
     topic: number;
@@ -40,8 +66,7 @@ export type IslandSave = {
     level: number;
   }[];
   intro?: boolean;
-  ended?: boolean;
-  at?: number;
+  page?: number;
   energy: number;
   turn: number;
   done: string[];
@@ -57,6 +82,7 @@ export type IslandSave = {
 export function start(): IslandSave {
   return {
     climate: Math.floor(Math.random() * 512),
+    compactBoard: true,
     energy: 12,
     turn: 0,
     done: [],
@@ -191,9 +217,9 @@ export function world(t: T) {
     pool: { map: 3, x: 285, y: 210, name: t('Spring', '泉眼') },
     exit: { map: 4, x: 274, y: 257, name: t('Return to island', '返回主岛') },
     wild: { map: 0, x: 162, y: 143, name: t('Hunting ground', '猎场') },
-    north: { map: 0, x: 266, y: -703, name: t('Cedar ridge', '雪松岭') },
-    west: { map: 0, x: -758, y: 173, name: t('Lotus marsh', '莲塘') },
-    east: { map: 0, x: 1283, y: 147, name: t('Highlands', '东高地') },
+    north: { map: 0, x: 266, y: -847, name: t('Cedar ridge', '雪松岭') },
+    west: { map: 0, x: -902, y: 173, name: t('Lotus marsh', '莲塘') },
+    east: { map: 0, x: 1427, y: 147, name: t('Highlands', '东高地') },
     south: { map: 0, x: 304, y: 377, name: t('South port', '南港') },
   };
   const jobs: Job[] = [
@@ -2272,14 +2298,218 @@ export function world(t: T) {
     },
   );
   extend(t, jobs, spots);
+  Object.assign(spots, {
+    winch: { map: 0, x: 82, y: -101, name: t('Ridge cable', '山谷滑索') },
+    returnCable: {
+      map: 0,
+      x: -166,
+      y: -205,
+      name: t('Return cable', '返程滑索'),
+    },
+    carpentry: { map: 0, x: 447, y: -102, name: t('Sawmill', '林间锯木场') },
+    wormflat: { map: 0, x: 546, y: 248, name: t('Worm flats', '潮泥滩') },
+    timber1: { map: 0, x: 520, y: 44, name: t('Birch rise', '白桦岗') },
+    timber2: { map: 0, x: 134, y: -74, name: t('Cedar bend', '杉木弯') },
+    timber0: { map: 0, x: 93, y: 131, name: t('Timber grove', '伐木林') },
+    building: {
+      map: 0,
+      x: 186,
+      y: -20,
+      name: t('Ridge homestead', '山下宅地'),
+    },
+  });
+  spots.home.x = 454;
+  spots.home.y = -12;
+  jobs.push(
+    {
+      id: 'cable',
+      spot: 'winch',
+      needs: ['house'],
+      cost: { wood: 2, cord: 1 },
+      gain: {},
+      topic: 1,
+      name: t('Repair and ride the cable', '修好滑索，前往西岭'),
+    },
+    {
+      id: 'kit',
+      spot: 'carpentry',
+      needs: ['house', 'bench'],
+      cost: { plank: 2, stick: 2 },
+      gain: {},
+      topic: 2,
+      name: t('Make a decorating kit', '制作布置工具箱'),
+    },
+    {
+      id: 'camp-rest',
+      spot: 'camp',
+      needs: ['bottle'],
+      cost: {},
+      gain: {},
+      topic: -1,
+      name: t('Camp until dawn', '露营到明早'),
+    },
+  );
+  for (const j of jobs) {
+    if (
+      [
+        'saw',
+        'board',
+        'bench',
+        'pick',
+        'kiln',
+        'smelt',
+        'nails',
+        'glass',
+      ].includes(j.id)
+    )
+      j.spot = 'carpentry';
+    if (j.id === 'bait') {
+      j.spot = 'wormflat';
+      j.motion = 'dig';
+    }
+    if (j.id === 'study5') j.motion = 'dig';
+    const a = spots[j.spot];
+    if (a.map !== 0) continue;
+    if (j.id === 'study0' || a.x < 0 || a.y < -330)
+      j.needs = [...new Set([...j.needs, 'cable'])];
+    if (a.x > 580) j.needs = [...new Set([...j.needs, 'study2'])];
+    if (j.id === 'study1') j.needs.push('study0');
+    if (j.id === 'study2') j.needs.push('study1');
+  }
+
   return { items, spots, jobs };
 }
 export const has = (s: IslandSave, id: string) => s.done.includes(id);
+export const daily = [
+  'shell',
+  'bait',
+  'apple',
+  'honey',
+  'egg',
+  'bloom',
+  'seed',
+  'study6',
+  'crystal',
+  'branch',
+];
+export function limit(s: IslandSave, id: string) {
+  const n = daily.indexOf(id);
+  return n < 0 ? Infinity : 1 + ((s.day * 7 + n * 13 + (s.climate ?? 0)) % 2);
+}
+export function remaining(s: IslandSave, id: string) {
+  return Math.max(0, limit(s, id) - (s.harvest?.[id] ?? 0));
+}
+export function timed(s: IslandSave, minute: number) {
+  const rollover = minute >= 1440;
+  const next = rollover ? dawn(s) : { ...s };
+  next.minutes = rollover ? 360 : minute;
+  next.turn = Math.max(0, Math.floor(next.minutes / 60) - 6);
+  return next;
+}
+function dawn(s: IslandSave) {
+  const next = {
+    ...s,
+    bag: { ...s.bag },
+    day: s.day + 1,
+    minutes: 360,
+    turn: 0,
+    energy: 12,
+    harvest: {},
+  };
+  if (next.day % 4 === 2) next.bag.plank = (next.bag.plank ?? 0) + 2;
+  if (weather(next.day, next.climate) === 2 && !has(next, 'roof'))
+    next.bag.wood = Math.max(0, (next.bag.wood ?? 0) - 1);
+  if (
+    (has(next, 'pump') || weather(next.day, next.climate) === 1) &&
+    next.planted
+  )
+    next.watered = true;
+  if (weather(next.day, next.climate) === 2 && !has(next, 'fence'))
+    next.watered = false;
+  return next;
+}
+export function fieldJobs(s: IslandSave, jobs: Job[]) {
+  return jobs.map((j) => {
+    const count = s.harvest?.[j.id] ?? 0;
+    const source = daily.indexOf(j.id);
+    const spot =
+      j.id === 'chop'
+        ? ['grove', 'timber1', 'timber2'][(s.timber ?? 0) % 3]
+        : j.spot;
+    const gain =
+      source < 0
+        ? j.gain
+        : Object.fromEntries(
+            Object.entries(j.gain).map(([key, n]) => [
+              key,
+              Math.max(
+                1,
+                n -
+                  2 +
+                  (((s.climate ?? 0) + s.day * 3 + source * 7 + count * 2) % 5),
+              ),
+            ]),
+          );
+    const roll =
+      ((s.climate ?? 0) * 71 +
+        (s.actions ?? 0) * 37 +
+        j.id.length * 13 +
+        j.id.charCodeAt(0)) %
+      100;
+    const quest =
+      [
+        'rope',
+        'axe',
+        'bench',
+        'saw',
+        'board',
+        'house',
+        'roast',
+        'fire',
+        'track',
+        'fiber',
+        'branch',
+        'flint',
+        'cloth',
+        'hull',
+        'mast',
+        'boat',
+        'rescue',
+        'light',
+        'festival',
+        'bell',
+        'pier',
+        'rod',
+        'hook',
+        'grill',
+        'chart',
+        'mirror',
+        'compass',
+        'lens',
+        'glass',
+        'pick',
+        'nails',
+        'cable',
+        'kit',
+      ].includes(j.id) || j.id.startsWith('study');
+    return {
+      ...j,
+      spot,
+      gain,
+      topic: quest ? (roll < 78 ? Math.max(0, j.topic) : -1) : j.topic,
+    };
+  });
+}
 export function allowed(s: IslandSave, j: Job) {
+  if (!remaining(s, j.id)) return false;
   if (j.seasonal && (s.care?.[j.seasonal.zone] ?? 0) !== j.seasonal.phase)
     return false;
   if (!j.needs.every((d) => has(s, d))) return false;
-  if (['rest', 'eat', 'sip', 'brush', 'catPlay', 'concert'].includes(j.id))
+  if (
+    ['camp-rest', 'rest', 'eat', 'sip', 'brush', 'catPlay', 'concert'].includes(
+      j.id,
+    )
+  )
     return true;
   if (j.id === 'sow') return !s.planted;
   if (j.id === 'irrigate') return s.planted > 0 && !s.watered;
@@ -2297,20 +2527,11 @@ export function complete(s: IslandSave, j: Job) {
       (bag[key] || 0) + n * (j.id === 'chop' && has(s, 'upgrade') ? 2 : 1);
   const v = { ...s, bag, done: has(s, j.id) ? s.done : [...s.done, j.id] };
   if (j.id === 'bottle') bag.bottle = 1;
-  // Players choose when to advance a day. The clock only controls the sky.
-  v.turn = (v.turn + 1) % 18;
-  if (j.id === 'eat' || j.id === 'sip') v.turn = 0;
-  if (j.id === 'rest') {
-    v.day++;
-    v.turn = 0;
-    v.energy = 12;
-    if (v.day % 4 === 2) v.bag.plank = (v.bag.plank || 0) + 2;
-    if (weather(v.day, v.climate) === 2 && !has(v, 'roof'))
-      v.bag.wood = Math.max(0, (v.bag.wood || 0) - 1);
-    if ((has(v, 'pump') || weather(v.day, v.climate) === 1) && v.planted)
-      v.watered = true;
-    if (weather(v.day, v.climate) === 2 && !has(v, 'fence')) v.watered = false;
-  }
+  v.actions = (s.actions ?? 0) + 1;
+  if (j.id === 'chop') v.timber = (s.timber ?? 0) + 1;
+  if (daily.includes(j.id))
+    v.harvest = { ...s.harvest, [j.id]: (s.harvest?.[j.id] ?? 0) + 1 };
+  if (j.id === 'rest' || j.id === 'camp-rest') return dawn(v);
   if (j.id === 'sow') v.planted = v.day;
   if (j.id === 'irrigate') v.watered = true;
   if (j.id === 'carrot') {

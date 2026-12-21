@@ -63,16 +63,16 @@ export function narration(t: Translate) {
       '最后一盏灯熄灭时，海上突然安静了。',
     ),
     beach: t(
-      'A glass bottle washes up at your feet. The wax seal bears a number.',
-      '浪花在你脚边留下一只瓶子。封蜡上刻着算式。',
+      'There is a folded problem inside the bottle.',
+      '浪花把瓶子推到脚边。卷起的信纸上写着一道题。',
     ),
     bottle: t(
       'Seven red dots. One broken lighthouse. Someone is still out there.',
       '七个红点，一座熄灭的灯塔。海的那头，还有人在等。',
     ),
     house: t(
-      'Under the floorboards, an old log mentions seven coastal signals.',
-      '地板下的航海日志，记着七处信标的位置。',
+      'A village ledger lies under the floor. Repair the cable to reach the western ridge.',
+      '地板下压着一本商队账簿。修好滑索，就能去西岭找第一盏灯。',
     ),
     boat: t(
       'Beyond the breakers, a single sail answers yours.',

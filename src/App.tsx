@@ -29,7 +29,7 @@ const LegacyVideoRedirect = lazy(() => import('@/components/courses/LegacyVideoR
 const AITutor = lazy(() => import('@/pages/AITutor'));
 const Team = lazy(() => import('@/pages/Team'));
 const Playground = lazy(() => import('@/pages/Playground'));
-const IslandStart = lazy(() => import('@/pages/Island').then(({ IslandStart }) => ({ default: IslandStart })));
+const IslandStart = lazy(() => import('@/pages/IslandSite'));
 const Arena = lazy(() => import('@/pages/Arena'));
 const NotFound = lazy(() => import('@/pages/NotFound'));
 

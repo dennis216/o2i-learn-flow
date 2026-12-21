@@ -1,4 +1,53 @@
 import {
+  strand,
+  breakers,
+  bay,
+  ledge,
+  hopFrame,
+  shower,
+  type Hop,
+} from './islandCoast';
+import { caches, reef } from '@/lib/islandProgress';
+import { visitors, fauna, understory } from './islandVisitors';
+import { footSound, enableIslandSound, cue } from './islandAudio';
+import {
+  daylight,
+  lantern,
+  light,
+  pond,
+  shore,
+  shadows,
+  yard,
+  firelight,
+  type Air,
+} from './islandLife';
+import {
+  actorScale,
+  still,
+  orientation,
+  exhale,
+  type Pose,
+} from './islandWalker';
+import {
+  Tracks,
+  freshSnow,
+  settleSnow,
+  depth,
+  powder,
+  trailArt,
+  type SnowState,
+} from './islandTracks';
+import {
+  coastline,
+  coastalStep,
+  seaMist,
+  landscape,
+  falls,
+  owlerFrames,
+  owlFlight,
+} from './islandLandscape';
+import { remaining } from '@/lib/island';
+import {
   zoneOf,
   coverAt,
   grade,
@@ -7,7 +56,7 @@ import {
   sites,
 } from '../lib/islandSeasons.ts';
 import { drawGround, snowCap, weatherMotion } from './islandWeather';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   has,
   weather,
@@ -33,17 +82,20 @@ type Props = {
   current?: string;
   choices?: React.ReactNode;
   cover?: boolean;
-  /** Canvas width in world pixels for the cover; wider shows more island. */
-  coverWidth?: number;
+  photo?: boolean;
   walk?: number;
+  stick?: { current: Pt };
+  useKey?: number;
   hike?: number;
+  ride?: number;
+  live?: { current: { pos?: Pt; snow: SnowState; minutes: number } };
   edit?: (x: number, y: number, valid: boolean) => void;
   action?: Job;
   settle?: () => void;
   stations?: string[];
   transition?: boolean;
 };
-const mapSize = (s: IslandSave) => (s.map ? 1024 : 2400);
+const mapSize = (s: IslandSave) => (s.map ? 1024 : 2752);
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (n: number, l: number, h: number) => Math.min(h, Math.max(l, n));
 const rand = (i: number) => Math.abs(Math.sin(i * 134.85 + 3) * 7643) % 1;
@@ -58,41 +110,107 @@ export function IslandView({
   zoom,
   current,
   choices,
+  photo = false,
   walk = 0,
+  stick,
+  useKey = 0,
   hike = 0,
+  ride = 0,
+  live,
   edit,
   action,
   settle,
   stations = [],
   transition,
   cover,
-  coverWidth = 460,
 }: Props) {
   const { t: translate } = useLanguage();
   const player = useRef<HTMLSpanElement>(null),
     prefs = s.style || {};
+  const [ratio, aspect] = useState(16 / 9);
+  const [lens, adjust] = useState(1);
+  const frameWidth =
+    ratio < 1
+      ? Math.min(304, 353 * ratio)
+      : Math.min(
+          560,
+          (innerHeight < 520 ? 181 : innerWidth <= 1100 ? 252 : 278) * ratio,
+        );
   const view = cover
-    ? coverWidth
+    ? 460
     : zoom
       ? mapSize(s)
-      : [464, 560, 704][prefs.view ?? 1];
+      : Math.round(frameWidth * [0.84, 1, 1.25][prefs.view ?? 1] * lens);
+  const useCount = useRef(useKey);
+  const touches = useRef(new Map<number, Pt>());
+  const pinch = useRef(0);
+  const ignoreTap = useRef(false);
+  useEffect(() => {
+    if (cover) return;
+    const canvas = ref.current,
+      parent = canvas.parentElement;
+    const observe = new ResizeObserver(() => {
+      if (parent.clientHeight)
+        aspect(clamp(parent.clientWidth / parent.clientHeight, 0.38, 2.55));
+    });
+    observe.observe(parent);
+    function wheel(e: WheelEvent) {
+      if (paused || zoom || busyGuard()) return;
+      e.preventDefault();
+      adjust((v) =>
+        clamp(v * Math.exp(clamp(e.deltaY, -160, 160) * 0.0016), 0.66, 1.48),
+      );
+    }
+    function busyGuard() {
+      return !!action || transition;
+    }
+    canvas.addEventListener('wheel', wheel, { passive: false });
+    return () => {
+      observe.disconnect();
+      canvas.removeEventListener('wheel', wheel);
+    };
+  }, [cover, paused, zoom, action, transition]);
   const meter = useRef<HTMLSpanElement>(null);
-  const prints = useRef<{ x: number; y: number; born: number; side: number }[]>(
-    [],
-  );
-  const walkDistance = useRef(0);
+  const wildlife = useRef<ReturnType<typeof visitors>>(null);
+  const camera = useRef<Pt>(null);
+  const pathRef = useRef<Tracks>(null);
+  const poseRef = useRef<Pose>({ ...still });
+  const snowMask = useRef(new Set<number>());
+  const lastSeason = useRef(-1);
   const badge = useRef<HTMLSpanElement>(null);
   const journey = useRef<{ target: Pt; auto: string; queue: Pt[] }>(null);
   const face = useRef(1);
   const anchor = useRef<HTMLDivElement>(null);
   const pending = useRef<Pt>(null);
+  const coastRef = useRef<{ key: string; rim: ReturnType<typeof bay> } | null>(
+    null,
+  );
+  const terrainCache = useRef<{
+    key: string;
+    base: HTMLCanvasElement;
+    forest: Array<Pt & { i: number }>;
+  } | null>(null);
+  const mistCache = useRef<{
+    key: string;
+    layer: HTMLCanvasElement | null;
+  } | null>(null);
   const keysRef = useRef(new Set<string>());
+  const jump = useRef<Hop>(null),
+    landed = useRef({ x: 0, y: 0, at: -100 });
+  const rideNo = useRef(0),
+    rideState = useRef<{ from: Pt; to: Pt; at: number } | null>(null);
   const previousHike = useRef(0);
   const previousWalk = useRef(0);
   const ref = useRef<HTMLCanvasElement>(null),
-    pos = useRef({ x: 243, y: 188 }),
-    lastMap = useRef(0),
-    lastTurn = useRef(s.attempts + s.turn),
+    pos = useRef(
+      s.playerPos
+        ? { ...s.playerPos }
+        : s.map
+          ? { x: 271, y: 213 }
+          : { x: 258, y: innerHeight < 540 ? 223 : 196 },
+    ),
+    lastMap = useRef(s.map),
+    lastTurn = useRef(s.right),
     fx = useRef(-5000);
   useEffect(() => {
     const el = ref.current,
@@ -105,6 +223,32 @@ export function IslandView({
       sea = map === 2;
     const lift = (x: number, y: number) => (map ? 0 : elevation(x, y));
     const winter = season.season === 3;
+    if (
+      !wildlife.current ||
+      lastMap.current !== map ||
+      lastSeason.current !== season.season
+    ) {
+      wildlife.current = visitors();
+      camera.current = null;
+    }
+    if (s.style?.sounds && ride !== rideNo.current) cue('cable');
+    const reduced = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+    const fxOn = prefs.particles !== false && !reduced;
+    if (
+      !pathRef.current ||
+      lastSeason.current !== season.season ||
+      lastMap.current !== map
+    ) {
+      pathRef.current = new Tracks();
+      lastSeason.current = season.season;
+      poseRef.current = { ...still };
+    }
+    const path = pathRef.current,
+      pose = poseRef.current,
+      snow = live?.current.snow ?? freshSnow();
+    const strideLength = [7, 9, 12][prefs.speed ?? 1];
     if (!map) {
       const colors = style
         .getPropertyValue('--isle-season-' + season.season)
@@ -115,32 +259,101 @@ export function IslandView({
       if (winter) pal[11] = pal[28];
     }
     const entering = lastMap.current !== map;
+    if (entering || action || ride !== rideNo.current) jump.current = null;
     if (entering) {
       pos.current = map ? { x: 271, y: 213 } : { x: 242, y: 199 };
       lastMap.current = map;
     }
-    if (lastTurn.current !== s.attempts + s.turn) {
+    if (lastTurn.current !== s.right) {
       fx.current = performance.now();
-      lastTurn.current = s.attempts + s.turn;
+      lastTurn.current = s.right;
     }
     const p = pos.current;
+    const owl = !cover && !s.guideGone && s.day <= 2 ? owlerFrames() : null;
+    const home = spots.home;
+    if (!map && ride !== rideNo.current) {
+      rideNo.current = ride;
+      const to = p.x > 0 ? spots.returnCable : spots.winch;
+      rideState.current = { from: { ...p }, to, at: performance.now() };
+    }
     const busy = !!action || transition;
 
     if (action) {
       const a = spots[action.spot];
-      p.x = a.x - 15;
+      p.x = a.x - Math.round(15 * actorScale);
       p.y = a.y + 1;
       face.current = 1;
     }
     const w = el.width,
       h = el.height;
-    const left = own('west') ? -825 : -665,
-      right = own('east') ? 1346 : 1190,
-      top = own('north') ? -772 : -640,
+    const left = own('west') ? -969 : -809,
+      right = own('east') ? 1490 : 1334,
+      top = own('north') ? -916 : -784,
       bottom = own('south') ? 422 : 281;
-    const base = document.createElement('canvas');
-    base.width = map ? 1600 : 2304;
-    base.height = map ? 1000 : 1344;
+    const edges = (y: number) => coastline(y, top, bottom, left, right);
+    const rimKey = [left, top, right, bottom].join();
+    if (!coastRef.current || coastRef.current.key !== rimKey)
+      coastRef.current = { key: rimKey, rim: bay(bottom, edges) };
+    const rim = coastRef.current.rim;
+    const west = own('cable'),
+      east = own('study2');
+    const limits = (y: number) => {
+      const row = Math.floor(y),
+        offset = y - row;
+      const [a, b] = edges(row),
+        [u, v] = edges(row + 1);
+      const l = a + (u - a) * offset,
+        r = b + (v - b) * offset;
+      return [Math.max(west ? l : 16, l) + 3, Math.min(east ? r : 580, r) - 3];
+    };
+    // Keep terrain and fog when only a dialog or the player position changed.
+    const terrainKey = JSON.stringify([
+      map,
+      cover,
+      pal,
+      s.done,
+      s.day,
+      s.planted,
+      s.watered,
+      home.x,
+      prefs.roof,
+      prefs.rug,
+      winter ? s.drift : null,
+    ]);
+    const cached =
+      terrainCache.current?.key === terrainKey ? terrainCache.current : null;
+    const base = cached?.base ?? document.createElement('canvas');
+    if (!cached) {
+      base.width = map ? 1600 : 2600;
+      base.height = map ? 1000 : 1456;
+    }
+    const mistKey = [
+      map,
+      top,
+      bottom,
+      left,
+      right,
+      west,
+      east,
+      pal[16],
+      pal[17],
+      pal[18],
+    ].join();
+    if (mistCache.current?.key !== mistKey)
+      mistCache.current = {
+        key: mistKey,
+        layer: map ? null : seaMist(base, edges, top, bottom, west, east, pal),
+      };
+    const mist = mistCache.current.layer;
+    const canopy = document.createElement('canvas');
+    canopy.width = 72;
+    canopy.height = 82;
+    const leaves = canopy.getContext('2d');
+    const sprite = document.createElement('canvas');
+    sprite.width = 160;
+    sprite.height = 128;
+    const pixels = sprite.getContext('2d');
+    pixels.translate(64, 92);
     const bg = base.getContext('2d');
     let c = bg;
     function r(x: number, y: number, w: number, h: number, n: number) {
@@ -153,21 +366,26 @@ export function IslandView({
         r(x - l, y + j, l * 2 + 1, 1, n);
       }
     }
-    function shore(y: number) {
-      const edge = Math.max(0, 64 - Math.min(y - top, bottom - y));
-      return Math.round(
-        (edge * edge) / 59 + 3 * Math.sin(y / 12) + 2 * Math.sin(y / 7),
-      );
-    }
-    const forest: { x: number; y: number; i: number }[] = [];
-    function tree(x: number, y: number, i: number) {
+    const forest: { x: number; y: number; i: number }[] = cached?.forest ?? [];
+    function tree(x: number, y: number, i: number, clearance = 33) {
       if (c !== bg || map) return crown(x, y, i);
       const m = bg.getTransform();
-      const u = x + m.e - 880,
-        v = y + m.f - 840;
+      const u = x + m.e - 1040,
+        v = y + m.f - 990;
       if (
         elevation(u, v) > 2 ||
         sites.some(([a, b]) => Math.abs(a - u) < 21 && Math.abs(v - b) < 24)
+      )
+        return;
+      if (
+        (Math.abs(u - home.x) < 72 && v > home.y - 88 && v < home.y + 62) ||
+        Object.values(spots).some(
+          (a) =>
+            a.map === 0 &&
+            Math.abs(u - a.x) < clearance &&
+            v > a.y - 24 &&
+            v < a.y + 58,
+        )
       )
         return;
       forest.push({ x: u, y: v, i });
@@ -197,11 +415,26 @@ export function IslandView({
               d > 13 ? 4 : j % 2 ? 5 : 28,
             );
           }
+        for (let j = 0; j < 3; j++)
+          for (let i = 0; i < 7; i++) {
+            const x0 = x + (i - 3) * (2 + j),
+              y0 = y - 36 + j * 11 + droop;
+            r(x0, y0, 2, 2 + (i % 3), 4);
+            r(x0 - 1, y0 - 2, 3, 1, winter ? 31 : 6);
+          }
         snowCap(r, x, y, load, true);
         return;
       }
       y += droop;
-      const a = i % 6 === 0 ? 24 : i % 3 === 0 ? 28 : 5;
+      const a = winter
+        ? i % 4 === 0
+          ? 54
+          : 5
+        : i % 6 === 0
+          ? 24
+          : i % 3 === 0
+            ? 28
+            : 5;
       for (const [u, v, d] of [
         [0, -22, 12],
         [9, -26, 10],
@@ -220,6 +453,17 @@ export function IslandView({
             2,
             j % 3 ? a + 1 : a + 2,
           );
+      }
+      // Offset leaf clusters keep neighbouring canopies from repeating.
+      for (let k = 0; k < 13; k++) {
+        const u = x + Math.sin(i * 5 + k * 1.8) * (9 + (k % 4)),
+          v = y - 31 + Math.cos(k * 3.7 + i) * 9;
+        r(u, v, 3, 1, a + 1);
+        r(u + 1, v - 1, 2, 1, winter ? 31 : a + 2);
+        if (!winter && i % 5 === 0 && k % 3 === 0) {
+          r(u, v, 2, 3, 19);
+          r(u, v, 2, 1, 21);
+        }
       }
       snowCap(r, x, y - droop, load, false);
       if (i % 4 === 0 && !winter)
@@ -262,7 +506,7 @@ export function IslandView({
           y - 64 + j * 2,
           a * 2,
           2,
-          j % 3 ? (x === 265 ? (prefs.roof ?? 20) : 20) : 19,
+          j % 3 ? (x === home.x ? (prefs.roof ?? 20) : 20) : 19,
         );
         for (let u = -a; u < a - 3; u += 7) r(x + u, y - 64 + j * 2, 2, 1, 21);
       }
@@ -306,12 +550,10 @@ export function IslandView({
       r(2, -1, 2, 1, 15);
       ctx.restore();
     }
-    bg.translate(map ? 512 : 880, map ? 540 : 840);
-    if (!map) {
+    if (!cached) bg.translate(map ? 512 : 1040, map ? 540 : 990);
+    if (!cached && !map) {
       for (let y = top - 8; y <= bottom + 8; y++) {
-        const e = shore(y),
-          u = left + e,
-          v = right - e;
+        const [u, v] = edges(y);
         for (const [i, n] of [
           [-8, 13],
           [-5, 14],
@@ -321,35 +563,8 @@ export function IslandView({
           [12, 7],
           [15, 8],
         ]) {
-          if (y >= top + i && y <= bottom - i) r(u + i, y, v - u - 2 * i, 1, n);
+          if (y >= top + i && y <= bottom) r(u + i, y, v - u - 2 * i, 1, n);
         }
-      }
-      // Scalloped beaches and small tidal pools along the southern shore.
-      for (let x = left + 72; x < right - 72; x++) {
-        const blend = Math.min(1, (Math.min(x - left, right - x) - 72) / 36);
-        const depth = 7 + 6 * Math.sin(x / 24) + 3 * Math.cos(x / 11);
-        for (const [dy, n, edge] of [
-          [-19, 7, -14],
-          [-16, 10, -11],
-          [-9, 9, -5],
-          [-3, 15, 1],
-          [0, 14, 3],
-          [3, 13, 6],
-          [10, 11, 9],
-        ]) {
-          const offset = Math.round(edge + blend * (dy - depth - edge));
-          r(x, bottom + offset, 1, 22 - offset, n);
-        }
-      }
-      for (let j = 0; j < 95; j++) {
-        const x = left + 80 + rand(j) * (right - left - 160);
-        r(
-          x,
-          bottom - 18 - Math.sin(x / 24) * 6 + rand(j + 93) * 6,
-          2,
-          1,
-          j % 2 ? 3 : 15,
-        );
       }
       // Old growth, open paths and a winding creek connect the seven field stations.
       const trail = (x: number, y: number, u: number, v: number) => {
@@ -359,6 +574,8 @@ export function IslandView({
             bend = 9 * Math.sin(d * Math.PI * 4);
           const a = x + (u - x) * d + (bend * (y - v)) / length,
             b = y + (v - y) * d + (bend * (u - x)) / length;
+          if (Math.abs(a - home.x) < 48 && b < home.y + 7 && b > home.y - 79)
+            continue;
           oval(a, b, 6, 4, 9);
           oval(a, b, 5, 3, 10);
           if (i % 7 === 0) r(a - 4, b - 3, 2, 1, 3);
@@ -383,11 +600,11 @@ export function IslandView({
         ])
           r(x, top + offset + dy, 1, 20 - dy, n);
       }
-      for (let i = 0; i < 730; i++) {
+      for (let i = 0; i < 1050; i++) {
         const x = left + 38 + rand(i + 806) * (right - left - 76),
           y = top + 50 + rand(i + 431) * (bottom - top - 96);
         if (x > 46 && x < 486 && y > 20 && y < 284) continue;
-        if (x < left + shore(y) + 36 || x > right - shore(y) - 36) continue;
+        if (x < edges(y)[0] + 36 || x > edges(y)[1] - 36) continue;
         if (
           y > -300 &&
           y < 262 &&
@@ -397,7 +614,11 @@ export function IslandView({
         if (stops.some((a) => Math.hypot(x - a.x, y - a.y) < 42)) continue;
         if (i % 4 === 0) rock(x, y, 5 + (i % 7));
         else if (i % 3 === 0 || x < 50 || y < -240)
-          tree(x, y, x < 60 ? (i % 5) + 1 : y < -240 ? 4 : i % 7);
+          tree(
+            x,
+            y,
+            x < 60 ? (i % 5) + 1 : y < -240 ? (i % 3 === 1 ? 2 : 4) : i % 7,
+          );
         else {
           oval(x, y, 16, 7, 7);
           for (let j = 0; j < 14; j++) {
@@ -442,7 +663,11 @@ export function IslandView({
         ['nest', 'glade'],
         ['glade', 'falls'],
         ['falls', 'ruins'],
-        ['ruins', 'camp'],
+        ['ruins', 'winch'],
+        ['winch', 'grove'],
+        ['carpentry', 'rocks'],
+        ['wormflat', 'farm'],
+        ['camp', 'grove'],
         ['ruins', 'flowers'],
         ['flowers', 'cliffs'],
         ['cliffs', 'mill'],
@@ -535,7 +760,7 @@ export function IslandView({
       for (let i = 0; i < 11500; i++) {
         const y = top + 18 + rand(i) * (bottom - top - 36),
           x = left + 20 + rand(i + 200) * (right - left - 40);
-        if (x < left + 18 + shore(y) || x > right - 18 - shore(y)) continue;
+        if (x < edges(y)[0] + 18 || x > edges(y)[1] - 18) continue;
         r(x, y, 1 + (i % 4), 1, i % 2 ? 7 : 6);
         if (i % 12 === 0) {
           r(x, y - 3, 1, 4, 5);
@@ -581,6 +806,9 @@ export function IslandView({
         [460, 118],
       ])
         tree(x, y, x % 13);
+      // Frame the approach to the cabin without hiding the rack or garden.
+      tree(336, 176, 2, 28);
+      tree(184, 157, 4, 28);
       for (let i = 0; i < 13; i++) {
         const x = 112 + i * 4,
           y = 127 + Math.sin(i / 4) * 6 + i;
@@ -645,19 +873,11 @@ export function IslandView({
           r(x, y - 2, 3, 2, 25);
         }
       }
-      if (!own('bottle') && !action) item(r, 'bottle', 210, 266);
-      if (own('house')) hut(265, 106);
-      if (own('bench')) {
-        r(218, 158, 36, 13, 1);
-        for (let j = 0; j < 3; j++) r(219, 159 + j * 4, 34, 3, 3);
-        r(222, 154, 10, 6, 16);
-        r(245, 153, 4, 12, 2);
-      }
+
       if (own('kiln')) {
-        oval(203, 151, 13, 15, 19);
-        r(190, 151, 27, 12, 2);
-        oval(203, 155, 7, 7, 1);
-        r(200, 153, 6, 6, 20);
+        oval(487, -106, 12, 16, 19);
+        oval(487, -99, 6, 7, 1);
+        r(484, -99, 6, 4, 20);
       }
       if (own('pier'))
         for (let j = 0; j < 14; j++) {
@@ -702,7 +922,7 @@ export function IslandView({
       }
       if (own('north')) {
         bg.save();
-        bg.translate(0, -641);
+        bg.translate(0, -785);
         for (let i = 0; i < 26; i++) {
           const x = left + 91 + (right - left - 182) * rand(i + 190);
           if (Math.abs(x - 266) > 22)
@@ -714,11 +934,10 @@ export function IslandView({
         }
         bg.restore();
       }
-      if (own('north'))
-        for (let i = 0; i < 16; i++) tree(98 + i * 22, -21 + rand(i) * 21, i);
+
       if (own('west')) {
         bg.save();
-        bg.translate(-704, 0);
+        bg.translate(-848, 0);
         for (let i = 0; i < 23; i++)
           tree(-80 + rand(i + 6) * 87, (i % 2 ? 78 : 261) + rand(i) * 25, i);
         oval(-40, 155, 52, 61, 5);
@@ -738,7 +957,7 @@ export function IslandView({
         bg.restore();
       }
       bg.save();
-      bg.translate(680, 0);
+      bg.translate(824, 0);
       if (own('east'))
         for (let j = 0; j < 11; j++) rock(563 + j * 5, 132 + rand(j) * 22, 13);
       if (own('east')) {
@@ -779,8 +998,13 @@ export function IslandView({
       if (own('south'))
         for (let j = 0; j < 10; j++) tree(138 + j * 32, 362 + rand(j) * 13, j);
       if (own('harbor')) hut(309, 369);
+      if (own('north')) trail(266, -847, 113, -478);
+      if (own('west')) trail(-902, 173, -555, 62);
+      if (own('east')) trail(1427, 147, 1052, 80);
       terrain(r, spots, own);
       sceneryDetails(r, 0, own);
+      landscape(r, home, own('house'), own('bench'), own('cable'));
+      if (own('house')) hut(home.x, home.y - 3);
       forest.sort((a, b) => a.y - b.y);
       for (const a of forest) crown(a.x, a.y, a.i);
       for (const [x, y] of [
@@ -794,7 +1018,31 @@ export function IslandView({
           r(u, v - 6, 1, 7, 5);
           r(u - 1, v - 9, 3, 4, i % 3 ? 9 : 3);
         }
-    } else if (map === 1) {
+      // Clip all scenery to the same contour used for collision and picking.
+      for (let row = top - 9; row <= bottom + 25; row++) {
+        if (row > bottom || row < top - 3) {
+          bg.clearRect(-1040, row, 2600, 1);
+          continue;
+        }
+        const [lo, hi] = edges(row);
+        bg.clearRect(-1040, row, 1040 + lo - 7, 1);
+        bg.clearRect(hi + 7, row, 1560 - hi, 1);
+        for (const [shore, side] of [
+          [lo, 1],
+          [hi, -1],
+        ]) {
+          for (let i = -7; i < 10; i++)
+            r(
+              shore + i * side,
+              row,
+              1,
+              1,
+              i < -4 ? 13 : i < -2 ? 14 : i < 0 ? 15 : i < 4 ? 9 : 10,
+            );
+        }
+      }
+      strand(r, bg, bottom, rim);
+    } else if (!cached && map === 1) {
       r(44, 26, 462, 253, 1);
       r(48, 30, 454, 64, 2);
       for (let j = 0; j < 22; j++)
@@ -881,7 +1129,7 @@ export function IslandView({
         for (let j = 0; j < 5; j++) r(132 + j * 9, 114, 4, 4, 14);
       }
       r(254, 250, 40, 22, 9);
-    } else if (map === 2) {
+    } else if (!cached && map === 2) {
       for (const [x, y] of [
         [231, 302],
         [405, 38],
@@ -895,7 +1143,7 @@ export function IslandView({
       for (let i = 0; i < 15; i++)
         r(364 + rand(i) * 43, 197 + rand(i + 32) * 31, 5, 8, i % 2 ? 24 : 21);
       boat(427, 77);
-    } else {
+    } else if (!cached) {
       oval(275, 154, 241, 135, 16);
       oval(275, 154, 225, 122, 17);
       for (let i = 0; i < 32; i++) rock(67 + i * 13, 65 + rand(i) * 19, 14);
@@ -924,6 +1172,29 @@ export function IslandView({
       if (own('drill')) r(370, 71, 6, 44, 12);
     }
 
+    if (!cached && !map && winter) {
+      const layer = bg.getImageData(0, 0, base.width, base.height).data;
+      const ground = new Set<number>();
+      const allowed = new Set([7, 8].map((k) => parseInt(pal[k].slice(1), 16)));
+      for (let i = Math.floor(left / 9); i <= right / 9; i++)
+        for (let j = Math.floor(top / 9); j <= bottom / 9; j++) {
+          const x = i * 9 + 4,
+            y = j * 9 + 4,
+            at =
+              ((Math.round(y - lift(x, y)) + 990) * base.width + x + 1040) * 4;
+          const match = (n: number) =>
+            allowed.has(layer[n] * 65536 + layer[n + 1] * 256 + layer[n + 2]);
+          if (
+            match(at) &&
+            match(at - 16) &&
+            match(at + 16) &&
+            match(at - base.width * 12)
+          )
+            ground.add(i + j * 512);
+        }
+      snowMask.current = ground;
+    }
+    if (!cached) terrainCache.current = { key: terrainKey, base, forest };
     const startAt = performance.now();
     let last = startAt,
       frame = 0,
@@ -940,6 +1211,10 @@ export function IslandView({
     function route() {
       bridgeRoute.length = 0;
       if (map || !target) return;
+      target.y = clamp(target.y, west ? top + 26 : -326, bottom - 4);
+      if (!auto) target.y = Math.min(target.y, (rim(target.x) ?? bottom) + 2);
+      const test = limits(target.y);
+      target.x = clamp(target.x, test[0], test[1]);
       const bank = (q: Pt) => q.x - (36 + Math.sin((q.y + 259) / 57) * 27);
       if (
         bank(p) * bank(target) >= 0 ||
@@ -969,16 +1244,36 @@ export function IslandView({
     if (paused || busy) keys.clear();
 
     const interact = (id: string) => {
-      if (!locked && id) {
+      if (!jump.current && !locked && id) {
         locked = true;
         open(id);
       }
     };
+    if (useCount.current !== useKey) {
+      useCount.current = useKey;
+      if (!paused && !busy && !current)
+        interact(
+          pins
+            .filter((id) => dist(p, spots[id]) < 32)
+            .sort((a, b) => dist(p, spots[a]) - dist(p, spots[b]))[0],
+        );
+    }
     function key(e: KeyboardEvent) {
-      if (cover || paused || busy || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (prefs.sounds && !paused) enableIslandSound();
+      if (
+        rideState.current ||
+        cover ||
+        paused ||
+        busy ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey
+      )
+        return;
       const k = e.key.toLowerCase();
       if (
         [
+          'shift',
           'w',
           'a',
           's',
@@ -992,7 +1287,7 @@ export function IslandView({
       ) {
         e.preventDefault();
         if (k === 'e') {
-          if (edit) return;
+          if (edit || jump.current) return;
           if (!e.repeat)
             interact(
               pins
@@ -1014,12 +1309,13 @@ export function IslandView({
       keys.clear();
     }
     function tap(e: Pt) {
-      if (paused || cover || busy) return;
+      if (jump.current || rideState.current || paused || cover || busy) return;
       if (current) {
         pending.current = { x: e.x, y: e.y };
         open('');
         return;
       }
+      if (prefs.sounds) enableIslandSound();
       const box = el.getBoundingClientRect();
       target = {
         x: cx + ((e.x - box.left) * w) / box.width,
@@ -1035,9 +1331,9 @@ export function IslandView({
         const inside =
           map === 1
             ? x > 63 && x < 485 && y > 111 && y < 259
-            : x > left + shore(y) + 14 &&
-              x < right - shore(y) - 14 &&
-              y > top + 43 &&
+            : x > limits(y)[0] + 14 &&
+              x < limits(y)[1] - 14 &&
+              y > (west ? top + 43 : -320) &&
               y < bottom - 10 &&
               !(
                 Math.abs(x - 36 - 27 * Math.sin((y + 259) / 57)) < 20 &&
@@ -1093,11 +1389,11 @@ export function IslandView({
     let anchoredWidth = 0;
     function draw(now: number) {
       const dt = Math.min(0.06, (now - last) / 1000),
-        time = now / 1000,
+        time = reduced ? 0 : now / 1000,
         bob = Math.round(Math.sin(time * 4) * 2);
       last = now;
       const t = Math.max(0, Math.min(1, (now - startAt) / duration(action)));
-      if (busy && t >= 1) {
+      if (busy && t >= 1 && !paused) {
         settle?.();
         return;
       }
@@ -1105,65 +1401,171 @@ export function IslandView({
       const held = (k: string) => +keys.has(k);
       let dx = held('d') + held('arrowright') - held('a') - held('arrowleft'),
         dy = held('s') + held('arrowdown') - held('w') - held('arrowup');
+      if (
+        stick &&
+        (stick.current.x || stick.current.y) &&
+        !current &&
+        !paused
+      ) {
+        dx = stick.current.x;
+        dy = stick.current.y;
+        target = null;
+        auto = '';
+        bridgeRoute.length = 0;
+      }
+      const runningFast =
+        held('shift') ||
+        (stick && Math.hypot(stick.current.x, stick.current.y) > 0.88);
       if (target) {
         dx = target.x - p.x;
         dy = target.y - p.y;
       }
       const len = Math.hypot(dx, dy);
       const slope = map || !len ? 0 : grade(p.x, p.y, dx, dy);
-      const localDepth = map ? 0 : coverAt(s, season.season, zoneOf(p.x, p.y));
-      const inPile =
-        !map &&
-        sites.some(([u, v]) => Math.hypot((u - p.x) / 26, (v - p.y) / 12) < 1);
-      const traction = inPile ? 1 - localDepth * 0.023 : 1;
-      if (!paused && !busy && len) {
-        if (dx) face.current = Math.sign(dx);
+      const playing =
+        !paused && !busy && !document.hidden && !cover && !zoom && !current;
+      if (playing) {
+        path.time += dt;
+        if (winter && !map)
+          settleSnow(snow, dt * (sky === 2 ? 1.9 : sky === 1 ? 1.4 : 1));
+      }
+      let moving = false;
+      if (jump.current) {
+        const j = jump.current;
+        if (!paused && !document.hidden) j.elapsed += dt;
+        const step = hopFrame(j);
+        p.x = step.x;
+        p.y = step.y;
+        if (step.t >= 1) {
+          jump.current = null;
+          landed.current = { ...p, at: path.time };
+          if (prefs.sounds) footSound(sky ? 'mud' : 'turf', winter, 1);
+        }
+      } else if (rideState.current && !paused && !map) {
+        const { from, to, at } = rideState.current,
+          f = Math.min(1, (now - at) / 2100),
+          blend = f * f * (3 - 2 * f);
+        p.x = from.x + (to.x - from.x) * blend;
+        p.y = from.y + (to.y - from.y) * blend + 11 * Math.sin(Math.PI * blend);
+        target = null;
+        auto = '';
+        if (f >= 1) rideState.current = null;
+      } else if (!paused && !busy && len) {
+        if (Math.abs(dx) > Math.abs(dy) * 0.01) face.current = Math.sign(dx);
         const speed = Math.min(
           target ? len : 100,
           dt *
-            traction *
-            clamp(1 - slope * 0.65, 0.56, 1.24) *
-            [0.85, 1.25, 1.75][prefs.speed ?? 1] *
-            (sea
-              ? 114
-              : target && len > 160
-                ? 216
-                : sky === 2 && !own('coat')
-                  ? 56
-                  : 89),
+            [0.85, 1.25, 1.75][runningFast ? 2 : (prefs.speed ?? 1)] *
+            (sea ? 114 : 90),
         );
-        const ny = clamp(
+        const nextY = clamp(
           p.y + (dy * speed) / len,
-          map ? 83 : top + 26,
+          map ? 83 : west ? top + 26 : -326,
           map ? 260 : bottom - 4,
         );
-        const e = shore(ny);
-        const nx = clamp(
-          p.x + (dx * speed) / len,
-          map ? 76 : left + e + 4,
-          map ? 470 : right - e - 4,
-        );
-        if (dt > 0 && target && p.x === nx && p.y === ny) {
+        const stepX = (dx * speed) / len;
+        let { x: nx, y: ny } = map
+          ? { x: clamp(p.x + stepX, 76, 470), y: nextY }
+          : coastalStep(p, stepX, nextY - p.y, limits);
+        if (!map && !auto && ny > p.y)
+          ny = Math.min(ny, Math.max(p.y, (rim(nx) ?? bottom) + 2));
+        const edge = map ? null : ledge(p, { x: nx, y: ny });
+        if (edge) {
+          if (edge.down) {
+            const y = edge.landing,
+              [a, b] = limits(y);
+            const x = clamp(nx + stepX * 1.5, a, b);
+            jump.current = {
+              from: { ...p },
+              to: { x, y },
+              elapsed: 0,
+              duration: reduced ? 0.12 : 0.31 + (y - p.y) * 0.003,
+            };
+            pose.face = 'down';
+            if (target && target.y < y && !auto && !bridgeRoute.length)
+              target = { x, y };
+          } else if (target) {
+            const [a, b] = limits(edge.lip);
+            const opts = [edge.left, edge.right].filter(
+              (x) => x >= a && x <= b,
+            );
+            const x = opts.sort(
+              (u, v) =>
+                Math.abs(p.x - u) +
+                Math.abs(target.x - u) -
+                Math.abs(p.x - v) -
+                Math.abs(target.x - v),
+            )[0];
+            if (x != null) {
+              bridgeRoute.unshift({ x, y: edge.lip - 6 }, target);
+              target = { x, y: edge.lip + 5 };
+            } else {
+              target = null;
+              auto = '';
+            }
+          }
+          ny = p.y;
+          if (edge.down || target) nx = p.x;
+        }
+        if (!edge && dt > 0 && target && p.x === nx && p.y === ny) {
           target = null;
           auto = '';
         }
-        walkDistance.current += Math.hypot(nx - p.x, ny - p.y);
-        if (!map && !zoom) {
-          const past = prints.current.at(-1);
-          if (!past || Math.hypot(past.x - nx, past.y - ny) > 7) {
-            prints.current.push({
-              x: nx,
-              y: ny,
-              born: now,
-              side: -(past?.side || 1),
-            });
-            if (prints.current.length > 20) prints.current.shift();
+        moving = Math.hypot(nx - p.x, ny - p.y) > 0.001;
+        if (moving) {
+          const prevStep = Math.floor(path.distance / strideLength),
+            lastSide = path.side;
+          pose.face = orientation(nx - p.x, ny - p.y, pose.face);
+          if (!map)
+            path.update(
+              p.x,
+              p.y,
+              nx - p.x,
+              ny - p.y,
+              season.season,
+              own('pier'),
+              !winter && sky !== 0,
+              strideLength,
+              snow,
+            );
+          else path.distance += Math.hypot(nx - p.x, ny - p.y);
+          if (prefs.sounds && playing && !sea) {
+            if (!map && lastSide !== path.side)
+              footSound(path.prints.at(-1).surface, winter, path.side);
+            if (map && Math.floor(path.distance / strideLength) !== prevStep)
+              footSound(
+                map === 1 ? 'room' : 'mine',
+                false,
+                prevStep % 2 ? 1 : -1,
+              );
           }
         }
         p.x = nx;
         p.y = ny;
       }
-      if (target && dist(p, target) < 4) {
+      const minutes = live?.current.minutes ?? 360;
+      pose.seconds = path.time;
+      pose.airborne = !!jump.current;
+      const impact = path.time - landed.current.at;
+      pose.landing = impact < 0.13 && !reduced && !map;
+      pose.speed = runningFast ? 2 : (prefs.speed ?? 1);
+      pose.idle =
+        moving || busy || jump.current || rideState.current
+          ? 0
+          : pose.idle + (playing ? dt : 0);
+      pose.step = moving
+        ? Math.floor((path.distance / strideLength) * 4) % 8
+        : -1;
+      pose.wind = map ? 0 : sky;
+      pose.hot = season.season === 1 && !sky && minutes > 660 && minutes < 960;
+      pose.night = minutes >= daylight(minutes, season.season).dusk;
+      pose.wet = !!sky && !winter;
+      pose.cold = winter;
+      pose.riding = !!rideState.current;
+      pose.reduced = reduced || prefs.idle === false;
+      pose.sheltered = !!map || (own('fire') && dist(p, spots.camp) < 28);
+      if (live) live.current.pos = { ...p };
+      if (!jump.current && target && dist(p, target) < 4) {
         target = bridgeRoute.shift() || null;
         if (!target) interact(auto);
       }
@@ -1171,26 +1573,54 @@ export function IslandView({
         zoom && !cover
           ? map
             ? -237
-            : -930
+            : -1106
           : cover
-            ? 503 - coverWidth
+            ? 43
             : Math.round(
-                clamp(p.x, map ? 240 : left + 203, map ? 310 : right - 203) -
+                clamp(
+                  p.x,
+                  map
+                    ? Math.min(240, w * 0.44)
+                    : left + Math.min(203, w * 0.35),
+                  map
+                    ? Math.max(310, 536 - w * 0.44)
+                    : right - Math.min(203, w * 0.35),
+                ) -
                   w / 2,
               );
       cy =
         zoom && !cover
           ? map
             ? -132
-            : -851
+            : -1021
           : cover
             ? 24
             : Math.round(
-                clamp(p.y, map ? 142 : top + 107, map ? 191 : bottom - 83) -
+                clamp(
+                  p.y,
+                  map ? Math.min(142, h * 0.42) : top + Math.min(107, h * 0.34),
+                  map
+                    ? Math.max(191, 340 - h * 0.42)
+                    : bottom - Math.min(43, h * 0.17),
+                ) -
                   h * 0.51,
               );
-      const altitude = lift(p.x, p.y);
-      if (!map && !cover && !zoom) cy -= Math.round(altitude * 0.24);
+      const altitude = rideState.current
+        ? 0
+        : jump.current && !reduced
+          ? hopFrame(jump.current).altitude
+          : lift(p.x, p.y);
+      if (!map && !cover && !zoom) cy -= Math.round(lift(p.x, p.y) * 0.24);
+      if (!zoom && !cover && !reduced && !busy && prefs.smooth !== false) {
+        const cam = camera.current;
+        if (cam && Math.hypot(cam.x - cx, cam.y - cy) < 100) {
+          const f = 1 - Math.exp(-dt * 13);
+          cam.x += (cx - cam.x) * f;
+          cam.y += (cy - cam.y) * f;
+          cx = Math.round(cam.x);
+          cy = Math.round(cam.y);
+        } else camera.current = { x: cx, y: cy };
+      } else camera.current = null;
       if (meter.current) {
         const state =
           altitude > 1
@@ -1225,10 +1655,22 @@ export function IslandView({
         anchoredWidth = el.clientWidth;
         node.dataset.align = rx > 0.5 ? 'left' : 'right';
       }
+      const air: Air = {
+        minute: minutes,
+        weather: sky,
+        season: season.season,
+        t: reduced ? 0 : path.time,
+        animals: prefs.wildlife !== false,
+        motion: fxOn,
+      };
+      const area = { x: cx, y: cy, w, h };
+      const dusk = daylight(minutes, season.season).dusk;
       c = ctx;
       const ease = fade * fade * (3 - 2 * fade);
       const scale =
-        action && prefs.zoomFx !== false ? 1 + ease * (zoom ? 2.8 : 1.35) : 1;
+        action && !reduced && prefs.zoomFx !== false
+          ? 1 + ease * (zoom ? 2.8 : 1.35)
+          : 1;
       ctx.imageSmoothingEnabled = false;
       ctx.setTransform(
         scale,
@@ -1243,68 +1685,85 @@ export function IslandView({
         ),
       );
       r(cx, cy, w, h, map === 1 || map === 3 ? 0 : sky === 2 ? 16 : 11);
-      if (map === 0 || sea)
+      if ((map === 0 || sea) && prefs.waves !== false)
         for (let i = 0; i < 440; i++) {
-          const x = rand(i) * 900 - 160 + Math.sin(i + time) * 4,
-            y = rand(i + 78) * 600 - 140;
+          const x =
+              cx + ((rand(i) * w - (cx % w) + w) % w) + Math.sin(i + time) * 4,
+            y = cy + ((rand(i + 78) * h - (cy % h) + h) % h);
           r(x, y, 3 + (i % 10), 1, i % 3 ? 13 : 14);
           if (i % 5 === 0) r(x + 2, y - 1, 3, 1, 14);
         }
-      ctx.drawImage(base, map ? -512 : -880, map ? -540 : -840);
+      ctx.drawImage(base, map ? -512 : -1040, map ? -540 : -990);
       if (!map) {
-        drawGround(r, s, season.season, action, t);
-        if (!zoom && prefs.particles !== false)
-          weatherMotion(r, s, season.season, time, sky);
-        for (const q of prints.current) {
-          const age =
-            (now - q.born) /
-            (winter ? 9500 : season.season === 2 ? 4500 : 1700);
-          if (age >= 1) continue;
-          const u = q.x + q.side * 2,
-            v = q.y - lift(q.x, q.y);
-          ctx.globalAlpha = (1 - age) * 0.64;
-          r(u, v, 2, 2, winter ? 17 : season.season === 2 ? 3 : 6);
-          if (winter) r(u, v - 1, 2, 1, 15);
-          if (season.season === 2 && age < 0.24)
-            r(u + q.side * age * 22, v - 11 * Math.sin(age * 13), 3, 1, 21);
+        if (!zoom) {
+          if (prefs.shadows !== false) shadows(r, ctx, p, area, forest, air);
+          if (fxOn && prefs.shadows !== false) {
+            ctx.globalAlpha = sky === 2 ? 0.11 : 0.045;
+            for (let n = 0; n < 4; n++) {
+              const u =
+                cx + ((time * 5 + n * 217 - (cx % 860) + 860) % 860) - 110;
+              const v = cy + ((n * 187 - (cy % 570) + 570) % 570) - 64;
+              for (let j = 0; j < 4; j++)
+                oval(
+                  u + 24 * j,
+                  v + Math.sin(j * 5) * 9,
+                  25 + 6 * j,
+                  14 + j * 3,
+                  0,
+                );
+            }
+            ctx.globalAlpha = 1;
+          }
+          shore(r, ctx, area, bottom, edges, air, prefs.waves !== false);
+          breakers(
+            r,
+            ctx,
+            area,
+            bottom,
+            edges,
+            prefs.waves === false ? 0 : air.t,
+            sky === 2,
+            air.animals,
+            rim,
+          );
+          pond(r, ctx, p, air);
         }
-        ctx.globalAlpha = 1;
+        if (winter && !zoom)
+          powder(r, { x: cx, y: cy, w, h }, snow, snowMask.current, fxOn);
+        drawGround(r, s, season.season, action, t);
+        if (!zoom && fxOn) weatherMotion(r, s, season.season, time, sky);
+        if (prefs.tracks !== false && !zoom)
+          trailArt(r, ctx, path, season.season, snow, fxOn);
       }
       if (map === 1) sceneryDetails(r, 1, own);
       const decor = (s.designs || []).filter((d) => d.map === map);
       for (const d of decor)
         if (d.y <= p.y) stamp(r, d.id, d.x, d.y - lift(d.x, d.y), 2);
       if (!map) {
-        for (let i = 0; i < 12; i++) {
-          r(12 + i * 4, -305, 4, 29, i % 3 ? 13 : 14);
-          r(12 + i * 4, -305 + ((time * 40 + i * 7) % 22), 2, 6, 15);
-          oval(12 + i * 4, -276 + Math.sin(time * 5 + i) * 2, 5, 3, 14);
-          const y = Math.round(-258 + ((i * 43 + time * 27) % 510));
-          r(33 + Math.sin((y + 259) / 57) * 27, y, 6, 1, 15);
+        falls(r, time, own('study1'));
+        for (let j = 0; j < 10; j++) {
+          const u = 546 + Math.sin(time + j * 7) * 21,
+            v = 248 + Math.cos(j * 6.7) * 6;
+          r(u, v, 2, 2, 25);
+          r(u + 1, v + Math.sin(time * 5 + j), 2, 1, 24);
         }
-        ctx.save();
-        ctx.translate(7, -270);
-        ctx.rotate(time * (own('study1') ? 1.3 : 0.23));
-        for (let i = 0; i < 8; i++) {
-          ctx.rotate(Math.PI / 4);
-          r(0, -16, 2, 16, 1);
-          r(-5, -18, 12, 4, 2);
-          r(-5, -18, 12, 1, 9);
+        for (let i = 0; i < 10; i++) {
+          const y = -254 + ((i * 53 + time * 27) % 500);
+          r(33 + Math.sin((y + 259) / 57) * 27, y, 5, 1, 15);
         }
-        oval(0, 0, 4, 4, 1);
-        oval(0, 0, 2, 2, 12);
-        ctx.restore();
-        for (let j = 0; j < 4; j++) {
-          const x = 540 + Math.sin(0.5 * time + j * 23) * 41,
-            y = -158 + Math.cos(time + j) * 17;
-          r(x, y, 2, 4, 0);
-          r(x - 2, y + bob, 3, 2, 25);
-          r(x + 2, y + bob, 3, 2, 12);
-        }
+
+        if (!winter && air.animals)
+          for (let j = 0; j < 4; j++) {
+            const x = 540 + Math.sin(0.5 * time + j * 23) * 41,
+              y = -158 + Math.cos(time + j) * 17;
+            r(x, y, 2, 4, 0);
+            r(x - 2, y + bob, 3, 2, 25);
+            r(x + 2, y + bob, 3, 2, 12);
+          }
         for (let i = 0; i < 18; i++)
           r(
-            268 + Math.sin(s.turn * 0.3) * i,
-            -206 - Math.cos(s.turn * 0.3) * i,
+            268 + Math.sin(((minutes - 360) * Math.PI) / 720) * i,
+            -206 - Math.cos(((minutes - 360) * Math.PI) / 720) * i,
             3,
             2,
             16,
@@ -1334,9 +1793,9 @@ export function IslandView({
               v = 129 + Math.floor(j / 2) * 34;
             r(u - 1, v - 12, 3, 13, 1);
             r(u - 3, v - 14, 7, 7, 2);
-            r(u - 2, v - 13, 5, 4, s.turn > 8 ? 12 : 9);
+            r(u - 2, v - 13, 5, 4, minutes > dusk - 25 ? 12 : 9);
             r(u - 4, v - 15, 9, 2, 1);
-            if (s.turn > 8) {
+            if (minutes > dusk - 25) {
               ctx.globalAlpha = 0.18;
               oval(u, v - 10, 10 + bob, 10 + bob, 12);
               ctx.globalAlpha = 1;
@@ -1346,13 +1805,25 @@ export function IslandView({
           for (let i = 0; i < 3; i++) r(188 + i * 2, 191, 2, 1, 9);
         }
       }
-      if (!map && s.turn >= 9 && own('house')) {
-        const glow = ctx.createRadialGradient(265, 106, 2, 265, 106, 56);
+      if (
+        !map &&
+        minutes > dusk - 25 &&
+        own('house') &&
+        prefs.lightCycle !== false
+      ) {
+        const glow = ctx.createRadialGradient(
+          home.x,
+          home.y,
+          2,
+          home.x,
+          home.y,
+          56,
+        );
         glow.addColorStop(0, pal[12]);
         glow.addColorStop(1, pal[12] + '00');
-        ctx.globalAlpha = 0.48;
+        ctx.globalAlpha = 0.18;
         ctx.fillStyle = glow;
-        ctx.fillRect(209, 50, 112, 112);
+        ctx.fillRect(home.x - 56, home.y - 56, 112, 112);
         ctx.globalAlpha = 1;
       }
       if (map === 3 && action?.spot === 'music')
@@ -1377,12 +1848,24 @@ export function IslandView({
           if (own('study' + j)) {
             oval(a.x, a.y - 28, 4, 4, 12);
             oval(a.x, a.y - 29, 2, 2, 15);
+            for (let k = 0; k < 5; k++) {
+              const angle = k * 1.256 + time * 0.65;
+              r(
+                a.x + Math.cos(angle) * 12,
+                a.y - 28 + Math.sin(angle) * 11,
+                2,
+                2,
+                47,
+              );
+            }
             ctx.globalAlpha = 0.24;
             oval(a.x, a.y - 28, 9 + bob, 9 + bob, 12);
             ctx.globalAlpha = 1;
           }
         }
         if (own('house')) {
+          ctx.save();
+          ctx.translate(home.x - 265, home.y - 109);
           ornaments(r, season.holiday, 309, 104, time);
           if (season.holiday === 'snow') {
             for (let j = 0; j < 15; j++)
@@ -1395,11 +1878,18 @@ export function IslandView({
               );
             r(241, 52, 48, 3, 15);
           }
+          ctx.restore();
         }
         ornaments(r, season.holiday, 219, 172, time);
       } else if (map === 1) ornaments(r, season.holiday, 338, 118, time);
       for (const k of stations) {
-        if (outposts.includes(k) || k.startsWith('field')) continue;
+        if (
+          outposts.includes(k) ||
+          k.startsWith('field') ||
+          reef.some((q) => q.id === k) ||
+          caches.some((q) => q.key === k)
+        )
+          continue;
         const a = spots[k];
         if (
           a.map === map &&
@@ -1417,9 +1907,10 @@ export function IslandView({
       }
       if (!map) {
         const chop = action?.id === 'chop';
-        if (!own('chop') || chop) {
+        {
+          const a = spots[['grove', 'timber1', 'timber2'][(s.timber ?? 0) % 3]];
           ctx.save();
-          ctx.translate(93, 131);
+          ctx.translate(a.x, a.y);
           if (chop) {
             const fall = Math.max(0, (t - 0.59) / 0.41);
             ctx.rotate(fall * fall * 1.5 + Math.sin(t * 79) * 0.04);
@@ -1428,17 +1919,92 @@ export function IslandView({
           tree(0, 0, 20);
           ctx.restore();
         }
-        if (!action && own('bottle')) item(r, 'stick', 106, 136);
-        if (!action && own('bottle')) item(r, 'shell', 209, 267);
+        if (!action && own('bottle') && remaining(s, 'branch'))
+          item(r, 'stick', 106, 136);
+        if (!action && own('bottle') && remaining(s, 'shell'))
+          item(r, 'shell', 209, 267);
+        if (own('bottle') && !cover && !zoom)
+          for (const [i, q] of reef.entries()) {
+            if (i && !own(reef[i - 1].id)) continue;
+            const { x, id } = q,
+              y = q.y - lift(x, q.y),
+              done = own(id),
+              b = Math.round(Math.sin(time * 3));
+            if (i === 0) {
+              oval(x, y, 11, 3, 9);
+              oval(x, y, 8, 2, 14);
+              if (!done) {
+                r(x - 5, y - 4, 10, 4, 19);
+                r(x - 4, y - 6, 8, 4, 20);
+                r(x - 1, y - 7, 4, 2, 9);
+                for (const d of [-1, 1]) {
+                  r(x + d * 6, y - 6 + b, 3, 3, 21);
+                  r(x + d * 2, y - 6, 1, 2, 1);
+                }
+              }
+            } else if (i === 1) {
+              rock(x, y, 9);
+              if (!done)
+                for (let k = 0; k < 12; k++)
+                  for (let j = 0; j < 3; j++) {
+                    r(x - 7 + k, y - 8 + j * 3 + (k % 3), 1, 1, 9);
+                    r(x - 7 + k, y - 6 + j * 3 - (k % 3), 1, 1, 10);
+                  }
+            } else if (i === 2 || i === 3) {
+              r(x - 1, y - 24, 3, 24, 1);
+              r(x - 1, y - 24, 1, 23, 3);
+              if (i === 2) {
+                r(x - 7, y - 21, 16, 2, 2);
+                if (done)
+                  for (let k = 0; k < 3; k++) {
+                    r(x - 5 + k * 6, y - 19, 1, 6 + k * 2, 9);
+                    r(
+                      x - 6 + k * 6 + b,
+                      y - 13 + k * 2,
+                      3,
+                      4,
+                      k === 1 ? 12 : 15,
+                    );
+                  }
+              } else if (done)
+                for (let k = 0; k < 15; k++)
+                  r(
+                    x + 1 + k,
+                    y - 24 + Math.sin(time * 4 - k / 3) + k * 0.27,
+                    1,
+                    9 - k * 0.52,
+                    k < 3 ? 12 : 20,
+                  );
+            } else {
+              oval(x, y, 12, 3, 27);
+              oval(x, y - 1, 11, 3, 9);
+              for (let k = 0; k < 3; k++) {
+                const a = x - 7 + k * 6;
+                r(a, y - 4, 4, 4, 47);
+                if (done) {
+                  const v = y + 6 + ((k * 8 + time * 4) % 23);
+                  r(a - 1, v, 6, 4, 4);
+                  r(a, v - 1, 4, 4, 6);
+                  r(a + 1, v + 4, 2, 2, 5);
+                  r(a - 2, v + b, 1, 3, 5);
+                  r(a + 5, v - b, 1, 3, 5);
+                }
+              }
+            }
+            if (!done && fxOn) {
+              r(x + 7, y - 14 + b, 1, 5, 12);
+              r(x + 5, y - 12 + b, 5, 1, 15);
+            }
+          }
         if (own('wreath')) {
-          oval(264, 90, 6, 6, 5);
-          oval(264, 90, 4, 4, 2);
-          r(262, 92, 5, 3, 24);
+          oval(home.x - 1, home.y - 19, 6, 6, 5);
+          oval(home.x - 1, home.y - 19, 4, 4, 2);
+          r(home.x - 3, home.y - 17, 5, 3, 24);
         }
         if (own('promise')) boat(330, 284 + bob);
         if (own('north')) {
           ctx.save();
-          ctx.translate(266, -703);
+          ctx.translate(266, -847);
           if (action?.id === 'cedar')
             ctx.rotate(Math.max(0, (t - 0.59) / 0.41) ** 2 * 1.5);
           tree(0, 0, 8);
@@ -1469,26 +2035,75 @@ export function IslandView({
         if (own('cushion')) oval(149, 103, 13, 4, 25);
       }
       if (!map) {
+        if (!zoom) {
+          understory(r, ctx, area, p, air, forest, moving);
+          if (action?.id !== 'hunt')
+            fauna(r, ctx, p, air, wildlife.current, area, own('hunt'));
+        }
+        if (!cover)
+          for (const cache of caches) {
+            if (!own(cache.requires) || zoom) continue;
+            const { x, y, key } = cache,
+              opened = own(key);
+            const h = y - lift(x, y);
+            oval(x, h, 10, 2, 4);
+            r(x - 8, h - 10, 16, 10, 0);
+            r(x - 7, h - 8, 14, 7, 2);
+            r(x - 6, h - 9, 12, 2, 12);
+            r(x - 6, h - 7, 2, 6, 12);
+            r(x + 4, h - 7, 2, 6, 12);
+            r(x - 8, h - 6, 16, 2, opened ? 0 : 12);
+            r(x - 1, h - 6, 2, 3, opened ? 2 : 47);
+            if (opened) {
+              r(x - 7, h - 13, 14, 5, 0);
+              r(x - 6, h - 12, 12, 3, 2);
+            } else if (dist(p, cache) < 75) {
+              r(x + 4, h - 15 + bob, 1, 5, 47);
+              r(x + 2, h - 13 + bob, 5, 1, 47);
+            }
+          }
         if (own('boat')) boat(397, 275 + bob);
 
-        if (action?.id === 'hunt' || !own('hunt') || s.turn % 2 === 0)
-          rabbit(160 + Math.sin(time) * 11, 145, time);
+        if (action?.id === 'hunt') rabbit(160 + Math.sin(time) * 11, 145, time);
         if (!own('bottle') && !action) {
-          r(212, 251 + bob, 1, 7, 15);
-          r(209, 254 + bob, 7, 1, 15);
+          const drift = 266 + (fxOn ? bob : 0);
+          ctx.save();
+          ctx.translate(210, drift);
+          ctx.globalAlpha = 0.2;
+          oval(0, 0, 12 + bob, 10 + bob, 12);
+          ctx.globalAlpha = 0.45;
+          oval(0, 0, 8, 9, 47);
+          ctx.globalAlpha = 1;
+          ctx.scale(1.32, 1.32);
+          item(r, 'bottle', 0, 0);
+          ctx.restore();
+          for (let i = 0; i < 6; i++) {
+            const age = (i / 6 + (fxOn ? time * 0.55 : 0)) % 1,
+              x = 210 + Math.sin(i * 7 + age) * 11;
+            ctx.globalAlpha = 1 - age;
+            r(x, drift + 3 - age * 17, 2, 2, i % 2 ? 47 : 12);
+          }
+          ctx.globalAlpha = 1;
         }
         if (own('bell')) {
           r(393, 222, 3, 25, 1);
           r(383, 222, 13, 2, 1);
           r(383, 225, 7, 7, 12);
         }
-        if (own('rescue')) {
+        if (own('rescue') && prefs.follow === false) {
+          ctx.save();
+          const circuit = ((minutes - 360) * Math.PI) / 260;
+          ctx.translate(
+            Math.round(25 * Math.sin(circuit)),
+            Math.round(7 * Math.cos(circuit) + bob * 0.4),
+          );
           oval(356, 235, 5, 3, 5);
           r(353, 224, 7, 11, 19);
           r(353, 218, 7, 7, 10);
           r(352, 216, 9, 3, 0);
           r(354, 220, 1, 2, 1);
           r(358, 220, 1, 2, 1);
+          ctx.restore();
         }
         if (own('bloom'))
           for (let i = 0; i < 15; i++)
@@ -1506,8 +2121,8 @@ export function IslandView({
           r(138, 197, 2, 8 + bob, 14);
         }
         if (own('roof')) {
-          r(238, 60, 53, 2, 16);
-          r(231, 71, 65, 2, 16);
+          r(home.x - 27, home.y - 49, 53, 2, 16);
+          r(home.x - 34, home.y - 38, 65, 2, 16);
         }
         if (own('trap')) {
           r(340, 254, 10, 8, 2);
@@ -1516,7 +2131,8 @@ export function IslandView({
         if (own('mast') && !own('boat')) r(390, 228, 2, 27, 2);
         if (own('hull') && !own('boat')) r(384, 253, 21, 6, 2);
 
-        rabbit(275 + Math.sin(time * 0.72) * 14, 244, time * 0.72);
+        if (air.animals)
+          rabbit(275 + Math.sin(time * 0.72) * 14, 244, time * 0.72);
         if (own('hen'))
           for (let i = 0; i < 3; i++) {
             const x = 421 + i * 11 + Math.sin(time * 0.8 + i) * 8;
@@ -1526,13 +2142,10 @@ export function IslandView({
             r(x + 6, 212 + bob, 2, 2, 12);
           }
         if (own('fire')) {
-          oval(241, 171, 9, 5, 1);
-          r(237, 164 + bob, 8, 9, 20);
-          r(240, 168, 4, 5, 12);
+          lantern(ctx, pal, 240, 170, 23 + Math.sin(air.t * 4) * 2, 0.38);
+          firelight(r, ctx, air);
         }
-        if (own('house'))
-          for (let j = 0; j < 5; j++)
-            oval(287 + Math.sin(time + j) * 3, 32 - j * 5 + bob, 2 + j, 2, 18);
+        if (own('house')) yard(r, ctx, home, air, snow.age, dist(p, home) < 24);
         if (own('windmill')) {
           r(415, 155, 5, 40, 2);
           for (let i = 0; i < 4; i++) {
@@ -1543,13 +2156,14 @@ export function IslandView({
             ctx.restore();
           }
         }
-        for (let j = 0; j < 11; j++) {
-          const u = 74 + j * 34 + Math.cos(time + j) * 9,
-            v = 121 + Math.sin(time * 0.6 + j) * 65;
-          r(u, v, 1, 3, 1);
-          r(u - 2, v + bob, 2, 2, 15);
-          r(u + 1, v + bob, 2, 2, 12);
-        }
+        if (!winter && air.animals && minutes < dusk && sky !== 2)
+          for (let j = 0; j < 11; j++) {
+            const u = 74 + j * 34 + Math.cos(time + j) * 9,
+              v = 121 + Math.sin(time * 0.6 + j) * 65;
+            r(u, v, 1, 3, 1);
+            r(u - 2, v + bob, 2, 2, 15);
+            r(u + 1, v + bob, 2, 2, 12);
+          }
         if (own('light')) {
           ctx.globalAlpha = 0.25;
           for (let j = 0; j < 85; j++)
@@ -1570,6 +2184,33 @@ export function IslandView({
           r(x - 7, y - 2, 3, 5, 13);
           r(x + 3, y - 1, 1, 1, 0);
         }
+      if (!map && !zoom) {
+        const wet = p.y > (rim(p.x) ?? bottom) - 3;
+        if (wet) {
+          ctx.globalAlpha = 0.48;
+          oval(p.x, p.y + 1, 10 + Math.sin(time * 4), 2, 53);
+          ctx.globalAlpha = 1;
+          if (moving && fxOn)
+            for (const d of [-1, 1])
+              r(p.x + d * 7, p.y - 2 + Math.sin(time * 14 + d) * 2, 2, 1, 35);
+        }
+        if (jump.current) {
+          ctx.globalAlpha = 0.34;
+          oval(p.x, p.y, 5, 2, 0);
+          ctx.globalAlpha = 1;
+        }
+        if (impact < 0.4 && fxOn)
+          for (let i = 0; i < 10; i++) {
+            const u = landed.current.x + Math.cos(i * 2.3) * (6 + 34 * impact);
+            const v =
+              landed.current.y +
+              Math.sin(i * 2.3) * 2 -
+              Math.sin(impact * 7) * (3 + (i % 4));
+            ctx.globalAlpha = 1 - impact * 2.5;
+            r(u, v, 2, 2, winter ? 33 : sky ? 13 : 9);
+            ctx.globalAlpha = 1;
+          }
+      }
       if (sea) boat(p.x, p.y + bob);
       if (!sea || action) {
         ctx.save();
@@ -1577,14 +2218,40 @@ export function IslandView({
           Math.round(p.x),
           Math.round(p.y - altitude) + (sea ? bob - 4 : 0),
         );
-        ctx.scale(face.current, 1);
-        if (!sea) oval(0, 0, 7, 2, 4);
+        ctx.scale(pose.face === 'side' || action ? face.current : 1, 1);
+        if (winter && !map && !busy && !pose.riding && !jump.current)
+          ctx.translate(0, Math.round(depth(snow, p.x, p.y) * 2));
+        if (rideState.current) {
+          r(-1, -37, 3, 30, 1);
+          r(-7, -30, 15, 3, 3);
+          r(-4, -39, 9, 5, 0);
+          r(-2, -38, 5, 3, 12);
+        } else if (!sea && !jump.current) {
+          ctx.globalAlpha = 0.35;
+          oval(0, 0, 8, 2, 0);
+          ctx.globalAlpha = 1;
+          oval(0, 0, 5, 1, 4);
+        }
         if (slope && len && !busy) ctx.transform(1, 0, -slope * 0.16, 1, 0, 0);
-        const stride = len
-          ? Math.round(Math.sin(walkDistance.current * 0.28) * 2)
+        const stride = moving
+          ? Math.round(Math.sin((pose.step * Math.PI) / 4) * 2)
           : 0;
-        if (len && altitude > 0) ctx.translate(0, -Math.abs(stride) * 0.5);
-        actor(r, action, t, stride, own('coat'), own('tie'), prefs);
+        // Rasterize the complete sprite before scaling to keep the pixel edges crisp.
+        pixels.clearRect(-64, -92, 160, 128);
+        c = pixels;
+        actor(
+          r,
+          action,
+          t,
+          stride,
+          own('coat'),
+          own('tie'),
+          prefs,
+          action ? { ...still, face: 'side' } : pose,
+        );
+        c = ctx;
+        ctx.scale(actorScale, actorScale);
+        ctx.drawImage(sprite, -64, -92);
         ctx.restore();
       }
       if (!map && !cover && own('rescue') && prefs.follow !== false && !busy) {
@@ -1593,8 +2260,17 @@ export function IslandView({
           Math.round(p.x - face.current * 24),
           Math.round(p.y + 3 - lift(p.x - face.current * 24, p.y + 3)),
         );
-        ctx.scale(face.current, 1);
-        actor(r, undefined, 0, len ? -bob : 0, true, true);
+        ctx.scale(face.current * 0.78, 0.78);
+        actor(
+          r,
+          undefined,
+          0,
+          len ? -bob : 0,
+          true,
+          true,
+          { shirt: 23, hair: 2 },
+          { ...pose, step: moving ? (pose.step + 2) % 8 : -1 },
+        );
         r(-6, -23, 11, 5, 16);
         r(-7, -19, 14, 2, 11);
         r(4, -7, 5, 6, 12);
@@ -1606,7 +2282,7 @@ export function IslandView({
         // Only redraw foreground pixels that intersect the moving actors.
         const subjects = [
           p,
-          { x: 160 + Math.sin(time) * 11, y: 145 },
+          ...(air.animals ? wildlife.current : []),
           { x: 275 + Math.sin(time * 0.72) * 14, y: 244 },
         ];
         if (own('rescue') && prefs.follow !== false)
@@ -1618,17 +2294,54 @@ export function IslandView({
             )
           )
             continue;
-          ctx.globalAlpha =
-            Math.abs(a.x - p.x) < 22 && p.y < a.y && a.y - p.y < 50 ? 0.48 : 1;
-          crown(a.x, a.y, a.i);
-          ctx.globalAlpha = 1;
+          if (Math.abs(a.x - p.x) < 28 && p.y < a.y && a.y - p.y < 53) {
+            // Composite the whole crown once. Repeated translucent bands hide the sprite.
+            leaves.setTransform(1, 0, 0, 1, 0, 0);
+            leaves.clearRect(0, 0, 72, 82);
+            leaves.translate(36 - Math.round(a.x), 68 - Math.round(a.y));
+            c = leaves;
+            crown(a.x, a.y, a.i);
+            c = ctx;
+            ctx.globalAlpha = 0.17;
+            ctx.drawImage(canopy, Math.round(a.x) - 36, Math.round(a.y) - 68);
+            ctx.globalAlpha = 1;
+          } else crown(a.x, a.y, a.i);
         }
       }
+      if (!map && !busy && !zoom && fxOn)
+        exhale(r, ctx, pose, p.x, p.y - altitude, face.current, own('coat'));
+      if (mist) ctx.drawImage(mist, -1040, -990);
+      if (owl && !zoom && !busy)
+        owlFlight(
+          ctx,
+          r,
+          owl,
+          p.x,
+          p.y - altitude,
+          air.t,
+          moving ? face.current : 0,
+          pose.idle,
+        );
       if (player.current) {
         player.current.style.left = ((p.x - cx) / w) * 100 + '%';
-        player.current.style.top = ((p.y - altitude - cy - 26) / h) * 100 + '%';
+        player.current.style.top =
+          ((p.y - altitude - cy - Math.round(25 * actorScale) - 3) / h) * 100 +
+          '%';
       }
-      if (target) {
+      if (target && !photo) {
+        if (!zoom && !busy && prefs.route !== false) {
+          const distance = dist(p, target);
+          for (let k = 12; k < distance - 8; k += 11) {
+            const f = k / distance,
+              u = p.x + (target.x - p.x) * f,
+              v = p.y + (target.y - p.y) * f;
+            if (u < cx || u > cx + w || v < cy || v > cy + h) continue;
+            ctx.globalAlpha = 0.68 + 0.22 * Math.sin(k * 0.17 - air.t * 4);
+            r(u - 1, v - lift(u, v) - 1, 3, 3, 38);
+            r(u, v - lift(u, v) - 1, 2, 2, 47);
+          }
+          ctx.globalAlpha = 1;
+        }
         const x = target.x,
           y = target.y - lift(x, target.y) + bob - 14;
         oval(x, target.y - lift(x, target.y), 5, 2, 4);
@@ -1661,45 +2374,73 @@ export function IslandView({
           r(p.x - 8 + 3 * i, p.y - ((time * 19 + i * 3) % 5), 2, 1, 14);
       }
       if (!map || sea) {
-        ctx.globalAlpha = sky === 2 ? 0.28 : s.turn >= 9 ? 0.22 : 0;
-        r(cx, cy, w, h, 0);
-        ctx.globalAlpha = 1;
-        if (!map && season.season !== 1 && prefs.particles !== false) {
-          for (let j = 0; j < (winter ? 135 : 42); j++) {
+        if (prefs.lightCycle !== false) {
+          const lamps: Pt[] = [];
+          if (!map) {
+            if (own('fire')) lamps.push({ x: 240, y: 169 });
+            if (own('light')) lamps.push({ x: 154, y: 19 });
+            if (own('house'))
+              lamps.push(
+                { x: home.x - 22, y: home.y - 19 },
+                { x: home.x + 20, y: home.y - 19 },
+              );
+            if (own('path') || own('house'))
+              for (let j = 0; j < 4; j++)
+                lamps.push({
+                  x: 242 + 41 * (j % 2),
+                  y: 118 + Math.floor(j / 2) * 34,
+                });
+          }
+          light(
+            r,
+            ctx,
+            pal,
+            area,
+            { x: p.x, y: p.y - altitude },
+            air,
+            lamps,
+            own('lantern') && !sea && !zoom,
+          );
+        }
+        if (!map && season.season !== 1 && fxOn && !zoom) {
+          for (let j = 0; j < (winter ? 85 + sky * 36 : 42); j++) {
             const x =
               cx +
               ((rand(j) * w +
-                time * (winter ? 8 : 14) +
+                time * ((winter ? 7 : 14) + sky * 15) * (1 + (j % 3) * 0.32) +
                 Math.sin(time + j) * 7) %
                 w);
-            const y = cy + ((rand(j + 78) * h + time * (winter ? 26 : 13)) % h);
+            const y =
+              cy +
+              ((rand(j + 78) * h +
+                time * (winter ? 14 + (j % 5) * 5 : 9 + (j % 3) * 4)) %
+                h);
             r(
               x,
               y,
               1 + (j % 2),
-              winter ? 2 : 1,
-              winter ? 15 : season.season === 2 ? 21 : 26,
+              winter ? 1 + (j % 2) : 1,
+              winter ? (j % 3 ? 35 : 31) : season.season === 2 ? 21 : 26,
             );
           }
         }
-        if (sky && !winter && prefs.particles !== false)
+        if (sky && !winter && fxOn && !zoom)
           for (let i = 0; i < 110; i++) {
             const x = cx + ((rand(i) * w + time * sky * 74) % w),
               y = cy + ((rand(i + 9) * h + time * 180) % h);
             r(x, y, 1, 4, 14);
             if (sky === 2) r(x + 1, y + 4, 2, 4, 14);
+            if (i % 3 === 0) {
+              const f = (air.t * 2 + rand(i)) % 1;
+              ctx.globalAlpha = (1 - f) * 0.65;
+              r(cx + rand(i) * w - 4 * f, cy + rand(i + 3) * h, 9 * f, 1, 34);
+              ctx.globalAlpha = 1;
+            }
           }
       }
       const age = (now - fx.current) / 700;
-      if (age < 1)
-        for (let j = 0; j < 14; j++)
-          r(
-            p.x + Math.sin(j * 7) * age * 20,
-            p.y - 11 - age * 31 + Math.cos(j) * 10,
-            2,
-            2,
-            12,
-          );
+      if (age < 1 && fxOn)
+        shower(r, { x: p.x, y: p.y - altitude }, age, s.right);
       if (entering && now - startAt < 300) {
         ctx.globalAlpha = 1 - (now - startAt) / 300;
         r(cx, cy, w, h, 0);
@@ -1714,13 +2455,23 @@ export function IslandView({
       if (!cover && !busy && !paused && !edit)
         for (const id of pins) {
           const a = spots[id],
-            focus = id === goal;
+            focus = id === goal,
+            offset = id === 'beach' && !own('bottle') ? 25 : 35;
           const x = clamp(a.x, cx + 12, cx + w - 13),
-            y = clamp(a.y - lift(a.x, a.y) - 39 + bob, cy + 12, cy + h - 12);
-          if (!focus && prefs.hints === false) continue;
+            y = clamp(
+              a.y - lift(a.x, a.y) - offset + bob,
+              cy + 13,
+              cy + h - 15,
+            );
           if (
             !focus &&
-            (x !== a.x || Math.abs(y - a.y + lift(a.x, a.y) + 39) > 3)
+            (prefs.hints === false ||
+              (id.startsWith('lens-') && dist(a, p) > 34))
+          )
+            continue;
+          if (
+            !focus &&
+            (x !== a.x || Math.abs(y - a.y + lift(a.x, a.y) + offset - bob) > 3)
           )
             continue;
           if (!focus && dist(a, p) > 31) {
@@ -1734,7 +2485,11 @@ export function IslandView({
           oval(x, y, focus ? 6 : 4, focus ? 6 : 4, focus ? 12 : 15);
           r(x - 1, y - 3, 2, 4, 0);
           r(x - 1, y + 2, 2, 1, 0);
-          if (!current && (focus || dist(a, p) < 25)) {
+          if (
+            !current &&
+            (zoom || dist(a, p) < 25) &&
+            (id !== 'beach' || own('bottle'))
+          ) {
             if (badge.current && (!title || focus)) {
               title = a.name;
               badge.current.style.left =
@@ -1757,27 +2512,72 @@ export function IslandView({
     window.addEventListener('keydown', key);
     window.addEventListener('keyup', up);
     window.addEventListener('blur', clear);
-    el.addEventListener('pointerdown', tap);
+    const points = touches.current;
+    function down(e: PointerEvent) {
+      if (cover || paused || busy) return;
+      if (e.pointerType === 'mouse') {
+        tap(e);
+        return;
+      }
+      el.setPointerCapture(e.pointerId);
+      points.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (points.size === 1) ignoreTap.current = false;
+      else {
+        ignoreTap.current = true;
+        const [a, b] = points.values();
+        pinch.current = dist(a, b);
+      }
+    }
+    function move(e: PointerEvent) {
+      if (!points.has(e.pointerId)) return;
+      if (points.size === 1 && dist(points.get(e.pointerId), e) > 12)
+        ignoreTap.current = true;
+      if (points.size !== 2 || zoom) return;
+      points.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const [a, b] = points.values(),
+        gap = dist(a, b);
+      if (gap > 12 && pinch.current > 12) {
+        const scale = pinch.current / gap;
+        adjust((v) => clamp(v * scale, 0.66, 1.48));
+      }
+      pinch.current = gap;
+    }
+    function release(e: PointerEvent) {
+      if (
+        points.delete(e.pointerId) &&
+        !ignoreTap.current &&
+        e.type === 'pointerup'
+      )
+        tap(e);
+    }
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointercancel', release);
     return () => {
-      if (target && !locked && !busy && !paused)
+      if (target && !locked && !busy && !paused && !current)
         journey.current = { target, auto, queue: bridgeRoute };
       cancelAnimationFrame(frame);
       window.removeEventListener('keydown', key);
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', clear);
-      el.removeEventListener('pointerdown', tap);
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', release);
+      el.removeEventListener('pointercancel', release);
     };
   });
   return (
-    <div className="isle-stage">
+    <div className="isle-stage" data-overview={zoom}>
       <canvas
         ref={ref}
         width={view}
-        height={Math.round((view * 9) / 16)}
+        height={Math.round(view / (cover || zoom ? 16 / 9 : ratio))}
         className="block w-full cursor-crosshair"
-        style={{ imageRendering: 'pixelated', touchAction: 'manipulation' }}
+        style={{ imageRendering: 'pixelated', touchAction: 'none' }}
       />
       {!cover &&
+        !photo &&
         !zoom &&
         !action &&
         !current &&
@@ -1787,7 +2587,7 @@ export function IslandView({
             {prefs.hero?.trim() || translate('Kai', '岚')}
           </span>
         )}
-      {!cover && !current && !paused && !edit && !zoom && !action && (
+      {!cover && !photo && !current && !paused && !edit && !zoom && !action && (
         <span className="isle-height" ref={meter} />
       )}
       <span className="isle-label" ref={badge} />

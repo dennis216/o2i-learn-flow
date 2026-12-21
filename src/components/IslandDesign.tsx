@@ -1,10 +1,20 @@
+import { still, type Facing } from './islandWalker';
+import { cue, enableIslandSound } from './islandAudio';
 import { useEffect, useRef, useState } from 'react';
 import type { IslandStyle } from '@/lib/island';
 import { stamp, names } from '@/lib/islandDecor';
 import { actor } from './islandPixels';
 import { useLanguage } from '@/contexts/LanguageContext';
 const colors = [12, 20, 11, 25, 23, 15];
-function Icon({ id, style }: { id?: number; style?: IslandStyle }) {
+function Icon({
+  id,
+  style,
+  angle = 0,
+}: {
+  id?: number;
+  style?: IslandStyle;
+  angle?: number;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const el = ref.current,
@@ -19,12 +29,32 @@ function Icon({ id, style }: { id?: number; style?: IslandStyle }) {
     };
     c.clearRect(0, 0, 32, 32);
     if (style) {
-      c.save();
-      c.translate(16, 27);
-      actor(paint, undefined, 0, 0, false, false, style);
-      c.restore();
+      const face: Facing = (['down', 'side', 'up', 'side'] as const)[angle];
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const animate = () => {
+        const seconds = performance.now() / 1000;
+        c.clearRect(0, 0, 32, 32);
+        c.save();
+        c.translate(16, 27);
+        c.scale(angle === 3 ? -1 : 1, 1);
+        actor(paint, undefined, 0, 0, false, false, style, {
+          ...still,
+          face,
+          seconds,
+          reduced,
+          step: reduced
+            ? -1
+            : Math.floor(seconds * [7, 10, 14][style.speed ?? 1]) % 8,
+        });
+        c.restore();
+      };
+      animate();
+      if (!reduced) {
+        const timer = window.setInterval(animate, 65);
+        return () => window.clearInterval(timer);
+      }
     } else stamp(paint, id, 16, 26, 3);
-  }, [id, style]);
+  }, [id, style, angle]);
   return <canvas aria-hidden="true" width="32" height="32" ref={ref} />;
 }
 export function Wardrobe({
@@ -35,6 +65,7 @@ export function Wardrobe({
   save: (v: IslandStyle) => void;
 }) {
   const { t } = useLanguage();
+  const [angle, turn] = useState(0);
   const swatches = [
     t('Golden', '金黄'),
     t('Ember', '橘红'),
@@ -46,6 +77,8 @@ export function Wardrobe({
   const options = [
     ['hat', t('Hat', '帽子'), 12],
     ['shirt', t('Jacket', '上衣'), 20],
+    ['necker', t('Scarf', '围巾'), 20],
+    ['hair', t('Hair', '头发'), 12],
     ['roof', t('Cabin roof', '屋顶'), 20],
     ['rug', t('Cabin rug', '地毯'), 20],
     ['pointer', t('Destination arrow', '指路箭头'), 12],
@@ -63,6 +96,15 @@ export function Wardrobe({
     ],
   ] as const;
   const ticks = [
+    ['route', t('Dotted walking path', '行走路线虚线')],
+    ['smooth', t('Soft camera follow', '平滑跟随镜头')],
+    ['pack', t('Wear satchel', '背上挎包')],
+    ['idle', t('Idle gestures', '待机小动作')],
+    ['tracks', t('Footprints', '脚印')],
+    ['wildlife', t('Wild visitors', '野生小动物')],
+    ['shadows', t('Cast shadows', '投影')],
+    ['waves', t('Animated surf', '海浪动画')],
+    ['lightCycle', t('Changing daylight', '日照变化')],
     ['showName', t('Show name', '显示名字')],
     ['particles', t('Show particles', '飘雪与落叶')],
     ['follow', t('Follow me after rescue', '获救后让澄跟随')],
@@ -72,7 +114,14 @@ export function Wardrobe({
   return (
     <div className="isle-style">
       <div className="flex items-center gap-3">
-        <Icon style={style} />
+        <button
+          className="isle-outfit"
+          aria-label={t('Turn around', '转身预览')}
+          title={t('Turn around', '转身预览')}
+          onClick={() => turn((angle + 1) % 4)}
+        >
+          <Icon style={style} angle={angle} />↻
+        </button>
         <label>
           {t('Island name', '岛名')}
           <input
@@ -105,16 +154,31 @@ export function Wardrobe({
       {options.map(([key, label, d]) => (
         <div key={key} className="isle-chips">
           <span>{label}</span>
+          {(key === 'hair' || key === 'necker') && (
+            <button
+              title={t('Original color', '原色')}
+              aria-pressed={style[key] === undefined}
+              onClick={() => save({ ...style, [key]: undefined })}
+            >
+              ↺
+            </button>
+          )}
           {colors.map((n, i) => (
             <button
               key={n}
               className={'ink-' + n}
-              aria-pressed={(style[key] ?? d) === n}
+              aria-pressed={
+                (style[key] ??
+                  (key === 'hair' ? 0 : key === 'necker' ? 19 : d)) === n
+              }
               title={label + ' · ' + swatches[i]}
               onClick={() =>
                 save({
                   ...style,
-                  [key]: n,
+                  [key]:
+                    style[key] === n && (key === 'hair' || key === 'necker')
+                      ? undefined
+                      : n,
                   ...(key === 'hat' ? { wearHat: true } : {}),
                 })
               }
@@ -138,6 +202,20 @@ export function Wardrobe({
           </select>
         </label>
       ))}
+      <label>
+        <input
+          type="checkbox"
+          checked={!!style.sounds}
+          onChange={(e) => {
+            if (e.target.checked) {
+              enableIslandSound();
+              cue('start');
+            }
+            save({ ...style, sounds: e.target.checked });
+          }}
+        />{' '}
+        {t('Footsteps and action sounds', '脚步与动作音效')}
+      </label>
       {ticks.map(([key, label]) => (
         <label className="block" key={key}>
           <input
@@ -156,6 +234,8 @@ export function Wardrobe({
             hero: style.hero,
             quizWidth: style.quizWidth,
             quizHeight: style.quizHeight,
+            padWidth: style.padWidth,
+            padHeight: style.padHeight,
           })
         }
       >

@@ -1,293 +1,354 @@
-import { useState, useEffect, useRef } from 'react';
+import { verifyStep } from '@/lib/islandGuide';
+import { formula } from '@/lib/islandWording';
+import { useLayoutEffect, useEffect, useRef, useState } from 'react';
 import katex from 'katex';
-import {
-  BookOpen,
-  Check,
-  Lightbulb,
-  ChevronRight,
-  RotateCcw,
-  Feather,
-  X,
-} from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { subjects, exercise, levels } from '@/lib/islandMath';
-import IslandScratch from './IslandScratch';
+import { subjects, levels } from '@/lib/islandMath';
+import IslandScratch, { ResizeGrip } from './IslandScratch';
 import type { Job, IslandStyle } from '@/lib/island';
+import type { IslandCard } from '@/lib/islandBank';
 
-function Formula({ source }: { source: string }) {
+function typeset(source: string) {
+  if (/\\[([]|\$/.test(source)) return source;
+  // Some of the published multiple choice distractors use Unicode math.
+  const supers = '⁰¹²³⁴⁵⁶⁷⁸⁹⁻ˣʸᵉᵇ',
+    subs = '₀₁₂₃₄₅₆₇₈₉ₐ';
+  const tex = source
+    .replace(
+      /[⁰¹²³⁴⁵⁶⁷⁸⁹⁻ˣʸᵉᵇ]+/gu,
+      (s) =>
+        '^{' +
+        [...s].map((c) => '0123456789-xyeb'[supers.indexOf(c)]).join('') +
+        '}',
+    )
+    .replace(
+      /[₀₁₂₃₄₅₆₇₈₉ₐ]+/gu,
+      (s) =>
+        '_{' + [...s].map((c) => '0123456789a'[subs.indexOf(c)]).join('') + '}',
+    )
+    .replace(/\^\(([^()]*)\)/g, '^{$1}')
+    .replace(/√\(([^()]+)\)/g, '\\sqrt{$1}')
+    .replace(/√(\d+|[a-z])/g, '\\sqrt{$1}')
+    .replace(/∄/g, '\\nexists ')
+    .replace(/%/g, '\\%')
+    .replace(/−/g, '-')
+    .replace(/°/g, '^{\\circ}')
+    .replace(/·/g, '\\cdot ')
+    .replace(/\b(arctan|sin|cos|log|ln|det|min|max)(?![a-z])/gi, '\\$1 ');
   return (
-    <div
-      className="overflow-x-auto py-1"
-      dangerouslySetInnerHTML={{
-        __html: katex.renderToString(source, {
-          displayMode: true,
-          throwOnError: false,
-          trust: false,
-        }),
-      }}
-    />
+    '\\(' +
+    tex.replace(/[\u3400-\u9fff]+|[A-Za-z]{3,}(?: [A-Za-z]+)*/gu, (w, i) =>
+      tex[i - 1] === '\\' ? w : '\\text{' + w + '}',
+    ) +
+    '\\)'
+  );
+}
+function MathLine({
+  text,
+  choice = false,
+}: {
+  text: string;
+  choice?: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const fit = () => {
+      for (const part of el.querySelectorAll<HTMLElement>('.isle-tex')) {
+        part.style.fontSize = '';
+        if (part.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0)
+          part.style.fontSize = (el.clientWidth - 3) / part.scrollWidth + 'em';
+      }
+    };
+    let last = -1;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth !== last) {
+        last = el.clientWidth;
+        fit();
+      }
+    });
+    observer.observe(el);
+    fit();
+    document.fonts?.ready.then(() => {
+      if (el.isConnected) fit();
+    });
+    return () => observer.disconnect();
+  }, [text]);
+  text = choice ? typeset(text) : text;
+
+  return (
+    <div ref={ref} className="isle-equation">
+      {text
+        .split(/(\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\$[^$]+\$)/g)
+        .map((part, i) =>
+          i % 2 ? (
+            <span
+              className="isle-tex"
+              key={i}
+              dangerouslySetInnerHTML={{
+                __html: katex.renderToString(
+                  part.startsWith('$') ? part.slice(1, -1) : part.slice(2, -2),
+                  {
+                    throwOnError: false,
+                    strict: false,
+                    trust: false,
+                    maxExpand: 300,
+                    maxSize: 12,
+                  },
+                ),
+              }}
+            />
+          ) : (
+            part
+          ),
+        )}
+    </div>
   );
 }
 export default function IslandChallenge({
   course,
+  level,
   size,
   resize,
   draftKey,
-  level,
   job,
-  seed,
+  card: slot,
   finish,
   miss,
-  retry,
 }: {
   course: number;
-  size: IslandStyle;
-  resize: (change: IslandStyle) => void;
-  draftKey: string;
   level: number;
+  size: IslandStyle;
+  resize: (v: IslandStyle) => void;
+  draftKey: string;
   job: Job;
-  seed: number;
-  finish: () => void;
-  miss: () => void;
-  retry: () => void;
+  card: IslandCard;
+  finish: (q: IslandCard) => void;
+  miss: (q: IslandCard) => void;
 }) {
   const { t } = useLanguage();
-  // A tap or a number key only marks a choice; Enter, the confirm button or a
-  // second tap on the same choice submits it. Letters are left to walking
-  // (A and D move the player), so a stray key never answers the question.
-  const [picked, choose] = useState<number | null>(null),
-    [marked, mark] = useState<number | null>(null),
-    [help, hint] = useState(level === 0);
-  const opened = useRef(Date.now());
-  const q = exercise(t, course, job.topic, seed, level, job.field),
-    page = q;
-  const prompts = [
-    t(
-      'Break the seal with the value of this expression.',
-      '算出封蜡上的数值，打开瓶塞。',
-    ),
-    t(
-      'The sample doubles every season. How many rings are marked?',
-      '样本标记每季翻倍，共有几道？',
-    ),
-    t(
-      'Tree growth has rate 2x. Find total growth.',
-      '树木生长速率为 2x，求总生长量。',
-    ),
-    t(
-      'Each layer is half as thick. Find total thickness.',
-      '每层厚度减半，求总厚度。',
-    ),
-    t('Find the vertical reach of the wheel blade.', '求水轮叶片的竖直分量。'),
-    t('Find the blade speed after three seconds.', '求第 3 秒时叶片的速度。'),
-    t('Find the squared speed of the blade tip.', '求叶尖速率的平方。'),
-    t('Use the shadow model to read the dial.', '用影长模型读出日晷刻度。'),
-    t('Use the rock profile to calibrate the drill.', '用岩面曲线校准钻头。'),
-    t('Decode the weather vane signal.', '解读风向标信号。'),
-    t('Use the river curve to plot your route.', '根据河道曲线规划路线。'),
-    t('Use the harvest model to price the shells.', '用收成模型给贝壳定价。'),
-  ];
-  const prompt =
-    q.data?.prompt ??
-    (job.id === 'bottle'
-      ? prompts[0]
-      : course < 3 && job.id.startsWith('study')
-        ? prompts[job.topic < 2 ? 1 + job.topic * 3 + course : job.topic + 5]
-        : '');
+  const [picked, choose] = useState<number | null>(null);
+  const [issued, setCard] = useState<IslandCard | null>(null),
+    [error, report] = useState(false),
+    [waiting, wait] = useState(false),
+    [retry, again] = useState(0);
+  const card = slot?.live ? issued : slot;
+  const pending = useRef(false),
+    alive = useRef(true);
+  useEffect(() => {
+    let open = true;
+    alive.current = true;
+    if (slot?.live)
+      slot.live.draw().then(
+        (v) => {
+          if (open) setCard(v);
+        },
+        () => {
+          if (open) report(true);
+        },
+      );
+    return () => {
+      open = false;
+      alive.current = false;
+    };
+  }, [slot, retry]);
+  async function submit(i: number) {
+    if (pending.current || !card || picked !== null) return;
+    pending.current = true;
+    report(false);
+    try {
+      let done = card;
+      if (card.judge) {
+        wait(true);
+        const result = await card.judge(i);
+        if (!alive.current) return;
+        i = result.selected;
+        done = {
+          ...card,
+          correct: result.correct,
+          solution: result.solution,
+          judge: undefined,
+        };
+        setCard(done);
+      }
+      choose(i);
+      if (i !== done.correct) miss(done);
+    } catch {
+      if (alive.current) report(true);
+    } finally {
+      pending.current = false;
+      if (alive.current) wait(false);
+    }
+  }
+  const feedback = useRef<HTMLDivElement>(null);
   const checked = picked !== null,
-    good = picked === q.answer;
-  const label = [
-    t('Growth and accumulation', '生长与累积'),
-    t('Angles and motion', '角度与运动'),
-    t('Functions and change', '函数与变化'),
-    t('Design and extrema', '设计与最值'),
-    t('Signals and patterns', '信号与规律'),
-    t('Paths and slopes', '轨迹与斜率'),
-    t('Output and revenue', '产量与收益'),
-  ][job.topic];
-  function submit(x: number | null) {
-    if (checked || x === null) return;
-    choose(x);
-    if (x !== q.answer) miss();
-  }
-  function select(x: number) {
-    if (checked) return;
-    if (marked === x) submit(x);
-    else mark(x);
-  }
+    good = picked === card?.correct;
+  useEffect(() => {
+    if (checked) feedback.current?.scrollIntoView({ block: 'nearest' });
+    else feedback.current?.closest('.isle-dialog')?.scrollTo({ top: 0 });
+  }, [checked]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (
-        checked ||
-        Date.now() - opened.current < 400 ||
-        (e.target instanceof HTMLElement &&
-          e.target.closest('input,textarea,select,button,[contenteditable]')) ||
-        e.metaKey ||
         e.ctrlKey ||
+        e.metaKey ||
         e.altKey ||
-        e.repeat
+        e.repeat ||
+        checked ||
+        !card ||
+        (e.target instanceof HTMLElement &&
+          e.target.closest('textarea,input,select,[contenteditable]'))
       )
         return;
-      const i = '1234'.indexOf(e.key);
-      if (i >= 0) {
+      const i = 'abcde'.indexOf(e.key.toLowerCase());
+      if (i >= 0 && i < card.choices.length) {
         e.preventDefault();
-        mark(q.options[i]);
-      } else if (e.key === 'Enter' && marked !== null) {
-        e.preventDefault();
-        submit(marked);
+        void submit(i);
       }
     }
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   });
+  if (!card && slot?.live)
+    return error ? (
+      <button
+        className="isle-action"
+        onClick={() => {
+          report(false);
+          again((n) => n + 1);
+        }}
+      >
+        {t('Question unavailable. Retry', '暂时无法取题，点此重试')}
+      </button>
+    ) : (
+      <p>{t('Loading…', '加载中…')}</p>
+    );
+  if (!card)
+    return (
+      <p>
+        {t(
+          'No matching site question. Load the course file before continuing.',
+          '没有匹配的站内原题，请先载入课程文件。',
+        )}
+      </p>
+    );
+  const rule =
+    card.skill === '1.5' && card.stem.includes('\\frac')
+      ? '\\lim \\frac{f}{g}=\\frac{\\lim f}{\\lim g},\\quad\\lim g\\ne 0'
+      : card.skill === '1.6' && card.stem.includes('x+5')
+        ? '\\frac{1}{a}-\\frac{1}{b}=\\frac{b-a}{ab}'
+        : card.skill === '1.6' && card.stem.includes('sqrt')
+          ? '(a-b)(a+b)=a^2-b^2'
+          : formula(card.formulaKey || card.skill || '');
   return (
-    <div className="isle-quiz">
-      <div className="isle-ask">
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <BookOpen size={17} />
-          {subjects(t)[course]} · {levels(t)[level]}{' '}
-          {course < 3 && !q.data ? ' · ' + label : ''}
-        </div>
-        <IslandScratch size={size} resize={resize} draftKey={draftKey} />
-        <div className="isle-paper">
-          <p className="text-sm leading-5">
-            {q.data
-              ? q.data.unit
-              : job.id === 'bottle'
-                ? t(
-                    'The cork is locked. The number on the seal is the key.',
-                    '瓶塞被锁住了，封蜡上刻着一道算式。',
-                  )
-                : job.id.startsWith('study')
-                  ? t(
-                      'Use the field reading to restore this beacon.',
-                      '从记录中算出信标的读数，就能让它重新亮起。',
-                    )
-                  : t(
-                      'A number is missing from the field notes. Find it to complete this task.',
-                      '手札里被雨水抹掉了一个数。算出它，补全这条记录。',
-                    )}
-          </p>
-          {!prompt && (
-            <p className="text-sm leading-5">
-              {course === 4
-                ? t(
-                    'Identify the given lengths and the quantity you need before calculating.',
-                    '先区分已知量与待求量，再选用相应的几何公式。',
-                  )
-                : course === 5
-                  ? t(
-                      'Check what the symbol asks for before combining the data.',
-                      '先看题目要求哪种统计量，再处理数据。',
-                    )
-                  : t(
-                      'Mark the known values on your scratchpad. Which rule connects them?',
-                      '在草稿纸上写下已知量，想想哪个公式能把它们联系起来。',
-                    )}
-            </p>
-          )}
-          {prompt && (
-            <p className="text-sm text-center font-semibold">{prompt}</p>
-          )}
-          <Formula
-            source={page.problem + (q.transform ? ' = u' : ' = \\; ?')}
+    <div className="space-y-3">
+      <ResizeGrip resize={resize} />
+      <small>
+        {subjects(t)[course]} · {t('Unit', '单元')} {card.unit} ·{' '}
+        {levels(t)[card.level ?? level]}
+      </small>
+      <IslandScratch size={size} resize={resize} draftKey={draftKey} />
+      <div className="isle-parchment" data-letter={job.id === 'bottle'}>
+        <small>
+          {job.id === 'bottle'
+            ? t('From the bottle · East Reef', '瓶中信 · 东礁')
+            : t('Keeper’s field notes', '守塔手记')}
+        </small>
+        <MathLine text={card.stem} />
+        {card.image && (
+          <img
+            src={card.image}
+            referrerPolicy="no-referrer"
+            alt={t('Question diagram', '题目配图')}
+            className="max-w-full mx-auto"
           />
-          {q.transform && (
+        )}
+        <small>{card.source}</small>
+      </div>
+      <details className="isle-hint">
+        <summary>
+          {t('Topic and formulas', '知识点与公式提示')} ·{' '}
+          {card.skill || card.source}
+        </summary>
+        {rule && <MathLine text={'\\(' + rule + '\\)'} />}
+        {!rule && <p>{verifyStep(card.formulaKey || card.skill || '', t)}</p>}
+      </details>
+      <div className="grid gap-2">
+        {card.choices.map((value, i) => (
+          <button
+            key={i}
+            className="isle-option"
+            disabled={checked || waiting}
+            data-result={
+              checked && i === card.correct
+                ? 'right'
+                : picked === i
+                  ? 'miss'
+                  : ''
+            }
+            onClick={() => {
+              void submit(i);
+            }}
+          >
+            <b>{'ABCDE'[i]}</b>
+            <MathLine text={value} choice />
+          </button>
+        ))}
+      </div>
+      {waiting && <p>{t('Checking answer…', '正在核对答案…')}</p>}
+      {error && (
+        <p role="alert">
+          {t(
+            'Could not check the answer. Try again.',
+            '暂时无法判分，请重试。',
+          )}
+        </p>
+      )}
+      {checked && (
+        <div
+          ref={feedback}
+          className="isle-notes isle-verdict space-y-2"
+          data-effect={good ? card.stem.length % 3 : 3}
+          aria-live="polite"
+        >
+          <b>
+            {good ? t('Solved', '解答正确') : t('Explanation', '错题解析')} ·{' '}
+            {t('Correct answer', '正确答案')} {'ABCDE'[card.correct]}
+          </b>
+          {!good && (
             <>
-              <p className="text-sm text-center">
-                {t(
-                  'The first value is only the input. Apply the second formula before choosing.',
-                  '第一步的结果只作输入。把它代入第二个式子，再选择答案。',
-                )}
+              <p>
+                {t('Your choice', '你的选择')} {'ABCDE'[picked]}
               </p>
-              <Formula source={q.transform + ' = ?'} />
+              <MathLine text={card.choices[picked]} choice />
             </>
           )}
-        </div>
-      </div>
-      <div className="isle-reply">
-        <div className="isle-answers grid grid-cols-2 gap-3">
-          {q.options.map((x, i) => {
-            const correct = checked && x === q.answer,
-              bad = picked === x && !correct;
-            return (
-              <button
-                key={x}
-                disabled={checked}
-                aria-pressed={!checked && marked === x}
-                data-result={correct ? 'right' : bad ? 'miss' : ''}
-                className="isle-option"
-                onClick={() => select(x)}
-              >
-                <span>{'ABCD'[i]}</span>
-                <strong>{x}</strong>
-                {correct ? <Check size={19} /> : bad ? <X size={19} /> : null}
-              </button>
-            );
-          })}
-        </div>
-        {!checked && (
+          {rule && (
+            <>
+              <h4>① {t('Key relationship', '关键关系')}</h4>
+              <MathLine text={'\\(' + rule + '\\)'} />
+            </>
+          )}
+          <h4>
+            {rule ? '②' : '①'} {t('Work it out', '解题过程')}
+          </h4>
+          <MathLine text={card.solution} />
+          <h4>
+            {rule ? '③' : '②'} {t('Check the result', '验算与易错点')}
+          </h4>
+          <p>{verifyStep(card.formulaKey || card.skill || '', t)}</p>
+          <MathLine text={card.choices[card.correct]} choice />
           <button
-            className="inline-flex gap-2 items-center text-sm font-semibold"
-            onClick={() => hint(!help)}
+            className="isle-confirm"
+            onClick={() => {
+              if (good) finish(card);
+              else choose(null);
+            }}
           >
-            <Lightbulb size={18} />
-            {help ? t('Hide hint', '收起提示') : t('Get a hint', '看看提示')}
+            {good ? job.name + ' ✓' : t('Try this question again', '重做本题')}
           </button>
-        )}
-        {(checked || help) && (
-          <div className="isle-notes" aria-live="polite">
-            {checked && (
-              <h3 className="flex items-center font-bold gap-2 mb-1">
-                <Feather size={17} />
-                {good
-                  ? t('Solved', '解答正确')
-                  : t('Review this step', '再看一步')}
-              </h3>
-            )}
-            <p className="text-sm leading-6">{page.hint}</p>
-            {checked && (
-              <Formula
-                source={
-                  page.step + ' \\quad \\Longrightarrow \\quad ' + q.answer
-                }
-              />
-            )}
-          </div>
-        )}
-        <div className="isle-submit">
-          {!checked && (
-            <button
-              className="isle-confirm"
-              disabled={marked === null}
-              onClick={() => submit(marked)}
-            >
-              {marked === null
-                ? t('Choose an answer', '先选一个答案')
-                : t('Check answer', '确认答案')}
-              <kbd>Enter</kbd>
-            </button>
-          )}
-          {checked && (
-            <button
-              className="isle-confirm"
-              onClick={() => (good ? finish() : retry())}
-            >
-              {good ? (
-                <>
-                  {job.name} ✓
-                  <ChevronRight size={19} />
-                </>
-              ) : (
-                <>
-                  <RotateCcw size={18} />
-                  {t('Retry', '换题再试')}
-                </>
-              )}
-            </button>
-          )}
         </div>
-      </div>
+      )}
     </div>
   );
 }

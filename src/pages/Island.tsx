@@ -1,3 +1,30 @@
+import { Courses, Study } from '@/components/IslandStudy';
+import {
+  loadIsland,
+  caches,
+  cacheJobs,
+  reef,
+  reefQuest,
+  recentKey as activeSlot,
+  markAnswer,
+  combined,
+} from '@/lib/islandProgress';
+import { shoreSound } from '@/components/islandAudio';
+import { GraduationCap, Hand, RotateCw } from 'lucide-react';
+import { daylight } from '@/components/islandLife';
+import { cue, enableIslandSound } from '@/components/islandAudio';
+import Harbor from '@/components/IslandHarbor';
+import { freshSnow, clearDrift } from '@/components/islandTracks';
+import {
+  islandBank,
+  readCards,
+  available,
+  deal,
+  courseUnits,
+  type Selection,
+  type IslandCard,
+} from '@/lib/islandBank';
+import PixelOwl from '@/components/PixelOwl';
 import {
   accumulate,
   fieldSites,
@@ -28,8 +55,10 @@ import {
 } from 'lucide-react';
 import { useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { Link } from 'react-router-dom';
 import {
+  fieldJobs,
+  timed,
+  remaining,
   world,
   start,
   has,
@@ -52,29 +81,30 @@ import { Paintbrush, Flag } from 'lucide-react';
 import IslandTrials from '@/components/IslandTrials';
 import { levels, subjects, assignment, pathTo } from '@/lib/islandMath';
 import { calendar, dates, chapters, narration } from '@/lib/islandCalendar';
+declare const __ISLE_FIELD_TEST__: boolean;
+const fieldTest =
+  typeof __ISLE_FIELD_TEST__ !== 'undefined' && __ISLE_FIELD_TEST__;
+const recentKey = fieldTest ? 'isle-test-active' : activeSlot;
+const prefix = fieldTest ? 'isle-test-v5-' : 'infinity-shore-v5-';
+const validSlot = (id: string) =>
+  fieldTest
+    ? /^isle-test-v5-[0-9-]+$/.test(id)
+    : /^infinity-shore-v[345]-[0-9-]+$/.test(id);
+const portraitQuery = '(max-width: 700px) and (orientation:portrait)';
 const btn = 'isle-action';
 const main = 'isle-action important';
-// The finished island, drawn behind the title screen. It keeps animating
-// (water, snow, leaves) unless the player asked for reduced motion.
-export function IslandCover({ live = false }: { live?: boolean }) {
+export function IslandCover() {
   const { t } = useLanguage();
-  const [still] = useState(
-    () => !live || matchMedia('(prefers-reduced-motion: reduce)').matches,
-  );
-  const s = useMemo(() => start(), []);
-  const season = useMemo(() => calendar(new Date()), []);
   return (
     <IslandView
-      s={s}
-      season={season}
+      s={start()}
       spots={world(t).spots}
       pins={[]}
       goal=""
       open={() => {}}
-      paused={still}
+      paused
       zoom={false}
       cover
-      coverWidth={live ? 640 : 460}
     />
   );
 }
@@ -82,52 +112,68 @@ export default function Island({
   course,
   slot,
   setup,
+  initial,
+  bank,
   rank,
   back,
 }: {
   course: number;
   slot?: string;
   setup?: number[];
+  initial?: IslandSave;
+  bank?: IslandCard[];
   rank?: number;
   back: () => void;
 }) {
   const { t } = useLanguage(),
     key = slot ?? 'infinity-shore-v3-' + course;
-  const [fold, foldGuide] = useState(false);
+  const [fold, foldGuide] = useState(!!initial?.intro);
+  const stick = useRef({ x: 0, y: 0 });
+  const [useKey, interactNow] = useState(0);
+  const [training, train] = useState<IslandCard | null>(null);
+  const [landscape, rotate] = useState(false);
+  const [arrival, notice] = useState('');
   const base = useMemo(() => world(t), [t]);
   const { items } = base;
-  const spots = useMemo(() => ({ ...base.spots, ...fieldSites(t) }), [base, t]);
+
   const [s, set] = useState<IslandSave>(() => {
-    try {
-      let save = JSON.parse(localStorage.getItem(key));
-      if (!save && slot) {
-        for (let i = 0; i < 3; i++) {
-          const old = JSON.parse(
-            localStorage.getItem('infinity-shore-v3-' + i),
-          );
-          if (
-            old?.bag &&
-            Array.isArray(old.done) &&
-            [...(old.subjects || [i])].sort().join() == setup.join() &&
-            (old.difficulty ?? 1) === rank
-          ) {
-            save = { ...old, subjects: setup, difficulty: rank };
-            break;
-          }
-        }
-      }
-      if (
-        save &&
-        Array.isArray(save.done) &&
-        save.bag &&
-        [0, 1, 2, 3].includes(save.map)
-      )
-        return save;
-    } catch {
-      /* private browsing */
-    }
+    if (initial) return initial;
     return { ...start(), subjects: setup ?? [course], difficulty: rank ?? 1 };
   });
+  const spots = useMemo(
+    () => ({
+      ...base.spots,
+      ...fieldSites(t),
+      ...Object.fromEntries(
+        reef.map((q, i) => [
+          q.id,
+          { map: 0, x: q.x, y: q.y, name: reefQuest(t)[i].name },
+        ]),
+      ),
+      ...Object.fromEntries(
+        caches.map((c) => [
+          c.key,
+          { map: 0, x: c.x, y: c.y, name: t('Keeper’s chest', '守塔人的宝箱') },
+        ]),
+      ),
+      home: s.cabinSite ? base.spots.building : base.spots.home,
+    }),
+    [base, t, s.cabinSite],
+  );
+  const [saveName, nameSave] = useState(s.fileName ?? '');
+  const [stored, confirmSave] = useState('');
+  const clock = useRef<HTMLSpanElement>(null);
+  const live = useRef<{
+    minutes: number;
+    pos?: { x: number; y: number };
+    snow: ReturnType<typeof freshSnow>;
+  }>(null);
+  if (!live.current)
+    live.current = {
+      minutes: s.minutes ?? 360,
+      pos: s.playerPos,
+      snow: structuredClone(s.snow ?? freshSnow()),
+    };
   const [brush, paint] = useState<number | null>(null);
   const [history, remember] = useState<IslandSave['designs'][]>([]);
   function decorate(id: number) {
@@ -141,7 +187,13 @@ export default function Island({
   const [date, today] = useState(() => new Date()),
     [preview, previewDate] = useState(0);
   const season = calendar(date, preview);
-  const jobs = [...base.jobs, ...seasonalJobs(t, s, season.season)];
+  const jobs = [
+    ...fieldJobs(s, base.jobs),
+    ...seasonalJobs(t, s, season.season),
+    ...cacheJobs(s, t),
+    ...reefQuest(t).filter((j) => !has(s, j.id)),
+  ].map((j) => (fieldTest ? { ...j, topic: -1, trial: undefined } : j));
+  const [ride, zip] = useState(0);
   const [hike, climb] = useState(0);
   useEffect(() => {
     const h = setInterval(() => {
@@ -155,7 +207,7 @@ export default function Island({
   const [panel, show] = useState(''),
     [zoom, scale] = useState(false),
     [focus, track] = useState(''),
-    [large, expand] = useState(false),
+    [large, expand] = useState(!!document.fullscreenElement),
     [error, warn] = useState(false);
   const [result, report] = useState(''),
     [task, pick] = useState<Job>(null);
@@ -163,14 +215,33 @@ export default function Island({
   const [action, animate] = useState<Job>(null);
   const [destination, depart] = useState<number>(null);
   const [reward, loot] = useState('');
-  const [aside, note] = useState('');
   const [filter, changeFilter] = useState(1);
   const [reviewing, revise] = useState(false);
-  const queue = s.review || [],
+  const [recall, retain] = useState<IslandCard[]>([]);
+  const queue = (s.review || []).filter(
+      (a) =>
+        !a.questionId.startsWith('issue-') ||
+        recall.some((x) => x.id === a.questionId),
+    ),
     activeReview = reviewing ? queue[0] : null;
-  const subject = activeReview?.course ?? assignment(s, course);
-  const difficulty = activeReview?.level ?? s.difficulty ?? 1;
+  const cards = useMemo(() => bank ?? islandBank(t), [bank, t]);
+  const subject =
+    training?.course ?? activeReview?.course ?? assignment(s, course);
+  const difficulty =
+    training?.level ?? activeReview?.level ?? s.difficulty ?? 1;
   const pool = s.subjects?.length ? s.subjects : [course];
+  const solved = useRef<IslandCard | null>(null);
+  const card =
+    training ??
+    (activeReview
+      ? cards.concat(recall).find((x) => x.id === activeReview.questionId)
+      : deal(
+          cards,
+          subject,
+          s.units?.[subject] ?? [1, 2, 3, 4],
+          difficulty,
+          Math.floor(s.seed / pool.length),
+        ));
   const route = chapters(t);
   const mission = route.find(([id]) => !has(s, id));
   useEffect(() => {
@@ -186,23 +257,54 @@ export default function Island({
     ),
   ];
   async function toggleScreen() {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else if (large) expand(false);
+    if (document.fullscreenElement) {
+      try {
+        screen.orientation?.unlock?.();
+      } catch {
+        /* Some browsers only support fullscreen. */
+      }
+      await document.exitFullscreen();
+    } else if (large) expand(false);
     else {
       expand(true);
       try {
         await root.current.requestFullscreen();
+        if (matchMedia('(pointer:coarse)').matches || innerWidth < 800) {
+          await (
+            screen.orientation as ScreenOrientation & {
+              lock?: (mode: string) => Promise<void>;
+            }
+          )?.lock?.('landscape');
+        }
       } catch {
-        /* Use the full viewport on embedded browsers. */
+        /* Browsers without orientation locking still use the viewport. */
       }
+      if (innerHeight > innerWidth) rotate(true);
     }
   }
+  useEffect(() => {
+    if (!landscape) return;
+    const h = setTimeout(() => rotate(false), 5000);
+    return () => clearTimeout(h);
+  }, [landscape]);
   useEffect(() => {
     const sync = () => expand(!!document.fullscreenElement);
     document.addEventListener('fullscreenchange', sync);
     return () => document.removeEventListener('fullscreenchange', sync);
   }, []);
   const story: Record<string, string> = {
+    'lens-north': t(
+      'A lens wrapped in a chart. A penciled arrow points to the old well.',
+      '海图里裹着透镜。铅笔画的箭头指向院井东边。',
+    ),
+    'lens-east': t(
+      'A pearl and a note. “Look along the reeds after the sixth beacon.”',
+      '珍珠下压着一张字条。「点亮第六盏信标，再顺着芦洲的水边找。」',
+    ),
+    'lens-west': t(
+      'A feather from the first mail flight. Dr. Owler recognizes the handwriting.',
+      '第一趟邮航留下的羽毛。欧鸮博士认出了信封上自己的笔迹。',
+    ),
     sniff: t(
       'A wet nose brushes your palm. The pup keeps looking at your food bag.',
       '湿漉漉的鼻尖蹭了蹭你的掌心。小狗一直盯着你的口粮袋。',
@@ -222,6 +324,14 @@ export default function Island({
     hello: t(
       'Ren unfolds a torn sail. “My sister steered by a whistle. I lost it in the storm.”',
       '澄摊开一角破帆。「妹妹靠我的哨声辨方向。那天风太大，哨子丢了。」',
+    ),
+    share: t(
+      'Ren breaks the loaf in two. “My sister always kept the crust for the gulls.”',
+      '澄把面包掰成两半。「妹妹总会把面包边留给海鸥。」',
+    ),
+    mend: t(
+      'Under the old paint you find two carved notes. Ren hums them. “That was our signal.”',
+      '刮去旧漆，桨上露出两枚音符。澄轻声哼了出来。「这是我们约好的暗号。」',
     ),
     tune: t(
       'Beyond the breakers someone answers with two short notes.',
@@ -276,6 +386,32 @@ export default function Island({
     t('Typhoon · reinforce roof and crops', '台风 · 加固屋顶和田地'),
   ];
   const [walk, go] = useState(0);
+  const [photo, compose] = useState(false);
+  function postcard() {
+    const scene =
+      root.current?.querySelector<HTMLCanvasElement>('.isle-stage canvas');
+    if (!scene) return;
+    const output = document.createElement('canvas');
+    const scale = Math.max(1, Math.round(1920 / scene.width));
+    output.width = scene.width * scale;
+    output.height = scene.height * scale;
+    const c = output.getContext('2d');
+    c.imageSmoothingEnabled = false;
+    c.drawImage(scene, 0, 0, output.width, output.height);
+    output.toBlob((blob) => {
+      if (!blob) return;
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download =
+        'Infinity-Island-' +
+        s.day +
+        '-' +
+        timeLabel(live.current.minutes).replace(':', '') +
+        '.png';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    });
+  }
   const avail = jobs.filter((j) => allowed(s, j));
   const next =
     avail.find((j) => !has(s, j.id) && afford(s, j)) ||
@@ -291,32 +427,100 @@ export default function Island({
   const pins = Object.keys(spots).filter(
     (k) =>
       (spots[k].map === s.map || (k === 'exit' && s.map)) &&
-      (passage(s, k) || avail.some((j) => j.spot === k)),
+      ((['winch', 'returnCable'].includes(k) && has(s, 'cable')) ||
+        passage(s, k) ||
+        avail.some((j) => j.spot === k)),
   );
   const loc = spots[panel];
   const q = task && task.topic >= 0;
   const latest = useRef(s);
   const save = useCallback(
     (v: IslandSave) => {
+      const dawn = v.day !== latest.current.day;
+      if (dawn) live.current.minutes = 360;
+      if (v.map !== latest.current.map || (!v.done.length && !v.intro))
+        live.current.pos = undefined;
+      v = {
+        ...v,
+        minutes: live.current.minutes,
+        playerPos: live.current.pos,
+        snow: live.current.snow,
+        savedAt: Date.now(),
+      };
       latest.current = v;
       set(v);
       try {
-        localStorage.setItem(key, JSON.stringify({ ...v, at: Date.now() }));
+        localStorage.setItem(key, JSON.stringify(v));
+        localStorage.setItem(recentKey, key);
+        if (dawn) {
+          localStorage.setItem(
+            key + '-0',
+            JSON.stringify({
+              ...v,
+              fileName: t('Dawn checkpoint', '清晨存档') + ' · ' + v.day,
+            }),
+          );
+          notice(t('New day saved', '新一天已存档'));
+        }
+        warn(false);
       } catch {
         warn(true);
       }
     },
-    [key],
+    [key, t],
   );
+  useEffect(() => {
+    save(latest.current);
+  }, [save]);
+  useEffect(() => {
+    if (!arrival) return;
+    const id = setTimeout(() => notice(''), 2600);
+    return () => clearTimeout(id);
+  }, [arrival]);
+  function exportSave() {
+    const entry = {
+      ...latest.current,
+      playerPos: live.current.pos,
+      snow: live.current.snow,
+      minutes: live.current.minutes,
+      savedAt: Date.now(),
+    };
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(
+      new Blob([JSON.stringify(entry)], { type: 'application/json' }),
+    );
+    link.download = 'O2I-Island-' + s.day + '-' + Date.now() + '.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 15000);
+  }
+  function snapshot() {
+    const data = {
+      ...s,
+      minutes: live.current.minutes,
+      playerPos: live.current.pos,
+      snow: live.current.snow,
+      savedAt: Date.now(),
+      fileName: saveName.trim() || maps[0],
+    };
+    try {
+      localStorage.setItem(newKey(), JSON.stringify(data));
+      confirmSave(t('Snapshot saved', '已保存独立存档') + ' ✓');
+    } catch {
+      warn(true);
+    }
+  }
   function close() {
+    confirmSave('');
     revise(false);
+    train(null);
     show('');
     pick(null);
   }
   useEffect(() => {
     function handle(e: KeyboardEvent) {
       if (e.key === 'Escape') {
-        if (brush !== null) paint(null);
+        if (photo) compose(false);
+        else if (brush !== null) paint(null);
         else if (panel) {
           close();
         } else if (!document.fullscreenElement) expand(false);
@@ -324,7 +528,7 @@ export default function Island({
     }
     window.addEventListener('keydown', handle);
     return () => window.removeEventListener('keydown', handle);
-  }, [panel, brush]);
+  }, [panel, brush, photo]);
 
   function list(b: Bag) {
     return Object.entries(b)
@@ -335,6 +539,10 @@ export default function Island({
     if (action || !afford(s, j) || !allowed(s, j)) return;
     close();
     report('');
+    if (s.style?.sounds) {
+      enableIslandSound();
+      cue(j.id);
+    }
     animate(j);
   }
   function commit(j: Job) {
@@ -343,16 +551,70 @@ export default function Island({
     const v = j.seasonal
       ? completed
       : accumulate(completed, season.season, j.id === 'rest' ? 3 : 1);
+    if (j.seasonal?.clear && season.season === 3)
+      clearDrift(live.current.snow, j.seasonal.zone % 5);
     if (j.seasonal?.clear)
       say(t('The path is clear again.', '路面清出来了，走起来轻快多了。'));
-    if (j.id.startsWith('study') && !has(s, j.id)) say(subtitles.beacon);
+    if (j.id === 'cable') zip((n) => n + 1);
+    if (j.id === 'cable')
+      say(
+        t(
+          'The cable is taut. The west ridge is open.',
+          '滑索绷紧了，西岭的雾散开了。',
+        ),
+      );
+    if (j.id === 'study2')
+      say(
+        t(
+          'Light glints on the eastern trail.',
+          '日晷反射的光，照亮了东岸的路。',
+        ),
+      );
+
+    if (j.id.startsWith('study') && j.id !== 'study2' && !has(s, j.id))
+      say(subtitles.beacon);
     if (subtitles[j.id]) say(subtitles[j.id]);
+    if (reef.some((q) => q.id === j.id))
+      say(
+        [
+          t(
+            'A strand from its claw leads toward the eastern nets.',
+            '蟹钳上缠的细线，一直伸向东边的旧网。',
+          ),
+          t(
+            'The cord still holds. The bluff needs a warning bell.',
+            '这段绳还能用。去坡脚做个风铃，给海鸟报信。',
+          ),
+          t(
+            'Listen. The breeze is coming down from the ridge.',
+            '听，风从山脊那边吹过来了。',
+          ),
+          t(
+            'The flag points southwest, toward the nesting beach.',
+            '旗尖朝向西南，那里就是幼龟的沙滩。',
+          ),
+          t(
+            'Tiny flippers leave two trails to the sea. A pearl is left behind.',
+            '两串小脚印一直伸向海里，巢边留下一颗珍珠。',
+          ),
+        ][reef.findIndex((q) => q.id === j.id)],
+      );
+    if (j.id === 'house')
+      say(
+        t(
+          'A village ledger is under the floor. Make a decorating kit at the sawmill or repair the cable to reach the traders.',
+          '地板下藏着商队账簿。去锯木场制作布置工具箱，或修好滑索去找商队。',
+        ),
+      );
     if (j.topic >= 0) {
+      if (card) v.record = markAnswer(s, solved.current || card, true);
+      solved.current = null;
       v.seed++;
       v.right++;
       v.attempts++;
     }
     save(v);
+    if (s.style?.sounds && j.topic >= 0) cue('success');
     close();
     if (j.seasonal && j.seasonal.phase % 5 < 4)
       track('season-' + (j.seasonal.zone * 5 + (j.seasonal.phase % 5) + 1));
@@ -369,13 +631,10 @@ export default function Island({
           : '';
     loot(j.id === 'bottle' ? 'bottle' : Object.keys(j.gain)[0] || '');
     report((list(rewards) || j.name + ' ✓') + ' ' + event);
-    // A story beat always opens its panel the first time, with the narration
-    // line beneath it, so the bottle letter and the ending are actually read.
     if (story[j.id] && !has(s, j.id)) {
-      report((story[j.id] + ' ' + event).trim());
-      note(subtitles[j.id] || '');
-      say('');
-      show('story');
+      report(story[j.id] + ' ' + event);
+      if (!subtitles[j.id]) show('story');
+      else report(j.name + ' ✓');
     }
   }
   function choose(j: Job) {
@@ -422,23 +681,15 @@ export default function Island({
         <>
           <h2 className="font-bold text-lg">
             {task.id === 'bottle'
-              ? t('Solve to unlock the bottle', '解开漂流瓶密码')
+              ? t('Read the bottle letter', '读瓶中信')
               : task.name}
           </h2>
-          {task.id === 'bottle' && !s.guideGone && s.day <= 2 && (
-            <p className="text-sm">
-              {t('Pip', '小羽')} ·{' '}
-              {t(
-                'Write the first step on the scratchpad, then choose an answer.',
-                '可以先在草稿纸上写下第一步，再选答案。',
-              )}
-            </p>
-          )}
           {task.trial !== undefined ? (
             <IslandTrials job={task} win={() => finish(task)} />
           ) : q ? (
             <IslandChallenge
-              key={s.seed}
+              key={card?.id ?? s.seed}
+              card={card}
               size={s.style || {}}
               resize={(change) =>
                 save({ ...s, style: { ...s.style, ...change } })
@@ -457,77 +708,93 @@ export default function Island({
               course={subject}
               level={difficulty}
               job={task}
-              seed={activeReview?.seed ?? s.seed}
-              finish={() => {
+              finish={(resolved) => {
+                if (!training && !reviewing) solved.current = resolved;
+                if (training) {
+                  save({
+                    ...s,
+                    record: markAnswer(s, resolved, true),
+                    attempts: s.attempts + 1,
+                    right: s.right + 1,
+                    review: queue.filter((a) => a.questionId !== resolved.id),
+                  });
+                  close();
+                  show('study');
+                  return;
+                }
                 if (!reviewing) return finish(task);
                 save({
                   ...s,
                   attempts: s.attempts + 1,
                   right: s.right + 1,
+                  record: markAnswer(s, card, true),
                   review: queue.slice(1),
                 });
                 close();
                 say(t('Review complete', '错题已订正'));
               }}
-              miss={() =>
+              miss={(resolved) => {
+                if (card.live)
+                  retain((a) =>
+                    [...a.filter((x) => x.id !== resolved.id), resolved].slice(
+                      -24,
+                    ),
+                  );
                 save({
                   ...s,
                   attempts: s.attempts + 1,
+                  record: markAnswer(s, resolved, false),
                   review:
-                    reviewing ||
-                    queue.some(
-                      (a) =>
-                        a.seed === s.seed &&
-                        a.course === subject &&
-                        a.topic === task.topic &&
-                        a.field === task.field,
-                    )
+                    reviewing || queue.some((a) => a.questionId === resolved.id)
                       ? queue
                       : [
                           ...queue,
                           {
                             seed: s.seed,
+                            questionId: resolved.id,
                             course: subject,
                             level: difficulty,
                             topic: task.topic,
                             field: task.field,
                           },
                         ].slice(-24),
-                })
-              }
-              retry={() => save({ ...s, seed: s.seed + 1 })}
+                });
+              }}
             />
           ) : (
             <FieldSkill task={task} win={() => finish(task)} />
           )}
         </>
+      ) : panel === 'study' ? (
+        <Study
+          s={{ ...s, review: queue }}
+          cards={cards}
+          recall={recall}
+          update={(v) => {
+            save(v);
+            close();
+            notice(t('Study plan updated', '学习设置已更新'));
+          }}
+          practice={(q) => {
+            train(q);
+            pick({
+              ...jobs[0],
+              trial: undefined,
+              topic: q.unit,
+              id: 'practice',
+              name: t('Practice', '练习'),
+            });
+          }}
+        />
       ) : panel === 'story' ? (
         <>
-          {reward === 'bottle' && <h2>{t('Message in a bottle', '瓶中信')}</h2>}
-          {has(s, 'festival') && !s.ended && (
-            <h2>{t('Finale · A fleet comes home', '终章 · 船队归港')}</h2>
-          )}
           <div className="isle-story">{reward && <Sprite id={reward} />}</div>
           <p className="text-lg leading-relaxed">{result}</p>
-          {aside && <p className="text-sm italic opacity-80">{aside}</p>}
-          {has(s, 'festival') && !s.ended && (
-            <p className="text-sm">
-              {t('Day', '第')} {s.day}
-              {t('', ' 天')} · {t('Correct answers', '答对')} {s.right}/
-              {s.attempts} ·{' '}
-              {t(
-                'The island stays open: keep building and exploring.',
-                '岛屿会一直开放，可以继续建造和探索。',
-              )}
-            </p>
-          )}
           <button
             className={main}
             onClick={() => {
-              if (has(s, 'festival') && !s.ended) save({ ...s, ended: true });
               close();
               report('');
-              note('');
             }}
           >
             {t('Explore', '继续探索')}
@@ -538,8 +805,17 @@ export default function Island({
           className={main}
           onClick={() => {
             remember([]);
+            live.current.snow = freshSnow();
             foldGuide(false);
-            save({ ...start(), subjects: pool, difficulty: s.difficulty ?? 1 });
+            live.current.minutes = 360;
+            live.current.pos = undefined;
+            save({
+              ...start(),
+              subjects: pool,
+              units: s.units,
+              fileName: s.fileName,
+              difficulty: s.difficulty ?? 1,
+            });
             read(true);
             track('');
             report('');
@@ -553,6 +829,42 @@ export default function Island({
       ) : panel === 'quest' ? (
         <>
           <h2>{t('Seven lights home', '七盏归航灯')}</h2>
+          {has(s, 'study0') && (
+            <p className="isle-telemetry">
+              {t('Keeper’s chests', '守塔人宝箱')} ·{' '}
+              {caches.filter((c) => has(s, c.key)).length}/3
+            </p>
+          )}
+          {has(s, 'bottle') && (
+            <>
+              <p>
+                {t('Turtle watch', '护龟小队')} ·{' '}
+                {reef.filter((a) => has(s, a.id)).length}/{reef.length}
+              </p>
+              {reefQuest(t)
+                .filter((j) => !has(s, j.id) && allowed(s, j))
+                .map((j) => (
+                  <button
+                    className={btn}
+                    key={j.id}
+                    onClick={() => {
+                      close();
+                      guideTo(j.id);
+                    }}
+                  >
+                    {j.name} →
+                  </button>
+                ))}
+            </>
+          )}
+          {has(s, 'rescue') && (
+            <p className="isle-telemetry">
+              {t('Friendship with Ren', '与澄的好感度')} ·{' '}
+              {['hello', 'share', 'mend', 'tune', 'promise']
+                .map((k) => (has(s, k) ? '♥' : '♡'))
+                .join(' ')}
+            </p>
+          )}
           {route.map(([id, name]) => (
             <button
               className={
@@ -594,23 +906,83 @@ export default function Island({
       ) : panel === 'help' ? (
         <>
           <h2>{maps[s.map]}</h2>
+          <div className="flex flex-wrap gap-2">
+            <input
+              className="isle-action min-w-0 flex-1"
+              maxLength={28}
+              aria-label={t('Save name', '存档名称')}
+              placeholder={t('Save name', '存档名称')}
+              value={saveName}
+              onChange={(e) => {
+                nameSave(e.target.value);
+                confirmSave('');
+              }}
+            />
+            <button className={main} onClick={snapshot}>
+              {t('Save a copy', '另存一份')}
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              className={btn}
+              onClick={() => {
+                save({ ...s, fileName: saveName.trim() || s.fileName });
+                confirmSave(t('Progress saved', '进度已保存') + ' ✓');
+              }}
+            >
+              {t('Save now', '立即存档')}
+            </button>
+            <button className={btn} onClick={exportSave}>
+              {t('Export save', '导出存档')}
+            </button>
+            {!fieldTest && (
+              <button className={btn} onClick={() => show('study')}>
+                {t('Study desk', '学习台')}
+              </button>
+            )}
+            {fieldTest && !s.map && (
+              <button
+                className={btn}
+                onClick={() => {
+                  close();
+                  climb((n) => n + 1);
+                }}
+              >
+                {t('Walk to the ridge', '走到山顶试跳')}
+              </button>
+            )}
+          </div>
+          {!error && stored && <p role="status">{stored}</p>}
           <p>
-            {sky[weather(s.day, s.climate)]} · {s.right}/{s.attempts}
+            {sky[weather(s.day, s.climate)]}
+            {!fieldTest && ' · ' + s.right + '/' + s.attempts}
           </p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button className={main} onClick={() => show('style')}>
               {t('My island', '我的岛屿')}
             </button>
-            {s.map < 2 && (
+            <button
+              className={btn}
+              onClick={() => {
+                close();
+                scale(false);
+                compose(true);
+              }}
+            >
+              {t('Photo mode', '拍照模式')}
+            </button>
+            {s.map < 2 && has(s, 'kit') && (
               <button className={btn} onClick={() => show('design')}>
                 {t('Decorate', '布置')}
               </button>
             )}
           </div>
-          <p>
-            {pool.map((i) => subjects(t)[i]).join(' · ')} ·{' '}
-            {levels(t)[s.difficulty ?? 1]}
-          </p>
+          {!fieldTest && (
+            <p>
+              {pool.map((i) => subjects(t)[i]).join(' · ')} ·{' '}
+              {levels(t)[s.difficulty ?? 1]}
+            </p>
+          )}
           {s.day <= 2 && (
             <button
               className={btn}
@@ -621,7 +993,7 @@ export default function Island({
             >
               {s.guideGone
                 ? t('Show guide', '展开小助手')
-                : t('Leave the guide behind', '让小羽离开')}
+                : t('Dismiss Dr. Owler', '让欧鸮博士离开')}
             </button>
           )}
           <label className="block">
@@ -651,7 +1023,13 @@ export default function Island({
           >
             {t('Replay prologue', '重看序章')}
           </button>
-          <button className={btn} onClick={back}>
+          <button
+            className={btn}
+            onClick={() => {
+              save(s);
+              back();
+            }}
+          >
             ← {t('Course selection', '返回选课')}
           </button>
           <button
@@ -668,7 +1046,9 @@ export default function Island({
             ·{' '}
             {filter === 3
               ? s.right + '/' + s.attempts
-              : s.done.length + '/' + (base.jobs.length + 100)}
+              : s.done.length +
+                '/' +
+                (base.jobs.length + 100 + caches.length + reef.length)}
           </h2>
           <div className="flex flex-wrap gap-2">
             {[
@@ -678,15 +1058,17 @@ export default function Island({
               t('Math trails', '数学探索'),
               t('Skill games', '技巧挑战'),
               t('Seasonal errands', '四季支线'),
-            ].map((text, i) => (
-              <button
-                className={i === filter ? main : btn}
-                key={i}
-                onClick={() => changeFilter(i)}
-              >
-                {text}
-              </button>
-            ))}
+            ].map((text, i) =>
+              fieldTest && (i === 3 || i === 4) ? null : (
+                <button
+                  className={i === filter ? main : btn}
+                  key={i}
+                  onClick={() => changeFilter(i)}
+                >
+                  {text}
+                </button>
+              ),
+            )}
           </div>
           {filter === 5 && (
             <div className="space-y-2">
@@ -796,6 +1178,29 @@ export default function Island({
         loc && (
           <>
             <h2 className="font-bold">{loc.name}</h2>
+            {panel === 'home' && !has(s, 'house') && (
+              <button
+                className={btn}
+                onClick={() => {
+                  save({ ...s, cabinSite: s.cabinSite ? 0 : 1 });
+                  close();
+                  guideTo('house');
+                }}
+              >
+                ⇄ {t('Try the other homesite', '换另一处宅地')}
+              </button>
+            )}
+            {['winch', 'returnCable'].includes(panel) && has(s, 'cable') && (
+              <button
+                className={main}
+                onClick={() => {
+                  close();
+                  zip((n) => n + 1);
+                }}
+              >
+                {t('Ride the cable', '搭乘滑索')} →
+              </button>
+            )}
             {passage(s, panel) && (
               <button
                 className={main}
@@ -809,14 +1214,40 @@ export default function Island({
             )}
             {avail
               .filter((j) => j.spot === panel)
+              .sort(
+                (a, b) =>
+                  Number(b.id === selected.id) - Number(a.id === selected.id),
+              )
               .map((j) => (
                 <button
                   key={j.id}
-                  className={btn + ' w-full text-left'}
+                  className={
+                    btn +
+                    ' w-full text-left' +
+                    (selected.id === j.id ? ' isle-priority' : '')
+                  }
                   disabled={!afford(s, j)}
                   onClick={() => choose(j)}
                 >
-                  {j.name} {j.topic >= 0 ? ' ∑' : ''}
+                  <div className="isle-task-line">
+                    <Sprite
+                      id={
+                        Object.keys(j.gain)[0] ||
+                        Object.keys(j.cost)[0] ||
+                        (j.id === 'bottle' ? 'bottle' : 'paper')
+                      }
+                    />
+                    <b>
+                      {j.id === selected.id ? '➤ ' : ''}
+                      {j.name}
+                      {j.topic >= 0 ? ' ∑' : ''}
+                    </b>
+                  </div>
+                  {Number.isFinite(remaining(s, j.id)) && (
+                    <small>
+                      {t('Left today', '今日剩余')} ×{remaining(s, j.id)}
+                    </small>
+                  )}
                   <div className="text-xs">
                     {Object.entries(j.cost)
                       .map(
@@ -827,6 +1258,13 @@ export default function Island({
                   </div>
                 </button>
               ))}
+            {jobs
+              .filter((j) => j.spot === panel && !remaining(s, j.id))
+              .map((j) => (
+                <small className="block p-2" key={j.id}>
+                  {j.name} · {t('Back at dawn', '明早再来')}
+                </small>
+              ))}
           </>
         )
       )}
@@ -835,8 +1273,103 @@ export default function Island({
   const side = panel && !near;
   const guide = selected.name;
   const busy = !!action || destination !== null;
+  const [upright, turn] = useState(() => matchMedia(portraitQuery).matches);
+  useEffect(() => {
+    const q = matchMedia(portraitQuery);
+    function sync() {
+      turn(q.matches);
+      if (q.matches) stick.current = { x: 0, y: 0 };
+    }
+    q.addEventListener('change', sync);
+    return () => q.removeEventListener('change', sync);
+  }, []);
+  const running =
+    !upright && !busy && !comic && !panel && brush === null && !zoom;
+  function timeLabel(minute: number) {
+    return (
+      String(Math.floor(minute / 60)).padStart(2, '0') +
+      ':' +
+      String(minute % 60).padStart(2, '0')
+    );
+  }
+  const fraction = useRef(0);
+  useEffect(() => {
+    const persist = () => {
+      try {
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            ...latest.current,
+            minutes: live.current.minutes,
+            playerPos: live.current.pos,
+            snow: live.current.snow,
+            savedAt: Date.now(),
+          }),
+        );
+      } catch {
+        warn(true);
+      }
+    };
+    if (!running) {
+      persist();
+      return;
+    }
+    let last = performance.now();
+    const timer = window.setInterval(() => {
+      const now = performance.now(),
+        elapsed = now - last;
+      last = now;
+      if (document.hidden) return;
+      fraction.current += Math.min(1000, elapsed);
+      if (fraction.current < 2000) return;
+      fraction.current -= 2000;
+      const current = ++live.current.minutes;
+      if (current % 60 === 0) save(timed(latest.current, current));
+      else if (current % 5 === 0) persist();
+      if (clock.current)
+        clock.current.textContent = timeLabel(live.current.minutes);
+    }, 100);
+    const hide = () => {
+      last = performance.now();
+      if (document.hidden) persist();
+    };
+    window.addEventListener('pagehide', persist);
+    document.addEventListener('visibilitychange', hide);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('pagehide', persist);
+      document.removeEventListener('visibilitychange', hide);
+    };
+  }, [running, key, save]);
+  useEffect(() => {
+    if (!running) {
+      stick.current = { x: 0, y: 0 };
+      return;
+    }
+    if (!s.style?.sounds) return;
+    let beat = 0;
+    const id = setInterval(() => {
+      if (!document.hidden)
+        shoreSound(
+          beat++,
+          s.map === 2 || (!s.map && live.current.pos?.y > 175),
+          live.current.minutes > 1100,
+        );
+    }, 1050);
+    return () => clearInterval(id);
+  }, [running, s.map, s.style?.sounds]);
+  useEffect(() => {
+    if (fold || comic || caption) return;
+    const id = setTimeout(() => foldGuide(true), 5200);
+    return () => clearTimeout(id);
+  }, [fold, comic, caption]);
+  useEffect(() => {
+    if (!result || panel || brush !== null) return;
+    const h = setTimeout(() => report(''), 4300);
+    return () => clearTimeout(h);
+  }, [result, panel, brush]);
   const outdoors =
-    !s.map && !busy && !panel && !comic && brush === null && !zoom;
+    !upright && !s.map && !busy && !panel && !comic && brush === null && !zoom;
   useEffect(() => {
     if (!outdoors) return;
     const id = window.setInterval(() => {
@@ -864,32 +1397,76 @@ export default function Island({
   const fullName = large
     ? t('Leave full screen', '退出全屏')
     : t('Full screen', '全屏');
+  function steer(e: React.PointerEvent<HTMLButtonElement>) {
+    const b = e.currentTarget.getBoundingClientRect(),
+      x = e.clientX - b.x - b.width / 2,
+      y = e.clientY - b.y - b.height / 2;
+    const d = Math.hypot(x, y),
+      r = Math.max(b.width * 0.35, d);
+    stick.current = d < 6 ? { x: 0, y: 0 } : { x: x / r, y: y / r };
+    e.currentTarget.style.setProperty('--dx', stick.current.x * 30 + 'px');
+    e.currentTarget.style.setProperty('--dy', stick.current.y * 30 + 'px');
+  }
   const goalName = t('Walk to goal', '走向目标');
   return (
     <div
       ref={root}
       className={'isle-game isle-cinema ' + (large ? 'immersive' : '')}
       data-busy={busy}
-      data-subtitles={true}
+      data-subtitles={false}
     >
-      {comic && (
+      {upright && (
+        <section className="isle-rotate-gate" role="dialog" aria-modal="true">
+          <Maximize size={42} />
+          <h2>{t('Turn your phone sideways', '请将手机横过来')}</h2>
+          <p>
+            {t(
+              'Play resumes in landscape. Unlock rotation if needed.',
+              '横屏后自动继续。如果画面没有转动，请关闭竖屏锁定。',
+            )}
+          </p>
+          <button className={main} onClick={toggleScreen}>
+            {fullName}
+          </button>
+          <button
+            className={btn}
+            onClick={() => {
+              save(s);
+              back();
+            }}
+          >
+            {t('Return to courses', '返回选课')}
+          </button>
+        </section>
+      )}
+      {comic && !upright && (
         <IslandIntro
+          progress={s.intro ? 0 : s.page || 0}
+          bookmark={(page) => {
+            if (!s.intro) save({ ...s, page });
+          }}
           hero={s.style?.hero?.trim() || t('Kai', '岚')}
-          captions
           finish={() => {
             read(false);
-            save({ ...s, intro: true });
+            save({ ...s, page: 0, intro: true });
             say(subtitles.intro);
           }}
         />
       )}
-      <div className={'isle-layout ' + (side ? 'reading' : '')}>
+      <div
+        aria-hidden={upright || undefined}
+        className={'isle-layout ' + (side ? 'reading' : '')}
+      >
         <div className="isle-board">
           <IslandView
             s={s}
+            live={live}
             season={season}
             walk={walk}
+            stick={stick}
+            useKey={useKey}
             hike={hike}
+            ride={ride}
             edit={
               brush === null
                 ? undefined
@@ -915,22 +1492,35 @@ export default function Island({
                   }
             }
             spots={spots}
-            pins={pins}
-            goal={goal}
+            photo={photo}
+            pins={photo ? [] : pins}
+            goal={photo ? '' : goal}
             open={(id) => {
-              if (id === 'beach' && !has(s, 'bottle')) say(subtitles.beach);
               if (
-                id &&
-                selected.spot === id &&
-                selected.id === focus &&
-                (selected.id.startsWith('study') ||
-                  selected.id.startsWith('trial-') ||
-                  (selected.id.startsWith('exp-') && afford(s, selected)))
-              )
+                id === selected.spot &&
+                ['fiber', 'flint', 'branch', 'shell'].includes(selected.id) &&
+                afford(s, selected)
+              ) {
+                show(id);
+                say('');
+                foldGuide(true);
                 choose(selected);
+                return;
+              }
+              if (id === 'beach' && !has(s, 'bottle')) {
+                const bottle = avail.find((j) => j.id === 'bottle');
+                if (bottle) {
+                  show(id);
+                  say('');
+                  foldGuide(true);
+                  choose(bottle);
+                  return;
+                }
+              }
+
               show(id);
             }}
-            paused={!!side || comic}
+            paused={upright || !!side || comic}
             current={near ? panel : ''}
             choices={near ? content : null}
             zoom={zoom}
@@ -951,14 +1541,14 @@ export default function Island({
           />
           <div
             className="isle-hud"
-            hidden={!!panel || busy || comic || brush !== null}
+            hidden={photo || !!panel || busy || comic || brush !== null}
           >
             <div className="isle-clock">
               {weather(s.day, s.climate) === 2 ? (
                 <Wind />
               ) : weather(s.day, s.climate) === 1 ? (
                 <CloudRain />
-              ) : s.turn >= 9 ? (
+              ) : live.current.minutes >= daylight(720, season.season).dusk ? (
                 <Moon />
               ) : (
                 <Sun />
@@ -970,14 +1560,11 @@ export default function Island({
                   </small>
                 )}
                 {t('Day', '天数')} {s.day} ·{' '}
-                {String(6 + s.turn).padStart(2, '0')}:00
-                <small className="block">
-                  {dates(t)[season.season + 1]} · {subjects(t)[subject]}
-                </small>
+                <span ref={clock}>{timeLabel(live.current.minutes)}</span>
               </div>
             </div>
             <div className="isle-controls">
-              {s.map < 2 && (
+              {s.map < 2 && has(s, 'kit') && (
                 <button
                   title={t('Decorate', '布置')}
                   onClick={() => show('design')}
@@ -1006,12 +1593,17 @@ export default function Island({
               >
                 <Settings />
               </button>
-              <button title={fullName} onClick={toggleScreen}>
+              <button
+                title={
+                  large ? fullName : t('Landscape full screen', '横屏全屏')
+                }
+                onClick={toggleScreen}
+              >
                 {large ? <Minimize /> : <Maximize />}
               </button>
             </div>
           </div>
-          {!comic && !busy && brush === null && !zoom && !panel && (
+          {!photo && !comic && !busy && brush === null && !zoom && !panel && (
             <div className="isle-agenda">
               <aside
                 className="isle-tasks"
@@ -1089,7 +1681,7 @@ export default function Island({
                   </>
                 )}
               </aside>
-              {!s.guideGone && s.day <= 2 && (
+              {!fold && !caption && !s.guideGone && s.day <= 2 && (
                 <aside className="isle-guide" data-mini={fold}>
                   <button
                     className="isle-bird"
@@ -1100,30 +1692,7 @@ export default function Island({
                     }
                     onClick={() => (fold ? foldGuide(false) : go(walk + 1))}
                   >
-                    <svg
-                      viewBox="0 0 20 20"
-                      shapeRendering="crispEdges"
-                      aria-hidden="true"
-                    >
-                      <path
-                        fill="var(--ink)"
-                        d="M2 7h3V4h3V2h6v2h2v4h3v3h-3v4h-3v2H6v-2H3v-2H1V9h1z"
-                      />
-                      <path
-                        fill="var(--paper)"
-                        d="M7 5h7v5h1v4h-3v2H7v-2H5v-4h2z"
-                      />
-                      <path
-                        fill="var(--island-sea)"
-                        d="M5 7V5h2V3h6v2H9v3h-2v4H3V7z"
-                      />
-                      <path fill="var(--ink)" d="M12 6h2v2h-2z" />
-                      <path fill="var(--honey)" d="M15 9h4v1h-4z" />
-                      <path
-                        fill="var(--island-red)"
-                        d="M5 10h10v2H5v2H2v-2h3z"
-                      />
-                    </svg>
+                    <PixelOwl scale={2} />
                   </button>
                   {!fold && (
                     <>
@@ -1131,14 +1700,14 @@ export default function Island({
                         className="text-left"
                         onClick={() => go(walk + 1)}
                       >
-                        <strong>{t('Pip', '小羽')}</strong>
+                        <strong>{t('Dr. Owler', '欧鸮博士')}</strong>
                         <br />
                         {selected.seasonal
                           ? spots[goal].name + ' · ' + selected.name
                           : selected.id === 'bottle'
                             ? t(
-                                'Follow the shore to the bottle. Tap me to go there.',
-                                '南岸有只漂流瓶。点我，带你去看看！',
+                                'Tap a glowing object to walk to it.',
+                                '点发光的物品，我带你过去。',
                               )
                             : (goal !== selected.spot
                                 ? t('Go through here first', '先从这里出发')
@@ -1216,7 +1785,15 @@ export default function Island({
               </div>
             </div>
           )}
-          {!panel && !busy && !comic && brush === null && (
+          {photo && (
+            <div className="isle-dock isle-photo">
+              <button onClick={postcard}>{t('Save photo', '保存照片')}</button>
+              <button onClick={() => compose(false)}>
+                {t('Return to game', '返回游戏')}
+              </button>
+            </div>
+          )}
+          {!photo && !panel && !busy && !comic && brush === null && (
             <div className="isle-dock">
               {!side && result && (
                 <div key={result} className="isle-loot" role="status">
@@ -1236,16 +1813,15 @@ export default function Island({
                 <Navigation />
                 <span>{guide}</span>
               </button>
-              <button
-                aria-label={t('Math trails', '数学探索')}
-                title={t('Math trails', '数学探索')}
-                onClick={() => {
-                  changeFilter(3);
-                  show('journal');
-                }}
-              >
-                ∑
-              </button>
+
+              {!fieldTest && (
+                <button
+                  title={t('Study desk', '学习台')}
+                  onClick={() => show('study')}
+                >
+                  <GraduationCap />
+                </button>
+              )}
               <button
                 title={t('Bag', '背包')}
                 aria-pressed={panel === 'bag'}
@@ -1269,6 +1845,47 @@ export default function Island({
               </button>
             </div>
           )}
+          {!photo && running && (
+            <div className="isle-touch">
+              <button
+                className="isle-stick"
+                aria-label={t('Move', '移动')}
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  steer(e);
+                }}
+                onPointerMove={(e) => {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) steer(e);
+                }}
+                onLostPointerCapture={(e) => {
+                  stick.current = { x: 0, y: 0 };
+                  e.currentTarget.style.removeProperty('--dx');
+                  e.currentTarget.style.removeProperty('--dy');
+                }}
+              >
+                <i />
+              </button>
+              <button
+                className="isle-use"
+                aria-label={t('Interact', '互动')}
+                onClick={() => interactNow((v) => v + 1)}
+              >
+                <Hand />
+              </button>
+            </div>
+          )}
+          {!photo && !panel && (arrival || landscape) && (
+            <span className="isle-arrival" role="status">
+              {landscape ? (
+                <>
+                  <RotateCw size={17} />
+                  {t('Turn your device sideways', '请将设备横过来')}
+                </>
+              ) : (
+                arrival
+              )}
+            </span>
+          )}
           {busy && (
             <div className="isle-progress">
               <i
@@ -1279,7 +1896,7 @@ export default function Island({
           )}
         </div>
         {side && content}
-        {!side && !comic && caption && (
+        {!photo && !panel && !comic && caption && (
           <button
             className="isle-caption"
             aria-live="polite"
@@ -1289,7 +1906,11 @@ export default function Island({
           </button>
         )}
       </div>
-      {error && <p>{t('Save failed', '存档失败')}</p>}
+      {error && (
+        <p className="isle-arrival" role="alert">
+          {t('Save failed', '存档失败')}
+        </p>
+      )}
     </div>
   );
 }
@@ -1445,321 +2066,416 @@ function FieldSkill({ task, win }: { task: Job; win: () => void }) {
   );
 }
 
-type Slot = {
-  key: string;
-  pool: number[];
-  level: number;
-  day: number;
-  name: string;
-  hero: string;
-  lights: number;
-  at: number;
-};
-// Saves made before the title screen kept no time; list them after dated ones.
-function readSlots(): Slot[] {
-  const saved = new Map<string, Slot>();
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const id = localStorage.key(i);
-      if (!/^infinity-shore-v[34]-[0-9-]+$/.test(id)) continue;
-      try {
-        const file = JSON.parse(localStorage.getItem(id));
-        const arr: number[] = file?.subjects?.length
-          ? [...new Set<number>(file.subjects)].sort()
-          : [+id.split('-')[3]];
-        const difficulty = file.difficulty ?? 1;
-        if (
-          !Array.isArray(file.done) ||
-          !file.bag ||
-          !arr.every((x) => Number.isInteger(x) && x >= 0 && x < 6) ||
-          ![0, 1, 2].includes(difficulty)
-        )
-          continue;
-        const k = arr.join('-') + '-' + difficulty;
-        if (!saved.has(k) || id.includes('-v4-'))
-          saved.set(k, {
-            key: k,
-            pool: arr,
-            level: difficulty,
-            day: file.day,
-            name: file.style?.name?.trim() || '',
-            hero: file.style?.hero?.trim() || '',
-            lights: chapters((e) => e).filter(([c]) => file.done.includes(c))
-              .length,
-            at: file.at || 0,
-          });
-      } catch {
-        continue;
-      }
-    }
-  } catch {
-    /* storage disabled */
-  }
-  return [...saved.values()].sort((a, b) => b.at - a.at);
+const emptyBank: IslandCard[] = [];
+function newKey() {
+  return prefix + Date.now() + '-' + Math.floor(Math.random() * 1e6);
 }
-
-export function IslandStart() {
-  const { t, language, setLanguage, locale } = useLanguage();
-  const [pool, select] = useState<number[]>([0]),
-    [level, choose] = useState(1),
-    [playing, play] = useState(false),
-    [step, goTo] = useState<'title' | 'subjects' | 'level' | 'saves'>('title');
-  const config = pool.join('-') + '-' + level;
-  const key = 'infinity-shore-v4-' + config;
-  const slots = useMemo(() => (playing ? [] : readSlots()), [playing]);
-  const active = slots.find((x) => x.key === config);
-  const recent = slots[0];
-  const total = chapters(t).length;
-  const blurbs = [
-    t('Functions, exponents, trigonometry', '函数、指数、三角'),
-    t('Derivatives and integrals (AP AB)', '导数与积分（AP AB）'),
-    t(
-      'Series, vectors, parametric curves (AP BC)',
-      '级数、向量、参数方程（AP BC）',
-    ),
-    t('Equations, sequences, quadratics', '方程、数列、二次函数'),
-    t('Area, Pythagoras, perimeter', '面积、勾股定理、周长'),
-    t('Mean, median, probability', '平均数、中位数、概率'),
-  ];
-  const tiers: [string, string][] = [
-    [
-      t(
-        'Small numbers, and a hint opens with every question.',
-        '数字较小，每道题自动打开提示。',
-      ),
-      '2·2³ = ?',
-    ],
-    [
-      t(
-        'The full range of numbers; open a hint when you need one.',
-        '完整的数字范围，需要时再看提示。',
-      ),
-      '2·2⁷ = ?',
-    ],
-    [
-      t(
-        'Work out u first, then put it into a second formula.',
-        '先算出 u，再代入第二个式子。',
-      ),
-      '2·2⁴ = u, 3u + 2 = ?',
-    ],
-  ];
-  function open(slot: Slot) {
-    select(slot.pool);
-    choose(slot.level);
-    play(true);
+export function IslandStart({
+  original = emptyBank,
+  loadReview,
+  loadLive,
+  connectionKey = 'isle-asked-for-review',
+}: {
+  connectionKey?: string;
+  original?: IslandCard[];
+  loadLive?: () => Promise<IslandCard[]>;
+  loadReview?: () => Promise<IslandCard[]>;
+}) {
+  const { t } = useLanguage();
+  const [sel, select] = useState<Selection>({ 0: [1] }),
+    [level, choose] = useState(1);
+  const [extras, install] = useState<IslandCard[]>([]),
+    [message, info] = useState('');
+  const cards = useMemo(
+    () => [...islandBank(t), ...original, ...extras],
+    [t, extras, original],
+  );
+  const [play, enter] = useState<{ id: string; data: IslandSave } | null>(
+    () => {
+      try {
+        const id = localStorage.getItem(recentKey);
+        if (!id?.startsWith(prefix) || !validSlot(id)) return null;
+        const data = loadIsland(localStorage.getItem(id));
+        if (available(cards, data.units, data.difficulty)) return { data, id };
+      } catch {
+        /* Keep the file picker usable if storage is unavailable. */
+      }
+      return null;
+    },
+  );
+  const [loading, busy] = useState(false);
+  const requested = useRef(false);
+  useEffect(() => {
+    if (!loadReview || requested.current || play) return;
+    try {
+      const id = localStorage.getItem(recentKey);
+      if (!id?.startsWith('infinity-shore-v5-')) return;
+      const data = loadIsland(localStorage.getItem(id));
+      if (
+        !data.subjects.includes(1) ||
+        !['yes', 'live'].includes(sessionStorage.getItem(connectionKey))
+      )
+        return;
+      requested.current = true;
+      const restore = async () => {
+        try {
+          const previous = await (sessionStorage.getItem(connectionKey) ===
+          'live'
+            ? loadLive()
+            : loadReview());
+          install(previous);
+          if (
+            available(
+              previous.concat(islandBank(t)),
+              data.units,
+              data.difficulty,
+            ) &&
+            localStorage.getItem(recentKey) === id
+          )
+            enter({ data, id });
+        } catch {
+          /* Keep the manual file picker if review access has expired. */
+        }
+      };
+      void restore();
+    } catch {
+      /* Local storage may be unavailable. */
+    }
+  }, [connectionKey, loadLive, loadReview, play, t]);
+  async function connect(live = false) {
+    busy(true);
+    try {
+      const questions = await (live ? loadLive() : loadReview());
+      install(questions);
+      try {
+        sessionStorage.setItem(connectionKey, live ? 'live' : 'yes');
+      } catch {
+        /* Optional for reload. */
+      }
+      const first = questions.find((q) => q.level === level) ?? questions[0];
+      if (first) {
+        choose(first.level);
+        select((prev) =>
+          prev[0] && prev[1]
+            ? { ...prev, 1: [first.unit] }
+            : { 1: [first.unit] },
+        );
+      }
+      info(
+        questions.length
+          ? live
+            ? t('Live units loaded', '已连接实时单元') +
+              ' · ' +
+              questions.length / 3
+            : t('Site questions ready', '已载入站内原题') +
+              ' · ' +
+              questions.length
+          : t('No completed questions yet.', '暂无可用的已答题。'),
+      );
+    } catch {
+      info(
+        t(
+          'Sign in to O2I to load your recent practice.',
+          '请先登录 O2I 再读取最近练习。',
+        ),
+      );
+    } finally {
+      busy(false);
+    }
   }
-  function summary(slot: Slot) {
-    return (
-      slot.pool.map((i) => subjects(t)[i]).join(' + ') +
-      ' · ' +
-      levels(t)[slot.level]
-    );
+  const labels = courseUnits(t),
+    names = subjects(t);
+  const slots = (() => {
+    const list: { id: string; data: IslandSave; legacy: boolean }[] = [];
+    if (play) return list;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const id = localStorage.key(i);
+        if (!validSlot(id)) continue;
+        try {
+          const data: IslandSave = JSON.parse(localStorage.getItem(id));
+          if (
+            !Array.isArray(data.done) ||
+            !data.bag ||
+            ![0, 1, 2, 3].includes(data.map) ||
+            !Number.isFinite(data.day)
+          )
+            continue;
+          const legacy = !id.includes('-v5-');
+          if (legacy) {
+            const pool = (data.subjects ?? [Number(id.split('-')[3])]).filter(
+              (n) => n >= 0 && n < 3,
+            );
+            data.subjects = pool.length ? pool : [0];
+            data.units = Object.fromEntries(
+              data.subjects.map((i) => [i, labels[i].map((_, j) => j + 1)]),
+            );
+            data.review = [];
+            data.difficulty ??= 1;
+          }
+          if (
+            !data.units ||
+            !Array.isArray(data.subjects) ||
+            !data.subjects.length ||
+            !data.subjects.every(
+              (n) =>
+                labels[n] &&
+                Array.isArray(data.units[n]) &&
+                data.units[n].length,
+            )
+          )
+            continue;
+          if (legacy && data.done.includes('house'))
+            data.done = [...new Set([...data.done, 'cable', 'kit'])];
+          list.push({ id, data, legacy });
+        } catch {
+          continue;
+        }
+      }
+    } catch {
+      return [];
+    }
+    return list.sort((a, b) => (b.data.savedAt || 0) - (a.data.savedAt || 0));
+  })();
+  const launch = (data: IslandSave, id = newKey()) => {
+    const merged = combined(data.units);
+    data = {
+      ...data,
+      units: merged,
+      subjects: Object.keys(merged).map(Number),
+    };
+    if (fieldTest)
+      data = {
+        ...data,
+        units: { 0: [1] },
+        subjects: [0],
+        review: [],
+        record: {},
+        right: 0,
+        attempts: 0,
+      };
+    if (!available(cards, data.units, data.difficulty)) {
+      info(
+        t(
+          'Load the missing site units to continue.',
+          '请先载入对应的站内单元原题。',
+        ),
+      );
+      return;
+    }
+    if (data.style?.sounds) enableIslandSound();
+    enter({ data, id: id.endsWith('-0') ? newKey() : id });
+  };
+  const canPlay = available(cards, sel, level);
+  const begin = () =>
+    launch({
+      ...start(),
+      units: sel,
+      subjects: Object.keys(sel).map(Number),
+      difficulty: level,
+    });
+  function widescreen() {
+    begin();
+    void document.documentElement
+      .requestFullscreen?.()
+      .then(async () => {
+        await (
+          screen.orientation as ScreenOrientation & {
+            lock?: (o: string) => Promise<void>;
+          }
+        )?.lock?.('landscape');
+      })
+      .catch(() => {
+        /* Native rotation is optional. The scene still fills the available viewport. */
+      });
   }
-  function progress(slot: Slot) {
-    return (
-      t('Day', '第') +
-      ' ' +
-      slot.day +
-      t('', ' 天') +
-      ' · ' +
-      t('Story', '主线') +
-      ' ' +
-      slot.lights +
-      '/' +
-      total
-    );
-  }
-  if (playing)
-    return (
-      <main className="mx-auto max-w-6xl p-3 sm:px-6">
+  return (
+    <main className="mx-auto max-w-6xl p-3 sm:px-6">
+      {play ? (
         <Island
-          key={key}
-          course={pool[0]}
-          setup={pool}
-          rank={level}
-          slot={key}
+          key={play.id}
+          slot={play.id}
+          course={play.data.subjects[0]}
+          rank={play.data.difficulty}
+          setup={play.data.subjects}
+          bank={cards}
+          initial={play.data}
           back={() => {
-            goTo('title');
-            play(false);
+            try {
+              localStorage.removeItem(recentKey);
+            } catch {
+              /* storage is optional */
+            }
+            if (document.fullscreenElement)
+              void document.exitFullscreen().catch(() => {});
+            enter(null);
           }}
         />
-      </main>
-    );
-  return (
-    <section
-      className="isle-game isle-cinema isle-title"
-      aria-label={t('Infinity Island', '无穷岛')}
-      data-step={step}
-    >
-      <div className="isle-title-bg" aria-hidden="true">
-        <IslandCover live />
-      </div>
-      <div className="isle-title-top">
-        <button
-          onClick={() => setLanguage(language === 'zh' ? 'en' : 'zh')}
-          lang={language === 'zh' ? 'en' : 'zh-CN'}
-        >
-          {language === 'zh' ? 'English' : '中文'}
-        </button>
-      </div>
-      {step === 'title' ? (
-        <div className="isle-title-menu">
-          <p className="isle-kicker">Seven lights home</p>
-          <h1>{t('Infinity Island', '无穷岛')}</h1>
-          <p className="isle-hook">
-            {t(
-              'A bottle washes ashore. Build a cabin, light seven beacons and bring the keeper home.',
-              '一只漂流瓶冲上岸。盖小屋、点亮七盏信标，接守塔人回家。',
-            )}
-          </p>
-          <nav className="isle-menu">
-            {recent && (
-              <button className="main" onClick={() => open(recent)}>
-                {t('Continue', '继续旅程')}
-                <small>
-                  {progress(recent)}
-                  <br />
-                  {summary(recent)}
-                </small>
-              </button>
-            )}
-            <button
-              className={recent ? '' : 'main'}
-              onClick={() => goTo('subjects')}
-            >
-              {t('New journey', '新的旅程')}
-              <small>
-                {t('Choose subjects and difficulty', '选科目和难度')}
-              </small>
-            </button>
-            {slots.length > 1 && (
-              <button className="ghost" onClick={() => goTo('saves')}>
-                {t('All saves', '全部存档')}
-                <small>{slots.length}</small>
-              </button>
-            )}
-          </nav>
-          <Link className="isle-leave" to="/">
-            ← {t('Back to O2I', '返回 O2I 网站')}
-          </Link>
-        </div>
       ) : (
-        <div className="isle-setup-wrap">
-          <div className="isle-setup">
-            <button
-              className="isle-back"
-              onClick={() => goTo(step === 'level' ? 'subjects' : 'title')}
-            >
-              ← {t('Back', '返回')}
-            </button>
-            {step === 'saves' ? (
-              <>
-                <h2>{t('All saves', '全部存档')}</h2>
-                <div className="isle-saves">
-                  {slots.map((slot) => (
-                    <button key={slot.key} onClick={() => open(slot)}>
-                      <strong>
-                        {slot.name || t('Infinity Island', '无穷岛')}
-                        {slot.hero && ' · ' + slot.hero}
-                      </strong>
-                      <span>{progress(slot)}</span>
-                      <span>{summary(slot)}</span>
-                      {slot.at > 0 && (
-                        <small>
-                          {t('Last played', '上次游玩')}{' '}
-                          {new Date(slot.at).toLocaleDateString(locale)}
-                        </small>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : step === 'subjects' ? (
-              <>
-                <p className="isle-step">
-                  {t('Step 1 of 2', '第 1 步，共 2 步')}
-                </p>
-                <h2>{t('What are you studying?', '你在学什么？')}</h2>
-                <p>
-                  {t(
-                    'Pick one or more. Questions rotate through the subjects you choose.',
-                    '可以多选，题目会在选中的科目之间轮换。',
-                  )}
-                </p>
-                <div className="isle-cards">
-                  {subjects(t).map((name, i) => (
-                    <button
-                      key={i}
-                      aria-pressed={pool.includes(i)}
-                      onClick={() =>
-                        select(
-                          pool.includes(i)
-                            ? pool.length > 1
-                              ? pool.filter((x) => x !== i)
-                              : pool
-                            : [...pool, i].sort(),
-                        )
-                      }
-                    >
-                      <strong>{name}</strong>
-                      <span>{blurbs[i]}</span>
-                    </button>
-                  ))}
-                </div>
-                <button className="isle-confirm" onClick={() => goTo('level')}>
-                  {t('Next: difficulty', '下一步：选难度')} →
-                </button>
-              </>
+        <section className="isle-start">
+          <Harbor />
+          <div className="isle-pick">
+            <p className="section-kicker">
+              O2I ✦ {t('Seven lights home', '七盏归航灯')}
+            </p>
+            <h1 className="text-4xl font-bold">
+              {t('Infinity Island', '无穷岛')}
+            </h1>
+            {slots.length > 0 && (
+              <details className="isle-files">
+                <summary>
+                  {t('Load game', '读取存档')} · {slots.length}
+                </summary>
+                {slots.map(({ data, id, legacy }) => (
+                  <button
+                    key={id}
+                    className="isle-action block text-left w-full"
+                    onClick={() => launch(data, legacy ? newKey() : id)}
+                  >
+                    {data.fileName ||
+                      data.style?.name ||
+                      t('Autosave', '自动存档')}{' '}
+                    · {t('Day', '天数')} {data.day} ·{' '}
+                    {levels(t)[data.difficulty]} ·{' '}
+                    {
+                      data.done.filter((id) =>
+                        chapters(t).some(([k]) => k === id),
+                      ).length
+                    }
+                    /{chapters(t).length}
+                    <small className="block">
+                      {data.subjects
+                        .map((n) => names[n] + ' ' + data.units[n].join('/'))
+                        .join(' · ')}{' '}
+                      {data.savedAt && new Date(data.savedAt).toLocaleString()}
+                    </small>
+                  </button>
+                ))}
+              </details>
+            )}
+            {fieldTest ? (
+              <p className="isle-notes">
+                {t(
+                  'Field test · No quizzes. Separate saves.',
+                  '探索测试版 · 免答题，独立存档。',
+                )}
+              </p>
             ) : (
               <>
-                <p className="isle-step">
-                  {t('Step 2 of 2', '第 2 步，共 2 步')}
-                </p>
-                <h2>{t('How hard should it be?', '选择难度')}</h2>
-                <div className="isle-cards" data-wide>
-                  {levels(t).map((name, i) => (
+                <h3>{t('Select courses and units', '选择科目和单元')}</h3>
+                <Courses {...{ cards, sel, select, level, choose }}>
+                  {loadLive && (
+                    <>
+                      <button
+                        className={main}
+                        disabled={loading}
+                        onClick={() => connect(true)}
+                      >
+                        {t('Connect live O2I practice', '接入 O2I 实时题库')}
+                      </button>
+                      <small>
+                        {t(
+                          'Online answers appear in O2I Arena history. The site may offer the nearest level.',
+                          '联网作答会进入 O2I 竞技场记录。缺题时网站会提供相邻难度。',
+                        )}
+                      </small>
+                    </>
+                  )}
+                  {loadReview && (
                     <button
-                      key={i}
-                      aria-pressed={level === i}
-                      onClick={() => choose(i)}
+                      className={btn}
+                      disabled={loading}
+                      onClick={() => connect(false)}
                     >
-                      <strong>{name}</strong>
-                      <span>{tiers[i][0]}</span>
-                      <code>
-                        {t('e.g. ', '例：')}
-                        {tiers[i][1]}
-                      </code>
+                      {loading
+                        ? t('Loading…', '加载中…')
+                        : t(
+                            'Use my O2I review questions',
+                            '读取我的 O2I 已答原题',
+                          )}
                     </button>
-                  ))}
-                </div>
-                <p className="isle-fine">
-                  {pool.map((i) => subjects(t)[i]).join(' + ')} ·{' '}
-                  {levels(t)[level]}
-                  {t('. ', '。')}
-                  {active
-                    ? t(
-                        'You already have a save with this mix; it will continue from where you left off.',
-                        '这个组合已有存档，会从上次的进度继续。',
-                      )
-                    : t(
-                        'Subjects and difficulty stay fixed for this save.',
-                        '科目和难度会随这份存档固定。',
-                      )}
-                </p>
-                <button className="isle-confirm" onClick={() => play(true)}>
-                  {active
-                    ? t('Continue this save', '继续这份存档') +
-                      ' · ' +
-                      progress(active)
-                    : t('Start the journey', '开始旅程')}{' '}
-                  →
-                </button>
+                  )}
+                  <details className="text-sm">
+                    <summary>
+                      {t('Import O2I questions', '导入 O2I 原题')}
+                    </summary>
+                    <input
+                      className="block w-full"
+                      type="file"
+                      accept=".json"
+                      onChange={async (e) => {
+                        const f = e.target.files[0];
+                        if (!f) return;
+                        try {
+                          if (f.size > 12000000) throw Error();
+                          const rows = readCards(
+                            JSON.parse(await f.text()),
+                          ).map((q) => ({ ...q, course: 1 }));
+                          install(rows);
+                          choose(rows[0].level);
+                          select({ 1: [rows[0].unit] });
+                          info(
+                            t('Questions loaded', '已载入原题') +
+                              ' · ' +
+                              rows.length,
+                          );
+                        } catch {
+                          info(
+                            t(
+                              'Check the course file format.',
+                              '请检查课程文件格式。',
+                            ),
+                          );
+                        }
+                      }}
+                    />
+                  </details>
+                </Courses>
               </>
             )}
+            {message && <small role="status">{message}</small>}
+            <button
+              disabled={!canPlay}
+              className="isle-confirm isle-begin"
+              onClick={begin}
+            >
+              {t('New journey', '新旅程')} →
+            </button>
+            <button
+              className="isle-action isle-phone-launch"
+              disabled={!canPlay}
+              onClick={widescreen}
+            >
+              <Maximize size={19} />
+              {t('Start in landscape full screen', '横屏全屏开始')}
+            </button>
+            <label className="isle-import">
+              {t('Import save', '导入存档')}
+              <input
+                type="file"
+                accept=".json"
+                onChange={async (e) => {
+                  const f = e.target.files[0];
+                  if (!f) return;
+                  e.target.value = '';
+                  try {
+                    if (f.size > 2000000) throw Error();
+                    launch(loadIsland(await f.text()));
+                  } catch {
+                    info(
+                      t(
+                        'Invalid save. Your existing saves are unchanged.',
+                        '存档格式不正确，原有存档未改动。',
+                      ),
+                    );
+                  }
+                }}
+              />
+            </label>
+            <small>O2I · OpenStax · Precalculus 2e · CC BY-NC-SA 4.0</small>
           </div>
-        </div>
+        </section>
       )}
-    </section>
+    </main>
   );
 }
