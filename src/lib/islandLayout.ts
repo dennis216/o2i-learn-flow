@@ -33,6 +33,43 @@ export function relocate(spots: Record<string, Spot>) {
 
 // The first region before the cable and sundial open the rest of the island.
 export const startRegion = { east: 700, north: -410 };
+// The cached terrain canvas: world (0, 0) sits at (ox, oy).
+export const canvas = { ox: 1440, oy: 1330, w: 3420, h: 1800 };
+// The island's extent before and after each expansion is bought.
+export const extent = {
+  left: [-1060, -1290],
+  right: [1600, 1830],
+  top: [-1000, -1190],
+  bottom: [281, 422],
+};
+// Lakes in the outer island: [x, y, half width, half height, shape seed].
+export const lakes = [
+  [1360, -330, 170, 78, 1],
+  [-790, -770, 150, 66, 2],
+  [1240, -820, 112, 50, 3],
+  [-650, -90, 92, 42, 4],
+] as const;
+/** Below 1 inside the lake (the shore is a ring just under 1). */
+export function lakeDepth(k: number, x: number, y: number) {
+  const [cx, cy, w, h, seed] = lakes[k];
+  const dx = (x - cx) / w,
+    dy = (y - cy) / h,
+    a = Math.atan2(dy, dx);
+  const wobble =
+    1 +
+    0.13 * Math.sin(a * 3 + seed * 1.7) +
+    0.07 * Math.sin(a * 5 + seed * 4.1) +
+    0.03 * Math.sin(a * 11 + seed);
+  return Math.hypot(dx, dy) / wobble;
+}
+export function inLake(x: number, y: number) {
+  for (let k = 0; k < lakes.length; k++) {
+    const [cx, cy, w, h] = lakes[k];
+    if (Math.abs(x - cx) > w * 1.3 || Math.abs(y - cy) > h * 1.3) continue;
+    if (lakeDepth(k, x, y) < 0.97) return true;
+  }
+  return false;
+}
 
 // Two river crossings; a road that spans the river goes over the nearer one.
 export const bridges = [123, -190];

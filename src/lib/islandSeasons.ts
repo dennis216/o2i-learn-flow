@@ -1,5 +1,6 @@
 import type { IslandSave, Job, Spot } from './island';
 import type { Translate } from './islandQuestions';
+import { inLake } from './islandLayout.ts';
 
 export const hills = [
   [-434, -278, 148, 65],
@@ -56,6 +57,7 @@ export const stairs = hills.map(([cx, cy, w, h], k) => {
 const onStairs = (k: number, p: Pt) =>
   Math.abs(p.x - stairs[k].x) <= stairWidth && p.y > hills[k][1];
 export function standable(x: number, y: number) {
+  if (inLake(x, y)) return false;
   const k = hillOf(x, y);
   if (k < 0) return true;
   return y - elevation(x, y) <= brink(k, x).lip - 3 || onStairs(k, { x, y });

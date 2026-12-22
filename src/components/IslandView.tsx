@@ -38,6 +38,7 @@ import {
 } from './islandTracks';
 import {
   coastline,
+  northShore,
   coastalStep,
   seaMist,
   landscape,
@@ -52,6 +53,10 @@ import {
   startRegion,
   riverX,
   roadPoints,
+  canvas,
+  extent,
+  lakes,
+  lakeDepth,
   roadMask,
 } from '@/lib/islandLayout';
 import { landmarks, landmark, landmarkAt } from './islandLandmarks';
@@ -63,6 +68,7 @@ import {
   type CabinKind,
 } from './islandBuildings';
 import { meadow, dirt, roadside } from './islandGround';
+import { paintLakes } from './islandWater';
 import { treeKind, treeSprites } from './islandTrees';
 import { forageToday } from '@/lib/islandForage';
 import {
@@ -122,7 +128,7 @@ type Props = {
   discover?: (id: string) => void;
   visit?: (id: string) => void;
 };
-const mapSize = (s: IslandSave) => (s.map ? 1024 : 2752);
+const mapSize = (s: IslandSave) => (s.map ? 1024 : 3240);
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (n: number, l: number, h: number) => Math.min(h, Math.max(l, n));
 const rand = (i: number) => Math.abs(Math.sin(i * 134.85 + 3) * 7643) % 1;
@@ -324,10 +330,10 @@ export function IslandView({
     }
     const w = el.width,
       h = el.height;
-    const left = own('west') ? -969 : -809,
-      right = own('east') ? 1490 : 1334,
-      top = own('north') ? -916 : -784,
-      bottom = own('south') ? 422 : 281;
+    const left = extent.left[own('west') ? 1 : 0],
+      right = extent.right[own('east') ? 1 : 0],
+      top = extent.top[own('north') ? 1 : 0],
+      bottom = extent.bottom[own('south') ? 1 : 0];
     const edges = (y: number) => coastline(y, top, bottom, left, right);
     const rimKey = [left, top, right, bottom].join();
     if (!coastRef.current || coastRef.current.key !== rimKey)
@@ -366,8 +372,8 @@ export function IslandView({
       terrainCache.current?.key === terrainKey ? terrainCache.current : null;
     const base = cached?.base ?? document.createElement('canvas');
     if (!cached) {
-      base.width = map ? 1600 : 2600;
-      base.height = map ? 1000 : 1456;
+      base.width = map ? 1600 : canvas.w;
+      base.height = map ? 1000 : canvas.h;
     }
     const mistKey = [
       map,
@@ -417,8 +423,8 @@ export function IslandView({
     function tree(x: number, y: number, i: number, clearance = 33) {
       if (c !== bg || map) return crown(x, y, i);
       const m = bg.getTransform();
-      const u = x + m.e - 1040,
-        v = y + m.f - 990;
+      const u = x + m.e - canvas.ox,
+        v = y + m.f - canvas.oy;
       if (
         elevation(u, v) > 2 ||
         sites.some(([a, b]) => Math.abs(a - u) < 21 && Math.abs(v - b) < 24) ||
@@ -530,7 +536,7 @@ export function IslandView({
       r(2, -1, 2, 1, 15);
       ctx.restore();
     }
-    if (!cached) bg.translate(map ? 512 : 1040, map ? 540 : 990);
+    if (!cached) bg.translate(map ? 512 : canvas.ox, map ? 540 : canvas.oy);
     if (!cached && !map) {
       for (let y = top - 8; y <= bottom + 8; y++) {
         const [u, v] = edges(y);
@@ -562,12 +568,16 @@ export function IslandView({
         }
       };
       const stops = Object.values(spots).filter((k) => k.map === 0);
+      const nearLake = (x: number, y: number) =>
+        lakes.some(
+          ([cx, cy, w, h], k) =>
+            Math.abs(x - cx) < w * 1.5 &&
+            Math.abs(y - cy) < h * 1.6 &&
+            lakeDepth(k, x, y + 6) < 1.12,
+        );
       // The tide line recedes between rocky headlands.
       for (let x = left + 72; x < right - 72; x++) {
-        const taper = Math.min(1, (Math.min(x - left, right - x) - 72) / 44);
-        const offset = Math.round(
-          taper * (9 + 6 * Math.sin(x / 47) + 5 * Math.sin(x / 15)),
-        );
+        const offset = northShore(x, left, right);
         bg.clearRect(x, top - 8, 1, offset + 8);
         for (const [dy, n] of [
           [-8, 13],
@@ -586,16 +596,12 @@ export function IslandView({
         (x, y) => {
           const [u, v] = edges(y);
           if (x < u + 20 || x > v - 20 || y > bottom - 20) return false;
-          const taper = Math.min(1, (Math.min(x - left, right - x) - 72) / 44);
-          const north =
-            x < left + 72 || x >= right - 72
-              ? 0
-              : taper * (9 + 6 * Math.sin(x / 47) + 5 * Math.sin(x / 15));
-          return y > top + north + 20;
+          return y > top + northShore(x, left, right) + 20;
         },
         [left, top, right, bottom],
         season.season,
       );
+      paintLakes(r, oval, season.season, winter);
       // Woods grow in stands with open meadow between them, not evenly.
       const stands: [number, number, number, number][] = [
         [215, -300, 125, 0.85], // pine woods behind the grove and hunting ground
@@ -614,12 +620,77 @@ export function IslandView({
             ([u, v, k, w]) =>
               w * Math.exp(-((x - u) ** 2 + (y - v) ** 2) / k / k),
           ),
-        ) + (y < -430 ? 0.45 : 0);
-      for (let i = 0; i < 2800; i++) {
-        const x = left + 38 + rand(i + 806) * (right - left - 76),
+        ) *
+          glade(x, y) +
+        ((y < -430 ? 0.18 : 0) + coastWood(x, y)) * glade(x, y);
+      // Open glades of wildflowers break up the big woods.
+      const glades = [
+        [-960, -430, 120],
+        [700, -820, 140],
+        [-320, -900, 120],
+        [1460, 40, 110],
+        [1000, -1010, 100],
+        [-1050, -150, 90],
+        [220, -1000, 90],
+      ];
+      const glade = (x: number, y: number) =>
+        Math.min(
+          1,
+          ...glades.map(([u, v, k]) =>
+            Math.min(
+              1,
+              Math.max(0, (Math.hypot(x - u, (y - v) * 1.3) - k) / 60),
+            ),
+          ),
+        );
+      for (const [u, v, k] of glades)
+        for (let i = 0; i < k * 3; i++) {
+          const a = rand(u + i) * Math.PI * 2,
+            d = Math.sqrt(rand(v + i * 3)) * k * 0.9;
+          const x = Math.round(u + Math.cos(a) * d),
+            y = Math.round(v + (Math.sin(a) * d) / 1.3);
+          if (x < edges(y)[0] + 30 || x > edges(y)[1] - 30 || nearLake(x, y))
+            continue;
+          r(x, y - 3, 1, 4, 6);
+          if (winter) continue;
+          const bloom = [
+            [25, 15, 12, 24],
+            [12, 15, 23, 25],
+            [21, 12, 20, 15],
+          ][season.season % 3][Math.floor(rand(i * 7 + u) * 4)];
+          r(x - 1, y - 5, 3, 2, bloom);
+          r(x, y - 5, 1, 1, 15);
+        }
+      // A belt of wood follows the coast, broken by a few clearings.
+      const coastWood = (x: number, y: number) => {
+        const [lo, hi] = edges(y),
+          d = Math.min(x - lo, hi - x, y - top - northShore(x, left, right));
+        const gap = Math.sin(x / 83 + y / 61) > 0.72 ? 0.3 : 1;
+        return d < 200 ? 0.8 * Math.min(1, (200 - d) / 90) * gap : 0;
+      };
+      const tries = Math.round(
+        (2800 * (right - left) * (bottom - top)) / 2143 / 1065,
+      );
+      const belt = Math.round(tries * 0.45);
+      for (let i = 0; i < tries + belt; i++) {
+        let x = left + 38 + rand(i + 806) * (right - left - 76),
           y = top + 50 + rand(i + 431) * (bottom - top - 96);
+        if (i >= tries) {
+          // Extra trunks packed into the coastal belt.
+          const depth = 36 + rand(i + 17) ** 1.6 * 130,
+            side = Math.floor(rand(i + 3) * 3);
+          if (side === 2) {
+            y = top + northShore(x, left, right) + depth + 14;
+          } else {
+            y = Math.min(y, bottom - 90);
+            const [lo, hi] = edges(y);
+            x = side ? hi - depth : lo + depth;
+          }
+          if (rand(i + 29) > glade(x, y)) continue;
+        }
         if (x > 46 && x < 486 && y > 20 && y < 284) continue;
         if (x < edges(y)[0] + 36 || x > edges(y)[1] - 36) continue;
+        if (nearLake(x, y)) continue;
         if (
           y > -300 &&
           y < 262 &&
@@ -800,6 +871,7 @@ export function IslandView({
         const y = top + 18 + rand(i) * (bottom - top - 36),
           x = left + 20 + rand(i + 200) * (right - left - 40);
         if (x < edges(y)[0] + 18 || x > edges(y)[1] - 18) continue;
+        if (nearLake(x, y)) continue;
         r(x, y, 1 + (i % 4), 1, i % 2 ? 7 : 6);
         if (i % 12 === 0) {
           r(x, y - 3, 1, 4, 5);
@@ -920,7 +992,7 @@ export function IslandView({
 
       if (own('kiln')) at('carpentry', () => kiln(r, 512, -100, 0, true));
       if (own('pier'))
-        for (let j = 0; j < 14 + (bottom - 281) / 4; j++) {
+        for (let j = 0; j < 14 + (bottom - extent.bottom[0]) / 4; j++) {
           r(359, 239 + 4 * j, 26, 3, 2);
           r(360, 239 + 4 * j, 24, 2, 3);
           if (j % 4 === 0) {
@@ -1113,12 +1185,12 @@ export function IslandView({
       // Clip all scenery to the same contour used for collision and picking.
       for (let row = top - 9; row <= bottom + 25; row++) {
         if (row > bottom || row < top - 3) {
-          bg.clearRect(-1040, row, 2600, 1);
+          bg.clearRect(-canvas.ox, row, canvas.w, 1);
           continue;
         }
         const [lo, hi] = edges(row);
-        bg.clearRect(-1040, row, 1040 + lo - 7, 1);
-        bg.clearRect(hi + 7, row, 1560 - hi, 1);
+        bg.clearRect(-canvas.ox, row, canvas.ox + lo - 7, 1);
+        bg.clearRect(hi + 7, row, canvas.w - canvas.ox - hi, 1);
         for (const [shore, side] of [
           [lo, 1],
           [hi, -1],
@@ -1261,13 +1333,18 @@ export function IslandView({
     if (!cached && !map && winter) {
       const layer = bg.getImageData(0, 0, base.width, base.height).data;
       const ground = new Set<number>();
-      const allowed = new Set([7, 8].map((k) => parseInt(pal[k].slice(1), 16)));
+      const allowed = new Set(
+        [7, 8, 66, 67, 71].map((k) => parseInt(pal[k].slice(1), 16)),
+      );
       for (let i = Math.floor(left / 9); i <= right / 9; i++)
         for (let j = Math.floor(top / 9); j <= bottom / 9; j++) {
           const x = i * 9 + 4,
             y = j * 9 + 4,
             at =
-              ((Math.round(y - lift(x, y)) + 990) * base.width + x + 1040) * 4;
+              ((Math.round(y - lift(x, y)) + canvas.oy) * base.width +
+                x +
+                canvas.ox) *
+              4;
           const match = (n: number) =>
             allowed.has(layer[n] * 65536 + layer[n + 1] * 256 + layer[n + 2]);
           if (
@@ -1329,7 +1406,11 @@ export function IslandView({
         trunks.set(k, [...(trunks.get(k) ?? []), a]);
       }
       const open = (x: number, y: number) => {
-        if (y < floor || y > Math.min(bottom - 4, (rim(x) ?? bottom) + 2))
+        if (
+          y < floor ||
+          y > Math.min(bottom - 4, (rim(x) ?? bottom) + 2) ||
+          (west && y < top + northShore(x, left, right) + 26)
+        )
           return false;
         const [lo, hi] = limits(y);
         if (x < lo || x > hi || !standable(x, y) || landmarkAt(x, y))
@@ -1637,6 +1718,12 @@ export function IslandView({
           : coastalStep(p, stepX, nextY - p.y, limits);
         if (!map && !auto && ny > p.y)
           ny = Math.min(ny, Math.max(p.y, (rim(nx) ?? bottom) + 2));
+        // The north shore curves in and out; keep to the land side of it.
+        if (!map && west && ny < p.y)
+          ny = Math.max(
+            ny,
+            Math.min(p.y, top + northShore(nx, left, right) + 26),
+          );
         if (!map) {
           // Plateaus are walled except at their steps; tree trunks are solid.
           const trunk = (x: number, y: number) =>
@@ -1735,7 +1822,7 @@ export function IslandView({
         zoom && !cover
           ? map
             ? -237
-            : -1106
+            : Math.round((left + right) / 2 - w / 2)
           : cover
             ? 43
             : Math.round(
@@ -1754,7 +1841,7 @@ export function IslandView({
         zoom && !cover
           ? map
             ? -132
-            : -1021
+            : Math.round((top + bottom) / 2 - h / 2)
           : cover
             ? 24
             : Math.round(
@@ -1855,7 +1942,7 @@ export function IslandView({
           r(x, y, 3 + (i % 10), 1, i % 3 ? 13 : 14);
           if (i % 5 === 0) r(x + 2, y - 1, 3, 1, 14);
         }
-      ctx.drawImage(base, map ? -512 : -1040, map ? -540 : -990);
+      ctx.drawImage(base, map ? -512 : -canvas.ox, map ? -540 : -canvas.oy);
       if (!map) {
         if (!zoom) {
           if (prefs.shadows !== false) shadows(r, ctx, p, area, forest, air);
@@ -2579,7 +2666,7 @@ export function IslandView({
       }
       if (!map && !busy && !zoom && fxOn)
         exhale(r, ctx, pose, p.x, p.y - altitude, face.current, own('coat'));
-      if (mist) ctx.drawImage(mist, -1040, -990);
+      if (mist) ctx.drawImage(mist, -canvas.ox, -canvas.oy);
       if (owl && !zoom && !busy)
         owlFlight(
           ctx,

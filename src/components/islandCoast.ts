@@ -1,4 +1,5 @@
 import { elevation } from '../lib/islandSeasons.ts';
+import { canvas } from '../lib/islandLayout.ts';
 import type { Paint } from './islandPixels';
 type Point = { x: number; y: number };
 type Box = Point & { w: number; h: number };
@@ -7,6 +8,7 @@ export function surfLine(x: number, bottom: number) {
   return (
     bottom -
     6 -
+    9 * Math.sin(x / 113) -
     5 * Math.sin(x / 24) -
     3 * Math.cos(x / 11) -
     1.6 * Math.sin(x / 5.7)
@@ -33,7 +35,7 @@ export function strand(
   bottom: number,
   rim: (x: number) => number | undefined,
 ) {
-  for (let x = -1039; x < 1559; x++) {
+  for (let x = 1 - canvas.ox; x < canvas.w - canvas.ox - 1; x++) {
     const line = rim(x);
     if (line === undefined) continue;
     ctx.clearRect(x, line, 1, bottom + 30 - line);

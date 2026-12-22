@@ -363,6 +363,7 @@ import {
   readCards,
 } from './islandBank.ts';
 import { coastline, coastalStep } from '../components/islandLandscape.ts';
+import { extent } from './islandLayout.ts';
 test('All 400 existing practice cards retain unique references, answers and explanations across tiers', () => {
   const bank = islandBank(en),
     zh = islandBank((e, z) => z);
@@ -465,10 +466,10 @@ test('Action and cable endpoints are on land at each stage of expansion', () => 
         continue;
       const [lo, hi] = coastline(
         a.y + 1,
-        i >= 1 ? -916 : -784,
-        i >= 4 ? 422 : 281,
-        i >= 2 ? -969 : -809,
-        i >= 3 ? 1490 : 1334,
+        extent.top[i >= 1 ? 1 : 0],
+        extent.bottom[i >= 4 ? 1 : 0],
+        extent.left[i >= 2 ? 1 : 0],
+        extent.right[i >= 3 ? 1 : 0],
       );
       assert.ok(
         a.x - 15 >= lo + 3 && a.x <= hi - 3,
@@ -489,16 +490,18 @@ test('Selected units alternate before the next question in a unit', () => {
   assert.equal(new Set(five.map((q) => q.id)).size, 5);
 });
 test('Following both steep shores respects walking speed', () => {
-  const limits = (y) => coastline(y, -916, 422, -969, 1490);
+  const [top, bottom] = [extent.top[1], extent.bottom[1]];
+  const limits = (y) =>
+    coastline(y, top, bottom, extent.left[1], extent.right[1]);
   for (const dir of [0, 1]) {
-    let p = { x: limits(-890)[dir], y: -890 };
-    for (let i = 0; i < 5000 && p.y < 414; i++) {
+    let p = { x: limits(top + 26)[dir], y: top + 26 };
+    for (let i = 0; i < 9000 && p.y < bottom - 8; i++) {
       const next = coastalStep(p, 0, 2, limits);
       assert.ok(Math.hypot(next.x - p.x, next.y - p.y) <= 2.001);
       assert.ok(next.y > p.y);
       p = next;
     }
-    assert.ok(p.y >= 414);
+    assert.ok(p.y >= bottom - 8);
   }
 });
 
@@ -855,9 +858,12 @@ test('Plateaus are walled, and one flight of steps climbs each', () => {
   }
 });
 test('Tide contours track reclamation without abrupt height jumps', () => {
-  for (let x = -850; x < 1500; x++) {
-    assert.ok(Math.abs(surfLine(x + 1, 281) - surfLine(x, 281)) < 1);
-    assert.ok(Math.abs(surfLine(x, 422) - surfLine(x, 281) - 141) < 0.01);
+  const [low, high] = extent.bottom;
+  for (let x = extent.left[1]; x < extent.right[1]; x++) {
+    assert.ok(Math.abs(surfLine(x + 1, low) - surfLine(x, low)) < 1);
+    assert.ok(
+      Math.abs(surfLine(x, high) - surfLine(x, low) - (high - low)) < 0.01,
+    );
   }
 });
 test('Four reward patterns have distinct trajectories and colors', () => {

@@ -1,4 +1,5 @@
 import { workshop } from './islandBuildings.ts';
+import { canvas } from '../lib/islandLayout.ts';
 import type { Paint } from './islandPixels';
 import { OWL, OWL_BLINK, drawSprite } from '../lib/owlSprite.ts';
 export type Point = { x: number; y: number };
@@ -10,28 +11,56 @@ export function coastline(
   left: number,
   right: number,
 ) {
+  const span = right - left;
   const band = (at: number, w: number) =>
     (1 + Math.cos(Math.PI * Math.min(1, Math.abs(y - at) / w))) / 2;
-  const north = Math.max(0, 1 - (y - top) / 285) ** 2,
-    south = Math.max(0, 1 - (bottom - y) / 88) ** 2;
+  // A rounded north, a softer south, and bays and headlands down both sides.
+  const north = Math.max(0, 1 - (y - top) / 380) ** 2,
+    south = Math.max(0, 1 - (bottom - y) / 150) ** 2;
   const west =
-    (955 + (-665 - left)) * north +
-    (182 - left) * south +
-    band(-55, 151) * 262 +
-    band(-343, 65) * 120 +
-    band(-559, 107) * 166;
+    span * 0.36 * north +
+    span * 0.1 * south +
+    60 +
+    band(-720, 150) * 170 +
+    band(-300, 90) * 110 +
+    band(120, 130) * 150 -
+    band(-470, 120) * 55 -
+    band(330, 90) * 50;
   const east =
-    (890 + right - 1190) * north +
-    (right - 358) * south +
-    band(-382, 124) * 157 +
-    band(-612, 84) * 116 +
-    band(-31, 134) * 180;
+    span * 0.33 * north +
+    span * 0.12 * south +
+    60 +
+    band(-820, 120) * 130 +
+    band(-420, 140) * 190 +
+    band(-40, 110) * 120 +
+    band(380, 100) * 140 -
+    band(-620, 90) * 55 -
+    band(170, 110) * 50;
   const surf =
-    13 * Math.sin(y / 23) + 7 * Math.cos(y / 8) + 3 * Math.sin(y / 4);
+    13 * Math.sin(y / 23) +
+    7 * Math.cos(y / 8) +
+    3 * Math.sin(y / 4) +
+    22 * Math.sin(y / 71 + 1.3);
   return [
     Math.round(left + Math.max(0, west + surf)),
-    Math.round(right - Math.max(0, east + surf * 1.6)),
+    Math.round(right - Math.max(0, east + surf * 1.4)),
   ];
+}
+/** How far the north shore dips below `top` at column x: coves and points. */
+export function northShore(x: number, left: number, right: number) {
+  if (x < left + 72 || x >= right - 72) return 0;
+  const taper = Math.min(1, (Math.min(x - left, right - x) - 72) / 44);
+  return Math.max(
+    0,
+    Math.round(
+      taper *
+        (34 +
+          24 * Math.sin(x / 137) +
+          16 * Math.sin(x / 53 + 2) +
+          6 * Math.sin(x / 15) +
+          3 * Math.sin(x / 6)),
+    ),
+  );
 }
 export function landscape(
   r: Paint,
@@ -249,7 +278,8 @@ export function seaMist(
   layer.width = base.width;
   layer.height = base.height;
   const brush = layer.getContext('2d');
-  brush.translate(1040, 990);
+  const east0 = canvas.w - canvas.ox;
+  brush.translate(canvas.ox, canvas.oy);
   const sway = (v: number) =>
     9 * Math.sin(v / 39) + 4 * Math.sin(v / 11) + 2 * Math.cos(v / 7);
   for (let k = 0; k < 6; k++) {
@@ -257,29 +287,29 @@ export function seaMist(
     brush.fillStyle = pal[k < 2 ? 16 : 17];
     brush.beginPath();
     if (!west) {
-      brush.moveTo(-1040, top);
+      brush.moveTo(-canvas.ox, top);
       for (let y = top; y <= bottom + 5; y += 4)
         brush.lineTo(-26 + k * 9 + sway(y), y);
-      brush.lineTo(-1040, bottom + 5);
+      brush.lineTo(-canvas.ox, bottom + 5);
       brush.closePath();
-      brush.moveTo(1560, top);
-      for (let x = 1560; x >= -1040; x -= 4)
+      brush.moveTo(east0, top);
+      for (let x = east0; x >= -canvas.ox; x -= 4)
         brush.lineTo(x, edge.north - 30 + 8 * k + sway(x));
-      brush.lineTo(-1040, top);
+      brush.lineTo(-canvas.ox, top);
       brush.closePath();
     }
     if (!east) {
-      brush.moveTo(1560, bottom + 5);
+      brush.moveTo(east0, bottom + 5);
       for (let y = bottom + 5; y >= top - 5; y -= 4)
         brush.lineTo(edge.east + 35 - k * 9 + sway(y), y);
-      brush.lineTo(1560, top);
+      brush.lineTo(east0, top);
       brush.closePath();
     }
     brush.fill();
   }
   brush.globalCompositeOperation = 'source-atop';
   for (let i = 0; i < 720; i++) {
-    const x = -980 + noise(i + 4) * 2490,
+    const x = -canvas.ox + 60 + noise(i + 4) * (canvas.w - 110),
       y = top + noise(i) * (bottom - top);
     const radius = 26 + noise(i + 18) * 68;
     const cloud = brush.createRadialGradient(x, y, 0, x, y, radius);
@@ -291,8 +321,8 @@ export function seaMist(
   }
   for (let y = top; y <= bottom + 5; y++) {
     const [lo, hi] = edges(y);
-    brush.clearRect(-1040, y, 1040 + lo + 3, 1);
-    brush.clearRect(hi - 3, y, 1564 - hi, 1);
+    brush.clearRect(-canvas.ox, y, canvas.ox + lo + 3, 1);
+    brush.clearRect(hi - 3, y, east0 + 4 - hi, 1);
   }
   return layer;
 }
