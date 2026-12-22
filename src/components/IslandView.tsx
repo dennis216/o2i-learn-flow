@@ -55,7 +55,15 @@ import {
   roadMask,
 } from '@/lib/islandLayout';
 import { landmarks, landmark, landmarkAt } from './islandLandmarks';
-import { kiln, camp, noticeBoard } from './islandBuildings';
+import {
+  kiln,
+  camp,
+  noticeBoard,
+  cabin,
+  type CabinKind,
+} from './islandBuildings';
+import { meadow, dirt, roadside } from './islandGround';
+import { treeKind, treeSprites } from './islandTrees';
 import { forageToday } from '@/lib/islandForage';
 import {
   zoneOf,
@@ -281,6 +289,12 @@ export function IslandView({
       if (colors.length === 6)
         [pal[4], pal[5], pal[6], pal[7], pal[8], pal[28]] = colors;
       if (winter) pal[11] = pal[28];
+      const ground = style
+        .getPropertyValue('--isle-ground-' + season.season)
+        .trim()
+        .split(/\s+/);
+      // Ground-only shades live past the shared palette.
+      ground.forEach((g, i) => (pal[66 + i] = g));
     }
     const entering = lastMap.current !== map;
     if (entering || action || ride !== rideNo.current) jump.current = null;
@@ -397,6 +411,7 @@ export function IslandView({
       }
     }
     const forest: { x: number; y: number; i: number }[] = cached?.forest ?? [];
+    const treeSprite = treeSprites(pal);
     const road = roadPoints(spots),
       onRoad = roadMask(road);
     function tree(x: number, y: number, i: number, clearance = 33) {
@@ -421,6 +436,17 @@ export function IslandView({
         return;
       if (
         (Math.abs(u - home.x) < 72 && v > home.y - 88 && v < home.y + 62) ||
+        // Other houses keep their walls and roofs clear of trunks too.
+        (
+          [
+            ['coop', 466 + shiftOf('farm')[0], 224 + shiftOf('farm')[1]],
+            ['lookout', 603, 142],
+            ['harbor', 309, 369],
+          ] as const
+        ).some(
+          ([id, hx, hy]) =>
+            own(id) && Math.abs(u - hx) < 60 && v > hy - 70 && v < hy + 26,
+        ) ||
         Object.values(spots).some(
           (a) =>
             a.map === 0 &&
@@ -434,83 +460,17 @@ export function IslandView({
     }
     function crown(x: number, y: number, i: number) {
       const load = winter ? coverAt(s, 3, zoneOf(x, y)) : 0;
-      const droop = Math.floor(load / 4);
-      oval(x, y, 15, 4, 6);
-      r(x - 4, y - 23, 8, 24, 1);
-      r(x - 2, y - 19, 4, 18, 2);
-      r(x - 5, y - 2, 11, 2, 1);
-      r(x - 3, y - 13, 2, 11, 3);
-      r(x + 1, y - 9, 1, 5, 1);
-      for (let j = 0; j < 4; j++) {
-        r(x - 4 - j, y - j, 2, 2, 2);
-        r(x + 3 + j, y - j, 2, 2, 1);
-      }
-      if (i % 5 === 2) {
-        for (let j = 0; j < 3; j++)
-          for (let d = 0; d < 17; d++) {
-            const width = Math.floor((d + 1) * (0.48 + j * 0.18));
-            r(
-              x - width,
-              y - 50 + j * 11 + d + droop,
-              width * 2 + 1,
-              1,
-              d > 13 ? 4 : j % 2 ? 5 : 28,
-            );
-          }
-        for (let j = 0; j < 3; j++)
-          for (let i = 0; i < 7; i++) {
-            const x0 = x + (i - 3) * (2 + j),
-              y0 = y - 36 + j * 11 + droop;
-            r(x0, y0, 2, 2 + (i % 3), 4);
-            r(x0 - 1, y0 - 2, 3, 1, winter ? 31 : 6);
-          }
-        snowCap(r, x, y, load, true);
-        return;
-      }
-      y += droop;
-      const a = winter
-        ? i % 4 === 0
-          ? 54
-          : 5
-        : i % 6 === 0
-          ? 24
-          : i % 3 === 0
-            ? 28
-            : 5;
-      for (const [u, v, d] of [
-        [0, -22, 12],
-        [9, -26, 10],
-        [-9, -27, 11],
-        [1, -31, 14],
-        [-2, -39, 9],
-      ]) {
-        oval(x + u, y + v, d + 1, d, 4);
-        oval(x + u, y + v - 2, d, d - 1, a);
-        oval(x + u - 2, y + v - 4, d - 3, d - 4, a + 1);
-        for (let j = 0; j < 10; j++)
-          r(
-            x + u - d + rand(i * 99 + j) * d * 1.6,
-            y + v - d + rand(j + 33) * d,
-            2,
-            2,
-            j % 3 ? a + 1 : a + 2,
-          );
-      }
-      // Offset leaf clusters keep neighbouring canopies from repeating.
-      for (let k = 0; k < 13; k++) {
-        const u = x + Math.sin(i * 5 + k * 1.8) * (9 + (k % 4)),
-          v = y - 31 + Math.cos(k * 3.7 + i) * 9;
-        r(u, v, 3, 1, a + 1);
-        r(u + 1, v - 1, 2, 1, winter ? 31 : a + 2);
-        if (!winter && i % 5 === 0 && k % 3 === 0) {
-          r(u, v, 2, 3, 19);
-          r(u, v, 2, 1, 21);
-        }
-      }
-      snowCap(r, x, y - droop, load, false);
-      if (i % 4 === 0 && !winter)
-        for (let j = 0; j < 6; j++)
-          r(x - 12 + rand(j) * 23, y - 17 - rand(j + 88) * 20, 3, 3, 20);
+      oval(x, y + 1, 14, 3, 6);
+      c.drawImage(
+        treeSprite(
+          treeKind(i),
+          i,
+          season.season,
+          winter ? Math.max(0.34, Math.min(1, load / 10)) : 0,
+        ),
+        Math.round(x) - 36,
+        Math.round(y) - 74,
+      );
     }
     function rock(x: number, y: number, d: number) {
       oval(x, y, d + 2, 4, 4);
@@ -526,45 +486,15 @@ export function IslandView({
       draw();
       bg.restore();
     }
-    function hut(x: number, y: number) {
-      oval(x, y, 44, 8, 5);
-      r(x - 34, y - 43, 68, 44, 1);
-      for (let i = 0; i < 9; i++) {
-        r(x - 32, y - 39 + i * 4, 64, 3, 3);
-        r(x - 31, y - 39 + i * 4, 62, 1, 9);
-      }
-      for (const k of [-32, -10, 8, 29]) r(x + k, y - 43, 4, 44, 2);
-      r(x - 8, y - 25, 16, 26, 1);
-      r(x - 6, y - 23, 11, 22, 2);
-      r(x + 2, y - 12, 2, 2, 12);
-      for (const k of [-22, 20]) {
-        r(x + k - 7, y - 26, 15, 18, 1);
-        r(x + k - 5, y - 24, 11, 14, 12);
-        r(x + k, y - 24, 1, 14, 2);
-        r(x + k - 5, y - 18, 11, 1, 2);
-        r(x + k - 8, y - 9, 17, 4, 2);
-        for (let i = 0; i < 5; i++)
-          r(x + k - 7 + i * 3, y - 11, 3, 3, i % 2 ? 24 : 6);
-      }
-      r(x + 18, y - 70, 10, 26, 16);
-      r(x + 16, y - 71, 14, 4, 1);
-      for (let j = 0; j < 14; j++) {
-        const a = 24 + j;
-        r(x - a - 2, y - 64 + j * 2, a * 2 + 4, 5, 1);
-        r(
-          x - a,
-          y - 64 + j * 2,
-          a * 2,
-          2,
-          j % 3 ? (x === home.x ? (prefs.roof ?? 20) : 20) : 19,
-        );
-        for (let u = -a; u < a - 3; u += 7) r(x + u, y - 64 + j * 2, 2, 1, 21);
-      }
-      for (let i = 0; i < 3; i++) r(x - 10 - i, y + i * 3, 20 + i * 2, 2, 3);
-      if (own('flag')) {
-        r(x - 17, y - 86, 2, 24, 1);
-        r(x - 15, y - 86, 15, 9, 11);
-      }
+    function hut(x: number, y: number, kind: CabinKind) {
+      cabin(
+        r,
+        x,
+        y,
+        kind,
+        kind === 'home' ? (prefs.roof ?? 20) : kind === 'coop' ? 19 : 20,
+        kind === 'home' && own('flag'),
+      );
     }
     function boat(x: number, y: number) {
       oval(x, y + 3, 19, 4, 13);
@@ -650,6 +580,22 @@ export function IslandView({
         ])
           r(x, top + offset + dy, 1, 20 - dy, n);
       }
+      // Textured grass first, so everything else sits on top of it.
+      meadow(
+        r,
+        (x, y) => {
+          const [u, v] = edges(y);
+          if (x < u + 20 || x > v - 20 || y > bottom - 20) return false;
+          const taper = Math.min(1, (Math.min(x - left, right - x) - 72) / 44);
+          const north =
+            x < left + 72 || x >= right - 72
+              ? 0
+              : taper * (9 + 6 * Math.sin(x / 47) + 5 * Math.sin(x / 15));
+          return y > top + north + 20;
+        },
+        [left, top, right, bottom],
+        season.season,
+      );
       // Woods grow in stands with open meadow between them, not evenly.
       const stands: [number, number, number, number][] = [
         [215, -300, 125, 0.85], // pine woods behind the grove and hunting ground
@@ -781,24 +727,8 @@ export function IslandView({
       // so crossings merge instead of stacking.
       const skipHome = (x: number, y: number) =>
         Math.abs(x - home.x) < 48 && y < home.y + 7 && y > home.y - 79;
-      for (const q of road)
-        if (!skipHome(q.x, q.y)) oval(q.x, q.y, q.w + 1, q.w * 0.6 + 1, 3);
-      for (const q of road)
-        if (!skipHome(q.x, q.y)) oval(q.x, q.y, q.w, q.w * 0.6, 9);
-      for (const [i, q] of road.entries()) {
-        if (skipHome(q.x, q.y)) continue;
-        oval(q.x, q.y, q.w - 2, q.w * 0.6 - 1, 10);
-        if (i % 9 === 0)
-          r(
-            q.x + (rand(i) - 0.5) * q.w,
-            q.y + (rand(i + 3) - 0.5) * 4,
-            2,
-            1,
-            3,
-          );
-        if (q.w > 6 && i % 13 === 0)
-          r(q.x + (rand(i + 5) - 0.5) * q.w, q.y + 1, 3, 2, 15);
-      }
+      dirt(r, oval, road, skipHome);
+      roadside(r, road, skipHome);
       for (const j of [123, -190]) {
         const x = 36 + Math.sin((j + 259) / 57) * 27;
         for (let i = -5; i <= 5; i++) {
@@ -1024,7 +954,7 @@ export function IslandView({
             tree(428 + (j % 2) * 27, 135 + Math.floor(j / 2) * 28, 4);
         if (own('hive'))
           for (let j = 0; j < 4; j++) r(432, 183 - j * 4, 14, 3, 12);
-        if (own('coop')) hut(466, 224);
+        if (own('coop')) hut(466, 224, 'coop');
       });
       if (own('tower')) {
         // A tapered, banded lighthouse on a rock footing.
@@ -1124,7 +1054,7 @@ export function IslandView({
           r(502 + j * 7, 150 + Math.sin(j * 0.5) * 5, 6, 10, 17);
       }
       if (own('lookout')) {
-        hut(603, 142);
+        hut(603, 142, 'lookout');
         r(603, 73, 3, 43, 1);
         r(585, 75, 39, 5, 2);
         r(586, 70, 3, 17, 1);
@@ -1148,8 +1078,11 @@ export function IslandView({
       }
 
       if (own('south'))
-        for (let j = 0; j < 10; j++) tree(138 + j * 32, 362 + rand(j) * 13, j);
-      if (own('harbor')) hut(309, 369);
+        for (let j = 0; j < 10; j++)
+          // Leave the harbour hut in the clear.
+          if (!own('harbor') || Math.abs(138 + j * 32 - 309) > 52)
+            tree(138 + j * 32, 362 + rand(j) * 13, j);
+      if (own('harbor')) hut(309, 369, 'harbor');
       if (own('north')) trail(266, -847, 113, -478);
       if (own('west')) trail(-902, 173, -555, 62);
       if (own('east')) trail(1427, 147, 1052, 80);
@@ -1163,7 +1096,7 @@ export function IslandView({
         own('cable'),
         shiftOf('carpentry'),
       );
-      if (own('house')) hut(home.x, home.y - 3);
+      if (own('house')) hut(home.x, home.y - 3, 'home');
       forest.sort((a, b) => a.y - b.y);
       for (const a of forest) crown(a.x, a.y, a.i);
       for (const [x, y] of [
@@ -2105,7 +2038,6 @@ export function IslandView({
                 3,
                 [12, 20, 14][j % 3],
               );
-            r(241, 52, 48, 3, 15);
           }
           ctx.restore();
         }
@@ -2418,8 +2350,12 @@ export function IslandView({
           r(138, 197, 2, 8 + bob, 14);
         }
         if (own('roof')) {
-          r(home.x - 27, home.y - 49, 53, 2, 16);
-          r(home.x - 34, home.y - 38, 65, 2, 16);
+          // A tin gutter along the eave and a downpipe at the corner.
+          r(home.x - 45, home.y - 46, 90, 2, 16);
+          r(home.x - 45, home.y - 46, 90, 1, 18);
+          r(home.x + 38, home.y - 45, 2, 42, 16);
+          r(home.x + 38, home.y - 45, 1, 42, 17);
+          r(home.x + 36, home.y - 4, 5, 2, 16);
         }
         if (own('trap')) {
           r(340, 254, 10, 8, 2);

@@ -238,20 +238,24 @@ export function yard(
     const f = (j * 0.145 + t * 0.22) % 1;
     c.globalAlpha = 0.48 * (1 - f);
     const u = x + 23 + Math.sin(t + f * 5) * 4 + (weather * 9 + 3) * f;
-    const v = y - 75 - f * 36;
+    const v = y - 90 - f * 36;
     r(u - f * 5, v, 4 + f * 10, 4 + f * 6, 34);
     r(u + 2, v - 2, 4 + f * 4, 3 + f * 5, 35);
   }
   c.globalAlpha = 1;
   if (winter) {
     const d = Math.min(6, Math.floor(snow * 0.1));
+    // Snow on the ridge, along the eave and on the chimney cap, with icicles.
     for (let i = -24; i <= 24; i++) {
       const h = d + Math.floor(n(i + 12) * 2);
-      r(x + i, y - 69 - h, 1, h + 3, 33);
-      r(x + i, y - 70 - h, 1, 2, 35);
-      if (i % 6 === 0) r(x + i, y - 39, 1, 3 + h, 34);
+      r(x + i, y - 74, 1, 3 + h, 33);
+      r(x + i, y - 74, 1, 2 + Math.max(0, h - 1), 35);
     }
-    r(x + 16, y - 77, 14, 3, 35);
+    for (let i = -44; i <= 44; i++) {
+      r(x + i, y - 49 - (n(i + 40) > 0.6 ? 1 : 0), 1, 2, 35);
+      if (i % 7 === 0) r(x + i, y - 47, 1, 2 + Math.floor(n(i) * 3), 34);
+    }
+    r(x + 16, y - 89, 14, 3, 35);
   }
   for (const u of [-22, 20]) {
     const v = y - 27;
@@ -275,9 +279,9 @@ export function yard(
       );
   }
   if (near) {
-    r(x - 6, y - 26, 8, 23, 40);
-    r(x - 6, y - 26, 2, 22, 46);
-    r(x - 6, y - 5, 7, 1, 45);
+    r(x - 6, y - 27, 12, 24, 40);
+    r(x - 6, y - 27, 2, 23, 46);
+    r(x - 6, y - 5, 11, 1, 45);
   }
   r(x - 40, y - 9, 9, 12, 2);
   r(x - 39, y - 8, 7, 10, 3);

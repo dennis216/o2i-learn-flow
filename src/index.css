@@ -721,6 +721,11 @@ body:has(.isle-cinema){overflow:hidden}
  --isle-season-1:#21453e #1b6753 #48944b #89bf56 #abd562 #268678;
  --isle-season-2:#663d35 #a84b26 #d27b32 #d3a546 #e3c16c #b76725;
  --isle-season-3:#214856 #306375 #63979d #bed7de #e3f2f2 #327997;
+ /* Ground only: grass tuft, grass tip, dirt, dirt light, dirt dark, meadow patch. */
+ --isle-ground-0:#4f9a4a #dff5a6 #d79d55 #e8b86c #a8683a #a6d77a;
+ --isle-ground-1:#3f7f3a #cde87e #d4964e #e6b466 #9f5f33 #98c757;
+ --isle-ground-2:#9c6a2c #f3dc95 #c98a4a #dcaa66 #94572f #d4ae55;
+ --isle-ground-3:#94b4c0 #ffffff #c8b8a4 #ddd2c2 #8d7c6c #d4e7eb;
  --dawn:#0a1629 #112944 #204469 #386584 #3688a0 #68c0c8 #accfcd #c3422e #ffca76 #fff2ca #f88957;
  font-family:var(--isle-type)
 }
