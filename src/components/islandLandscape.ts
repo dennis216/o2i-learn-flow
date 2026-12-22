@@ -77,20 +77,23 @@ export function landscape(
     r(x + j, y - h, 1, 2 * h, 7);
     r(x + j, y - h + 3, 1, Math.max(0, 2 * h - 6), 10);
   }
+  // Stepping stones and a picket fence lead off the porch steps, which sit
+  // under the farmhouse door.
+  const s = x + 13;
   for (let j = 0; j < 9; j++) {
-    r(x - 4 + (j % 2), y + 7 + j * 5, 9, 4, 2);
-    r(x - 3 + (j % 2), y + 7 + j * 5, 7, 3, 9);
+    r(s - 4 + (j % 2), y + 7 + j * 5, 9, 4, 2);
+    r(s - 3 + (j % 2), y + 7 + j * 5, 7, 3, 9);
   }
   for (const d of [-1, 1]) {
     for (let k = 0; k < 4; k++) {
-      const a = x + d * (16 + k * 8);
+      const a = s + d * (16 + k * 8);
       r(a, y + 3, 3, 9, 1);
       r(a, y + 3, 2, 7, 3);
       r(a, y + 2, 3, 2, 9);
       r(a - 3, y + 7, 8, 2, 2);
     }
-    r(x + d * 25, y + 11, 4, 3, 5);
-    r(x + d * 25, y + 10, 2, 2, 25);
+    r(s + d * 25, y + 11, 4, 3, 5);
+    r(s + d * 25, y + 10, 2, 2, 25);
   }
   if (!built) {
     for (const dx of [-31, 30]) {

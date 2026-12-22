@@ -1114,6 +1114,16 @@ body:has(.isle-start){overflow:hidden}
 .isle-dock .isle-hotbar button:hover:not(:disabled),.isle-dock .isle-hotbar [aria-pressed=true]{background:#ffe9b0;transform:translateY(-2px)}
 .isle-dock .isle-slot:disabled{cursor:default;opacity:1}
 .isle-slot .isle-sprite{width:30px;height:30px;image-rendering:pixelated}
+.isle-dock .isle-hotbar .isle-slot[aria-pressed=true]{border-color:#c0392b;box-shadow:inset 0 0 0 2px #ffe9bd,0 0 0 2px #fff6cf}
+.isle-shop{display:grid;gap:5px;margin:6px 0 10px;padding:0;list-style:none}
+.isle-shop-row{display:grid;grid-template-columns:34px 1fr auto auto auto;gap:7px;align-items:center;padding:4px 6px;background:var(--glow);border:2px solid var(--honey);border-radius:6px}
+.isle-shop-row>span:nth-child(2){display:grid;line-height:1.25}
+.isle-shop-row small{opacity:.8;font-size:12px}
+.isle-shop-row .isle-action{min-width:44px;padding:4px 8px}
+.isle-price{font-weight:800;white-space:nowrap}
+.isle-price::after{content:'';display:inline-block;width:9px;height:9px;margin-left:3px;border-radius:50%;background:var(--honey);box-shadow:inset -2px -2px #b88348}
+.isle-crop{z-index:3}
+@media(max-width:560px){.isle-shop-row{grid-template-columns:28px 1fr auto auto}.isle-shop-row .isle-price{display:none}}
 .isle-slot small{position:absolute;right:2px;bottom:0;font-size:11px;font-weight:800;line-height:1.1;color:var(--ink);text-shadow:1px 0 #fff6cf,-1px 0 #fff6cf,0 1px #fff6cf,0 -1px #fff6cf}
 .isle-sep{width:2px;align-self:stretch;margin-inline:3px;background:#5c3220;border-radius:1px}
 @media (max-width:900px),(max-height:520px){

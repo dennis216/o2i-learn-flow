@@ -49,6 +49,21 @@ import {
 } from '@/lib/islandSeasons';
 import IslandIntro from '@/components/IslandIntro';
 import IslandBag, { Sprite } from '@/components/IslandBag';
+import { FarmSprite, SeedShop, ShippingBin } from '@/components/IslandFarm';
+import {
+  emptyFarm,
+  give,
+  harvest,
+  hoe,
+  water,
+  sow,
+  scythe,
+  fertilize,
+  placeScarecrow,
+  ripe,
+  farmName,
+  type Outcome,
+} from '@/lib/islandFarm';
 import IslandLandmark from '@/components/IslandLandmark';
 import { duration } from '@/components/islandPixels';
 import IslandChallenge from '@/components/IslandChallenge';
@@ -201,6 +216,93 @@ export default function Island({
   const [date, today] = useState(() => new Date()),
     [preview, previewDate] = useState(0);
   const season = calendar(date, preview);
+  // What the player holds for the field: a tool, seeds, fertilizer or a scarecrow.
+  const [hand, hold] = useState('');
+  const farm = s.farm;
+  const farmTools = (['hoe', 'can', 'scythe'] as const).filter(
+    (k) => k === 'scythe' || has(s, k),
+  );
+  const farmBelt = farm
+    ? [
+        ...farmTools,
+        ...Object.keys(farm.items)
+          .filter(
+            (k) =>
+              farm.items[k] > 0 &&
+              (k.startsWith('seed:') ||
+                k.startsWith('fert:') ||
+                k === 'scarecrow'),
+          )
+          .sort(),
+      ]
+    : [];
+  function farmUse(key: string) {
+    const v = latest.current;
+    if (!v.farm) return;
+    const f = v.farm,
+      p = f.plots[key];
+    let out: Outcome;
+    // Ripe or withered crops come up with whatever is in hand but the can.
+    if (p?.crop && hand !== 'can' && (ripe(p) || p.dead))
+      out =
+        hand === 'scythe'
+          ? scythe(f, key, Math.random(), t)
+          : harvest(f, key, Math.random(), t);
+    else if (hand === 'hoe') out = hoe(f, key, t);
+    else if (hand === 'can') out = water(f, key, v.day, t);
+    else if (hand === 'scythe') out = scythe(f, key, Math.random(), t);
+    else if (hand.startsWith('seed:'))
+      out = sow(f, key, hand.slice(5), v.day, season.season, t);
+    else if (hand.startsWith('fert:'))
+      out = fertilize(f, key, hand.slice(5), t);
+    else if (hand === 'scarecrow') out = placeScarecrow(f, key, t);
+    else out = harvest(f, key, Math.random(), t);
+    if (out.farm !== f) save({ ...v, farm: out.farm });
+    if (out.sound) cue(out.got ? 'loot' : out.sound);
+    if (out.got) notice(t('Harvested ', '收获了 ') + farmName(out.got, t));
+    else if (out.note) notice(out.note);
+    // Put the packet away when the last seed goes in.
+    if (
+      hand &&
+      hand !== 'hoe' &&
+      hand !== 'can' &&
+      hand !== 'scythe' &&
+      !out.farm.items[hand]
+    )
+      hold('');
+  }
+  useEffect(() => {
+    const v = latest.current;
+    if (has(v, 'house') && !v.farm)
+      save({
+        ...v,
+        season: season.season,
+        farm: {
+          ...give(emptyFarm(), 'seed:parsnip', 15),
+          season: season.season,
+        },
+      });
+    else if (v.season !== season.season) save({ ...v, season: season.season });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [season.season, s.done.length]);
+  useEffect(() => {
+    if (!farm?.paid && !farm?.crows) return;
+    const parts = [];
+    if (farm.paid)
+      parts.push(
+        t('Shipping paid ', '出货收入 ') + farm.paid + t(' coins', ' 金币'),
+      );
+    if (farm.crows)
+      parts.push(
+        t(
+          'Crows ate ' + farm.crows + ' crop(s)',
+          '乌鸦吃掉了 ' + farm.crows + ' 株作物',
+        ),
+      );
+    notice(parts.join(' · '));
+    save({ ...latest.current, farm: { ...farm, paid: 0, crows: 0 } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.day]);
   const jobs = [
     ...fieldJobs(s, base.jobs),
     ...seasonalJobs(t, s, season.season),
@@ -911,6 +1013,29 @@ export default function Island({
         />
       ) : panel === 'bag' ? (
         <IslandBag s={s} jobs={jobs} story={story} items={items} />
+      ) : panel === 'farm-shop' && farm ? (
+        <SeedShop
+          farm={farm}
+          gold={s.bag.gold ?? 0}
+          season={season.season}
+          buy={(next, cost) => {
+            const v = latest.current;
+            cue('coin');
+            save({
+              ...v,
+              farm: next,
+              bag: { ...v.bag, gold: (v.bag.gold ?? 0) - cost },
+            });
+          }}
+        />
+      ) : panel === 'farm-bin' && farm ? (
+        <ShippingBin
+          farm={farm}
+          put={(next) => {
+            cue('pick');
+            save({ ...latest.current, farm: next });
+          }}
+        />
       ) : panel === 'quest' ? (
         <>
           <h2>{t('Seven lights home', '七盏归航灯')}</h2>
@@ -1670,6 +1795,12 @@ export default function Island({
               cue('open');
               show('mark:' + id);
             }}
+            farmUse={farm ? farmUse : undefined}
+            farmTool={!!hand}
+            farmOpen={(what) => {
+              cue('open');
+              show(what === 'bin' ? 'farm-bin' : 'farm-shop');
+            }}
             discover={(id) => {
               const v = latest.current,
                 l = landmarks.find((m) => m.id === id);
@@ -2023,28 +2154,48 @@ export default function Island({
                 <span>{guide}</span>
               </button>
               <div className="isle-hotbar">
-                {Array.from({ length: 8 }, (_, i) => {
-                  const [k, n] =
-                    Object.entries(s.bag).filter(
-                      ([k, n]) => n > 0 && k !== 'gold' && items[k],
-                    )[i] ?? [];
-                  return (
+                {farm &&
+                  farmBelt.slice(0, 8).map((k) => (
                     <button
-                      key={i}
+                      key={k}
                       className="isle-slot"
-                      disabled={!k}
-                      title={k ? items[k] + ' ×' + n : t('Empty', '空')}
-                      aria-label={k ? items[k] + ' ×' + n : t('Empty', '空')}
+                      aria-pressed={hand === k}
+                      title={farmName(k, t)}
+                      aria-label={farmName(k, t)}
                       onClick={() => {
-                        close();
-                        show('bag');
+                        cue('tick');
+                        hold(hand === k ? '' : k);
                       }}
                     >
-                      {k && <Sprite id={k} />}
-                      {k && n > 1 && <small>{n}</small>}
+                      <FarmSprite id={k} />
+                      {farm.items[k] > 1 && <small>{farm.items[k]}</small>}
                     </button>
-                  );
-                })}
+                  ))}
+                {Array.from(
+                  { length: farm ? Math.max(0, 8 - farmBelt.length) : 8 },
+                  (_, i) => {
+                    const [k, n] =
+                      Object.entries(s.bag).filter(
+                        ([k, n]) => n > 0 && k !== 'gold' && items[k],
+                      )[i] ?? [];
+                    return (
+                      <button
+                        key={i}
+                        className="isle-slot"
+                        disabled={!k}
+                        title={k ? items[k] + ' ×' + n : t('Empty', '空')}
+                        aria-label={k ? items[k] + ' ×' + n : t('Empty', '空')}
+                        onClick={() => {
+                          close();
+                          show('bag');
+                        }}
+                      >
+                        {k && <Sprite id={k} />}
+                        {k && n > 1 && <small>{n}</small>}
+                      </button>
+                    );
+                  },
+                )}
                 <i className="isle-sep" aria-hidden="true" />
                 {!fieldTest && (
                   <button

@@ -1,3 +1,4 @@
+import { FARM } from './islandHouses.ts';
 import { actorScale } from './islandWalker.ts';
 import type { Paint } from './islandPixels';
 import type { Point } from './islandLandscape';
@@ -231,69 +232,82 @@ export function yard(
   snow: number,
   near: boolean,
 ) {
-  const { x, y } = home,
+  // The farmhouse is drawn one pixel above the spot.
+  const x = home.x,
+    y = home.y - 1,
     { t, minute, season, weather } = a;
   const winter = season === 3;
+  const smoke = { x: x + FARM.chimney.x, y: y + FARM.chimney.y };
   for (let j = 0; j < 7; j++) {
     const f = (j * 0.145 + t * 0.22) % 1;
     c.globalAlpha = 0.48 * (1 - f);
-    const u = x + 23 + Math.sin(t + f * 5) * 4 + (weather * 9 + 3) * f;
-    const v = y - 90 - f * 36;
+    const u = smoke.x + Math.sin(t + f * 5) * 4 + (weather * 9 + 3) * f;
+    const v = smoke.y - 4 - f * 36;
     r(u - f * 5, v, 4 + f * 10, 4 + f * 6, 34);
     r(u + 2, v - 2, 4 + f * 4, 3 + f * 5, 35);
   }
   c.globalAlpha = 1;
   if (winter) {
-    const d = Math.min(6, Math.floor(snow * 0.1));
-    // Snow on the ridge, along the eave and on the chimney cap, with icicles.
-    for (let i = -24; i <= 24; i++) {
-      const h = d + Math.floor(n(i + 12) * 2);
-      r(x + i, y - 74, 1, 3 + h, 33);
-      r(x + i, y - 74, 1, 2 + Math.max(0, h - 1), 35);
+    const d = Math.min(5, Math.floor(snow * 0.1));
+    // Snow along both roof slopes, the ridge, the eave and the chimney cap.
+    const span = FARM.eave - FARM.peak;
+    for (let v = 0; v < span; v += 1) {
+      const outer = Math.round(11 + 36 * (v / span));
+      const g = Math.max(0, Math.round(34 * ((v / span - 0.1) / 0.9)));
+      if (v % 4 === 0 || v < d) {
+        const row = y + FARM.peak + v;
+        const cx = x - 2;
+        if (g <= 0) r(cx - outer, row, outer * 2, 1, 35);
+        else {
+          r(cx - outer, row, outer - g - 3, 1, v % 8 ? 34 : 35);
+          r(cx + g + 3, row, outer - g - 3, 1, v % 8 ? 34 : 33);
+        }
+      }
     }
-    for (let i = -44; i <= 44; i++) {
-      r(x + i, y - 49 - (n(i + 40) > 0.6 ? 1 : 0), 1, 2, 35);
-      if (i % 7 === 0) r(x + i, y - 47, 1, 2 + Math.floor(n(i) * 3), 34);
+    for (let i = -12; i <= 12; i++)
+      r(x - 2 + i, y + FARM.peak - 4, 1, 2 + Math.floor(n(i + 12) * 2), 35);
+    for (let i = -FARM.half; i <= FARM.half; i++) {
+      r(x - 2 + i, y + FARM.eave - 1 - (n(i + 40) > 0.6 ? 1 : 0), 1, 2, 35);
+      if (i % 7 === 0)
+        r(x - 2 + i, y + FARM.eave + 3, 1, 2 + Math.floor(n(i) * 3), 34);
     }
-    r(x + 16, y - 89, 14, 3, 35);
+    r(smoke.x - 7, smoke.y - 1, 15, 3, 35);
+    r(x - 52, y - 53, 20, 2, 35);
   }
-  for (const u of [-22, 20]) {
-    const v = y - 27;
-    if (minute < daylight(minute, season).dusk - 25) {
-      r(x + u - 4, v, 4, 6, 34);
-      r(x + u + 1, v, 5, 6, 32);
-      r(x + u - 4, v + 7, 4, 6, 48);
-      r(x + u + 1, v + 7, 5, 6, 48);
+  // Windows: sky reflections by day, warm light after dusk.
+  const lit = minute >= daylight(minute, season).dusk - 25;
+  for (const [wx, wy, w, h] of [
+    [FARM.window.x, FARM.window.y + 2, 10, 8],
+    [FARM.gableWindow.x, FARM.gableWindow.y + 2, 12, 8],
+  ]) {
+    const u = x + wx - w / 2,
+      v = y + wy;
+    if (lit) {
+      r(u, v, w, h, 47);
+      r(u, v + h / 2, w, h / 2, 12);
+      r(x + wx, v, 1, h, 2);
+      r(u, v + h / 2 - 1, w, 1, 2);
     } else {
-      r(x + u - 4, v, 3, 5, 47);
-      r(x + u + 2, v + 7, 3, 4, 21);
+      r(u + 1, v + 1, 2, 1, 35);
+      r(u + w - 3, v + h - 2, 2, 1, 32);
     }
-    r(x + u - 7, y - 13, 15, 2, winter ? 35 : 56);
-    for (let i = 0; i < 4; i++)
-      r(
-        x + u - 6 + i * 4,
-        y - 14 + Math.sin(t + i) * 0.6,
-        2,
-        2,
-        [25, 12, 20, 34][season],
-      );
   }
+  // Flowers in the window box.
+  for (let i = 0; i < 4; i++)
+    r(
+      x + FARM.window.x - 6 + i * 4,
+      y + FARM.window.y + 11 + Math.sin(t + i) * 0.6,
+      2,
+      2,
+      winter ? 35 : [25, 12, 20, 34][season],
+    );
+  // The door stands open when someone is on the porch.
   if (near) {
-    r(x - 6, y - 27, 12, 24, 40);
-    r(x - 6, y - 27, 2, 23, 46);
-    r(x - 6, y - 5, 11, 1, 45);
+    const d = x + FARM.door;
+    r(d - 6, y + FARM.doorTop + 1, 13, 28, 40);
+    r(d - 6, y + FARM.doorTop + 1, 2, 27, 46);
+    r(d - 6, y - 11, 12, 1, 45);
   }
-  r(x - 40, y - 9, 9, 12, 2);
-  r(x - 39, y - 8, 7, 10, 3);
-  r(x - 41, y - 10, 11, 2, 1);
-  r(x - 40, y - 5, 9, 2, 16);
-  if (winter) r(x - 41, y - 11, 11, 2, 35);
-  r(x + 35, y - 17, 2, 18, 2);
-  r(x + 30, y - 19, 12, 8, 1);
-  r(x + 31, y - 18, 10, 6, 20);
-  r(x + 31, y - 16, 6, 1, 1);
-  r(x + 40, y - 22, 1, 7, 16);
-  r(x + 40, y - 23, 4, 3, 12);
 }
 export function firelight(r: Paint, c: Context, a: Air) {
   for (let j = 0; j < 10; j++) {

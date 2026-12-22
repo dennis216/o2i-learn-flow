@@ -571,6 +571,14 @@ export function toolSound(tool: Tool) {
 }
 export function cue(id: string) {
   if (id === 'chop') toolSound('chop');
+  // Single farm strokes: a hoe in soil, a pour of water, a seed dropped in.
+  else if (id === 'hoe') {
+    voice(500, 0.14, 0.07, 0, true);
+    voice(120, 0.1, 0.045, 0);
+  } else if (id === 'water') {
+    voice(1500, 0.34, 0.05, 0, true);
+    voice(900, 0.2, 0.02, 0.06, true);
+  } else if (id === 'sow') chip(86, 0, 0.05, 0.025, 'square');
   else if (id === 'bottle') {
     voice(1110, 0.24, 0.032, 0.46);
     voice(1665, 0.33, 0.026, 0.59);

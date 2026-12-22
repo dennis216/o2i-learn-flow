@@ -1,3 +1,4 @@
+import { overnight, type Farm } from './islandFarm.ts';
 import { relocate } from './islandLayout.ts';
 import { restoreField } from './islandSeasons.ts';
 import { extend } from './islandAtlas.ts';
@@ -84,6 +85,10 @@ export type IslandSave = {
   attempts: number;
   planted: number;
   watered: boolean;
+  /** The farm field: tiles, carried seeds and produce, the shipping bin. */
+  farm?: Farm;
+  /** The season the player last saw, so the night knows when it changed. */
+  season?: number;
 };
 export function start(): IslandSave {
   return {
@@ -2434,6 +2439,15 @@ function dawn(s: IslandSave) {
     next.watered = true;
   if (weather(next.day, next.climate) === 2 && !has(next, 'fence'))
     next.watered = false;
+  if (s.farm) {
+    const farm = overnight(s.farm, s.day, {
+      day: next.day,
+      season: s.season ?? s.farm.season ?? 0,
+      rain: weather(next.day, next.climate) > 0,
+    });
+    next.farm = farm;
+    if (farm.paid) next.bag.gold = (next.bag.gold ?? 0) + farm.paid;
+  }
   return next;
 }
 export function fieldJobs(s: IslandSave, jobs: Job[]) {

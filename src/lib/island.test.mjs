@@ -1159,3 +1159,94 @@ test('Saves keep landmark visits, fish and constellations', async () => {
     loadIsland(JSON.stringify({ ...base, visits: { day: 2, ids: [3] } })),
   );
 });
+
+// The farm field: tilling, sowing, watering, growth, seasons, crows.
+import * as F from './islandFarm.ts';
+const tt = (en) => en;
+test('a parsnip grows only on watered nights and is ready after 4', () => {
+  let f = F.give(F.emptyFarm(), 'seed:parsnip', 2);
+  f = F.hoe(f, '0,0', tt).farm;
+  f = F.sow(f, '0,0', 'parsnip', 1, 0, tt).farm;
+  assert.equal(f.items['seed:parsnip'], 1);
+  let day = 1;
+  // A dry night: no growth.
+  f = F.overnight(f, day, { day: ++day, season: 0, rain: false });
+  assert.equal(f.plots['0,0'].age, 0);
+  for (let i = 0; i < 4; i++) {
+    f = F.water(f, '0,0', day, tt).farm;
+    f = F.overnight(f, day, { day: ++day, season: 0, rain: false });
+  }
+  assert.ok(F.ripe(f.plots['0,0']));
+  const out = F.harvest(f, '0,0', 0.9, tt);
+  assert.equal(out.got, 'parsnip');
+  assert.equal(out.farm.items.parsnip, 1);
+  assert.ok(out.farm.plots['0,0'] && !out.farm.plots['0,0'].crop);
+});
+test('seeds only go in during their season; a new season withers crops', () => {
+  let f = F.give(F.emptyFarm(), 'seed:parsnip', 1);
+  f = F.hoe(f, '1,1', tt).farm;
+  assert.ok(F.sow(f, '1,1', 'parsnip', 1, 3, tt).note);
+  f = F.sow(f, '1,1', 'parsnip', 1, 0, tt).farm;
+  f = { ...f, season: 0 };
+  f = F.overnight(f, 1, { day: 2, season: 1, rain: true });
+  assert.equal(f.plots['1,1'].dead, true);
+  assert.equal(f.plots['1,1'].water, 2);
+});
+test('regrowing crops fruit again; shipped goods are paid overnight', () => {
+  let f = F.give(F.emptyFarm(), 'seed:strawberry', 1);
+  f = F.hoe(f, '2,0', tt).farm;
+  f = F.sow(f, '2,0', 'strawberry', 1, 0, tt).farm;
+  let day = 1;
+  const grow = (n) => {
+    for (let i = 0; i < n; i++) {
+      f = F.water(f, '2,0', day, tt).farm;
+      f = F.overnight(f, day, { day: ++day, season: 0, rain: false });
+    }
+  };
+  grow(F.ripeAt(F.crop('strawberry')));
+  f = F.harvest(f, '2,0', 0.9, tt).farm;
+  assert.equal(F.ripe(f.plots['2,0']), false);
+  grow(4);
+  assert.equal(F.ripe(f.plots['2,0']), true);
+  f = F.ship(f, 'strawberry', 1);
+  const night = F.overnight(f, day, { day: day + 1, season: 0, rain: false });
+  assert.equal(night.paid, F.price('strawberry'));
+  assert.deepEqual(night.bin, {});
+});
+test('speed fertilizer shortens growth; one fertilizer per tile', () => {
+  const k = F.crop('cauliflower') ?? F.crop('kale');
+  assert.ok(
+    F.ripeAt({ ...k, stages: F.stagesOf(k, 'growplus') }) < F.ripeAt(k),
+  );
+  let f = F.give(F.give(F.emptyFarm(), 'fert:basic', 2), 'fert:grow', 1);
+  f = F.hoe(f, '0,1', tt).farm;
+  f = F.fertilize(f, '0,1', 'basic', tt).farm;
+  assert.ok(F.fertilize(f, '0,1', 'grow', tt).note);
+});
+test('scarecrows guard crops within 8 tiles from crows', () => {
+  let f = F.give(F.emptyFarm(), 'scarecrow', 1);
+  f = F.placeScarecrow(f, '5,3', tt).farm;
+  assert.ok(F.guarded(f, '11,5'));
+  assert.ok(F.guarded(f, '0,0'));
+  assert.ok(!F.guarded(f, '14,0'));
+  // Plenty of unguarded crops: some nights a crow eats one.
+  let g = F.emptyFarm();
+  for (let c = 0; c < 12; c++)
+    for (let r = 0; r < 6; r++)
+      g.plots[c + ',' + r] = { crop: 'parsnip', age: 0, sown: 0 };
+  let eaten = 0;
+  for (let d = 1; d < 40; d++)
+    eaten += F.overnight(g, d, { day: d + 1, season: 0, rain: true }).crows;
+  assert.ok(eaten > 0);
+});
+test('the night runs the farm and pays into the coin purse', () => {
+  const s = {
+    ...start(),
+    farm: F.ship(F.give(F.emptyFarm(), 'parsnip', 3), 'parsnip', 3),
+    season: 0,
+    bag: { gold: 1 },
+  };
+  const n = timed(s, 1440);
+  assert.equal(n.bag.gold, 1 + 3 * F.price('parsnip'));
+  assert.deepEqual(n.farm.bin, {});
+});

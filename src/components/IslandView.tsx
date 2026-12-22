@@ -60,13 +60,21 @@ import {
   roadMask,
 } from '@/lib/islandLayout';
 import { landmarks, landmark, landmarkAt } from './islandLandmarks';
+import { kiln, camp, noticeBoard } from './islandBuildings';
+import { cabin, FARM, type CabinKind } from './islandHouses';
 import {
-  kiln,
-  camp,
-  noticeBoard,
-  cabin,
-  type CabinKind,
-} from './islandBuildings';
+  FIELD,
+  inField,
+  tileAt,
+  tileKey,
+  tileCentre,
+  ripe,
+  daysLeft,
+  crop as cropOf,
+  STAND,
+  binSpot,
+} from '@/lib/islandFarm';
+import { soil, plant, scarecrow, shippingBin, seedStand } from './islandCrops';
 import { meadow, dirt, roadside } from './islandGround';
 import { paintLakes } from './islandWater';
 import { treeKind, treeSprites } from './islandTrees';
@@ -127,6 +135,12 @@ type Props = {
   forage?: (i: number) => void;
   discover?: (id: string) => void;
   visit?: (id: string) => void;
+  /** Use the selected farm tool on a field tile. */
+  farmUse?: (key: string) => void;
+  /** A farm tool or seed is in hand: show the target tile. */
+  farmTool?: boolean;
+  /** Open the seed stand or the shipping bin. */
+  farmOpen?: (what: 'shop' | 'bin') => void;
 };
 const mapSize = (s: IslandSave) => (s.map ? 1024 : 3240);
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -159,6 +173,9 @@ export function IslandView({
   forage,
   discover,
   visit,
+  farmUse,
+  farmTool = false,
+  farmOpen,
 }: Props) {
   const { t: translate } = useLanguage();
   const player = useRef<HTMLSpanElement>(null),
@@ -167,10 +184,10 @@ export function IslandView({
   const [lens, adjust] = useState(1);
   const frameWidth =
     ratio < 1
-      ? Math.min(304, 353 * ratio)
+      ? Math.min(216, 250 * ratio)
       : Math.min(
-          560,
-          (innerHeight < 520 ? 181 : innerWidth <= 1100 ? 252 : 278) * ratio,
+          400,
+          (innerHeight < 520 ? 130 : innerWidth <= 1100 ? 176 : 190) * ratio,
         );
   const view = cover
     ? 460
@@ -216,6 +233,8 @@ export function IslandView({
   const badge = useRef<HTMLSpanElement>(null);
   const journey = useRef<{ target: Pt; auto: string; queue: Pt[] }>(null);
   const face = useRef(1);
+  const heading = useRef<Pt>({ x: 0, y: 1 });
+  const tip = useRef<HTMLSpanElement>(null);
   const anchor = useRef<HTMLDivElement>(null);
   const pending = useRef<Pt>(null);
   const coastRef = useRef<{ key: string; rim: ReturnType<typeof bay> } | null>(
@@ -437,11 +456,12 @@ export function IslandView({
         ) ||
         onRoad(u, v) ||
         onRoad(u - 8, v) ||
-        onRoad(u + 8, v)
+        onRoad(u + 8, v) ||
+        inField(u, v + 6, 18)
       )
         return;
       if (
-        (Math.abs(u - home.x) < 72 && v > home.y - 88 && v < home.y + 62) ||
+        (Math.abs(u - home.x) < 76 && v > home.y - 128 && v < home.y + 62) ||
         // Other houses keep their walls and roofs clear of trunks too.
         (
           [
@@ -560,7 +580,7 @@ export function IslandView({
             bend = 9 * Math.sin(d * Math.PI * 4);
           const a = x + (u - x) * d + (bend * (y - v)) / length,
             b = y + (v - y) * d + (bend * (u - x)) / length;
-          if (Math.abs(a - home.x) < 48 && b < home.y + 7 && b > home.y - 79)
+          if (Math.abs(a - home.x) < 54 && b < home.y + 4 && b > home.y - 118)
             continue;
           oval(a, b, 6, 4, 9);
           oval(a, b, 5, 3, 10);
@@ -705,6 +725,8 @@ export function IslandView({
         )
           continue;
         if (onRoad(x, y) || onRoad(x - 10, y) || onRoad(x + 10, y)) continue;
+        // The farm field stays open ground.
+        if (inField(x, y + 6, 18)) continue;
         const roll = rand(i + 71),
           wood = density(x, y);
         if (roll < wood)
@@ -797,7 +819,8 @@ export function IslandView({
       // One ring road and its lanes: soft edges first, then the worn middle,
       // so crossings merge instead of stacking.
       const skipHome = (x: number, y: number) =>
-        Math.abs(x - home.x) < 48 && y < home.y + 7 && y > home.y - 79;
+        (Math.abs(x - home.x) < 54 && y < home.y + 4 && y > home.y - 118) ||
+        inField(x, y, 4);
       dirt(r, oval, road, skipHome);
       roadside(r, road, skipHome);
       for (const j of [123, -190]) {
@@ -1168,7 +1191,7 @@ export function IslandView({
         own('cable'),
         shiftOf('carpentry'),
       );
-      if (own('house')) hut(home.x, home.y - 3, 'home');
+      if (own('house')) hut(home.x, home.y - 1, 'home');
       forest.sort((a, b) => a.y - b.y);
       for (const a of forest) crown(a.x, a.y, a.i);
       for (const [x, y] of [
@@ -1485,8 +1508,40 @@ export function IslandView({
                 Math.hypot(p.x - a.x, p.y - a.y) -
                 Math.hypot(p.x - b.x, p.y - b.y),
             )[0];
+    // A bare hand can pick ripe crops and pull withered ones.
+    const pickable = (key: string) => {
+      const plot = s.farm?.plots[key];
+      return !!plot?.crop && (plot.dead || ripe(plot));
+    };
+    // The field tile the player faces, or the one underfoot.
+    const farmTarget = () => {
+      if (map || !farmUse) return null;
+      const d = heading.current;
+      const t =
+        tileAt(p.x + d.x * 10, p.y - 2 + d.y * 10) ?? tileAt(p.x, p.y - 2);
+      return t ? tileKey(t.c, t.r) : null;
+    };
+    const farmProp = () => {
+      if (map || !farmOpen || !s.farm) return null;
+      const bin = binSpot(home);
+      if (Math.hypot(p.x - bin.x, p.y - bin.y) < 20) return 'bin' as const;
+      if (Math.hypot(p.x - STAND.x, p.y - STAND.y) < 22) return 'shop' as const;
+      return null;
+    };
     const interact = (id: string) => {
       if (jump.current || locked) return;
+      const prop = farmProp();
+      if (prop) {
+        farmOpen(prop);
+        return;
+      }
+      if (farmUse) {
+        const k = farmTarget();
+        if (k && (farmTool || pickable(k))) {
+          farmUse(k);
+          return;
+        }
+      }
       if (id) {
         locked = true;
         open(id);
@@ -1572,6 +1627,25 @@ export function IslandView({
       };
       const screenPoint = { ...target };
       if (!map) target.y = ground(target.x, target.y);
+      if (farmUse && !map && !edit) {
+        const t = tileAt(target.x, target.y);
+        if (t && (farmTool || pickable(tileKey(t.c, t.r)))) {
+          const c = tileCentre(t.c, t.r);
+          if (Math.hypot(c.x - p.x, c.y - p.y + 2) < 26) {
+            const dx = c.x - p.x,
+              dy = c.y - p.y + 2;
+            heading.current =
+              Math.abs(dx) >= Math.abs(dy)
+                ? { x: Math.sign(dx), y: 0 }
+                : { x: 0, y: Math.sign(dy) };
+            if (Math.abs(dx) > 1) face.current = Math.sign(dx);
+            target = null;
+            auto = '';
+            farmUse(tileKey(t.c, t.r));
+            return;
+          }
+        }
+      }
       if (edit) {
         const { x, y } = target;
         target = null;
@@ -1701,6 +1775,10 @@ export function IslandView({
         if (f >= 1) rideState.current = null;
       } else if (!paused && !busy && len) {
         if (Math.abs(dx) > Math.abs(dy) * 0.01) face.current = Math.sign(dx);
+        heading.current =
+          Math.abs(dx) >= Math.abs(dy)
+            ? { x: Math.sign(dx), y: 0 }
+            : { x: 0, y: Math.sign(dy) };
         const speed = Math.min(
           target ? len : 100,
           dt *
@@ -1988,6 +2066,82 @@ export function IslandView({
       const decor = (s.designs || []).filter((d) => d.map === map);
       for (const d of decor)
         if (d.y <= p.y) stamp(r, d.id, d.x, d.y - lift(d.x, d.y), 2);
+      const plots = !map && s.farm ? Object.entries(s.farm.plots) : [];
+      // Soil, then crops behind the player; the rest go on after the actors.
+      const fieldPass = (front: boolean) => {
+        for (const [key, plot] of plots) {
+          const [u, v] = key.split(',').map(Number);
+          const x0 = FIELD.x + u * FIELD.tile,
+            y0 = FIELD.y + v * FIELD.tile,
+            foot = y0 + FIELD.tile;
+          if (
+            x0 < cx - 30 ||
+            x0 > cx + w + 30 ||
+            y0 < cy - 30 ||
+            y0 > cy + h + 40
+          )
+            continue;
+          const seed = u * 7 + v * 13;
+          if (!front && !plot.scarecrow)
+            soil(r, x0, y0, FIELD.tile, plot.water === s.day, plot.fert, seed);
+          if (foot - 4 > p.y !== front) continue;
+          if (plot.scarecrow) scarecrow(r, x0 + 6, foot - 1, time);
+          else if (plot.crop) plant(r, x0 + 6, foot, plot, seed, time);
+        }
+      };
+      fieldPass(false);
+      let crop = '';
+      if (!map && s.farm) {
+        const bin = binSpot(home);
+        shippingBin(r, bin.x, bin.y, Math.hypot(p.x - bin.x, p.y - bin.y) < 20);
+        seedStand(r, STAND.x, STAND.y);
+        const prop = !busy && !cover && !zoom ? farmProp() : null;
+        if (prop && tip.current) {
+          const at = prop === 'bin' ? bin : STAND;
+          crop =
+            prop === 'bin'
+              ? translate('Shipping bin', '出货箱')
+              : translate('Seed stand', '种子摊');
+          tip.current.style.left =
+            (clamp(at.x - cx, w * 0.12, w * 0.88) / w) * 100 + '%';
+          tip.current.style.top =
+            (clamp(at.y - cy - 52, 5, h - 28) / h) * 100 + '%';
+        }
+      }
+      if (!map && farmUse && !busy && !cover && !zoom) {
+        const key = farmTarget();
+        if (key && (farmTool || s.farm?.plots[key]?.crop)) {
+          const [u, v] = key.split(',').map(Number);
+          const x0 = FIELD.x + u * FIELD.tile,
+            y0 = FIELD.y + v * FIELD.tile;
+          const tone = Math.sin(time * 6) > 0 ? 15 : 12;
+          r(x0, y0, FIELD.tile, 1, tone);
+          r(x0, y0 + FIELD.tile - 1, FIELD.tile, 1, tone);
+          r(x0, y0, 1, FIELD.tile, tone);
+          r(x0 + FIELD.tile - 1, y0, 1, FIELD.tile, tone);
+          const plot = s.farm?.plots[key];
+          const k = plot?.crop ? cropOf(plot.crop) : undefined;
+          if (k && plot) {
+            const name = translate(k.name[0], k.name[1]);
+            crop = plot.dead
+              ? translate(name + ': withered', name + '：枯萎了')
+              : ripe(plot)
+                ? translate(name + ': ready', name + '：可以收获')
+                : translate(
+                    name + ': ' + daysLeft(plot) + ' days',
+                    name + '：' + daysLeft(plot) + '天',
+                  );
+            if (tip.current) {
+              tip.current.style.left =
+                (clamp(x0 + 6 - cx, w * 0.12, w * 0.88) / w) * 100 + '%';
+              tip.current.style.top =
+                (clamp(y0 - cy - 26, 5, h - 28) / h) * 100 + '%';
+            }
+          }
+        }
+      }
+      if (tip.current && tip.current.textContent !== crop)
+        tip.current.textContent = crop;
       if (!map) {
         falls(r, time, own('study1'));
         for (let j = 0; j < 10; j++) {
@@ -2119,8 +2273,8 @@ export function IslandView({
           if (season.holiday === 'snow') {
             for (let j = 0; j < 15; j++)
               r(
-                230 + j * 5,
-                74 + Math.sin(j * 0.6) * 3,
+                229 + j * 5,
+                57 + Math.sin(j * 0.6) * 3,
                 3,
                 3,
                 [12, 20, 14][j % 3],
@@ -2300,9 +2454,11 @@ export function IslandView({
             }
           }
         if (own('wreath')) {
-          oval(home.x - 1, home.y - 19, 6, 6, 5);
-          oval(home.x - 1, home.y - 19, 4, 4, 2);
-          r(home.x - 3, home.y - 17, 5, 3, 24);
+          const wx = home.x + FARM.door,
+            wy = home.y + FARM.doorTop + 9;
+          oval(wx, wy, 6, 6, 5);
+          oval(wx, wy, 4, 4, 2);
+          r(wx - 2, wy + 2, 5, 3, 24);
         }
         // Moored boats follow the shoreline when the south shore is reclaimed.
         if (own('promise')) boat(330, bottom + 3 + bob);
@@ -2438,11 +2594,12 @@ export function IslandView({
         }
         if (own('roof')) {
           // A tin gutter along the eave and a downpipe at the corner.
-          r(home.x - 45, home.y - 46, 90, 2, 16);
-          r(home.x - 45, home.y - 46, 90, 1, 18);
-          r(home.x + 38, home.y - 45, 2, 42, 16);
-          r(home.x + 38, home.y - 45, 1, 42, 17);
-          r(home.x + 36, home.y - 4, 5, 2, 16);
+          const eave = home.y - 1 + FARM.eave + 3;
+          r(home.x - FARM.half, eave, FARM.half * 2 - 4, 2, 16);
+          r(home.x - FARM.half, eave, FARM.half * 2 - 4, 1, 18);
+          r(home.x + 41, eave + 1, 2, home.y - eave - 6, 16);
+          r(home.x + 41, eave + 1, 1, home.y - eave - 6, 17);
+          r(home.x + 39, home.y - 6, 5, 2, 16);
         }
         if (own('trap')) {
           r(340, 254, 10, 8, 2);
@@ -2607,6 +2764,7 @@ export function IslandView({
       }
       for (const d of decor)
         if (d.y > p.y) stamp(r, d.id, d.x, d.y - lift(d.x, d.y), 2);
+      fieldPass(true);
       if (!map && !busy) {
         // Only redraw foreground pixels that intersect the moving actors.
         const subjects = [
@@ -2741,8 +2899,8 @@ export function IslandView({
             if (own('light')) lamps.push({ x: 154, y: 19 });
             if (own('house'))
               lamps.push(
-                { x: home.x - 22, y: home.y - 19 },
-                { x: home.x + 20, y: home.y - 19 },
+                { x: home.x + FARM.window.x, y: home.y - 32 },
+                { x: home.x + FARM.gableWindow.x, y: home.y - 80 },
               );
             if (own('path') || own('house'))
               for (let j = 0; j < 4; j++)
@@ -2951,6 +3109,7 @@ export function IslandView({
         <span className="isle-height" ref={meter} />
       )}
       <span className="isle-label" ref={badge} />
+      <span className="isle-label isle-crop" ref={tip} />
       {choices && (
         <div ref={anchor} className="isle-anchor">
           {choices}
