@@ -1,3 +1,4 @@
+import { climb } from './islandSeasons.ts';
 import type { Spot } from './island';
 
 // Spread-out layout for the starting region. Ids stay the same so saves keep
@@ -160,7 +161,11 @@ export function roadPoints(spots: Record<string, Spot>) {
   const out: (Pt & { w: number })[] = [];
   for (const [a, b, kind] of roads) {
     if (spots[a]?.map !== 0 || spots[b]?.map !== 0) continue;
-    const legs = viaBridge(spots[a], spots[b]);
+    // Roads between the lowland and the plateaus go by the steps.
+    const steps = climb(spots[a], spots[b]);
+    const legs = steps.length
+      ? [spots[a], ...steps, spots[b]]
+      : viaBridge(spots[a], spots[b]);
     const seed = hash(a + b);
     for (let k = 1; k < legs.length; k++) {
       const p = legs[k - 1],
@@ -178,7 +183,7 @@ export function roadPoints(spots: Record<string, Spot>) {
         out.push({
           x: p.x + (q.x - p.x) * t + nx * lift,
           y: p.y + (q.y - p.y) * t + ny * lift,
-          w: kind === 'main' ? 8 : 5,
+          w: kind === 'main' ? 11 : 6,
         });
       }
     }

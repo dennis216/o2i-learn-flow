@@ -1,6 +1,6 @@
 import { actorScale } from './islandWalker.ts';
 import type { Paint } from './islandPixels';
-import { elevation, sites } from '../lib/islandSeasons.ts';
+import { elevation, onStairs, sites } from '../lib/islandSeasons.ts';
 
 export type Surface =
   | 'sand'
@@ -78,7 +78,7 @@ export function material(x: number, y: number, wintry: boolean, pier: boolean) {
   )
     return 'mud';
   if (y > 253 && y < 285) return 'sand';
-  if (elevation(x, y) > 5) return 'stone';
+  if (onStairs({ x, y })) return 'stone';
   return 'turf';
 }
 export class Tracks {

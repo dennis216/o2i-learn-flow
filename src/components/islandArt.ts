@@ -366,6 +366,48 @@ export function tilled(r: Paint, x: number, y: number, wet = false, size = 16) {
   if (wet) r(x + 3, y + 3, 2, 1, 241);
 }
 
+/**
+ * One tile of a tilled field. Neighbouring tilled tiles merge into one
+ * patch of loose earth; only the outer border of the patch gets a ragged
+ * edge, a shaded top under the grass and a lit lower lip.
+ */
+export function fieldSoil(
+  r: Paint,
+  x: number,
+  y: number,
+  size: number,
+  wet: boolean,
+  open: { n: boolean; s: boolean; e: boolean; w: boolean },
+) {
+  const [dk, body, lt] = wet ? [242, 243, 240] : [239, 240, 241];
+  for (let j = 0; j < size; j++)
+    for (let i = 0; i < size; i++) {
+      const u = x + i,
+        v = y + j;
+      // Distance to the patch border, counting only open (grass) sides.
+      const e = Math.min(
+        open.w ? i : 9,
+        open.e ? size - 1 - i : 9,
+        open.n ? j : 9,
+        open.s ? size - 1 - j : 9,
+      );
+      if (e === 0 && h2(u, v) < 0.45) continue;
+      const f = noise(u, v, 4, 11);
+      let c = f < 0.36 ? dk : f > 0.68 ? lt : body;
+      if (open.n && j <= 1) c = dk;
+      else if (open.s && j === size - 1) c = lt;
+      else if ((open.w && i === 0) || (open.e && i === size - 1)) c = dk;
+      r(u, v, 1, 1, c);
+    }
+  // Clods lit from the top left, with a dark underside.
+  for (let k = 0; k < Math.round(size / 4); k++) {
+    const u = x + 2 + Math.floor(h2(x + k * 7, y + 3) * (size - 5)),
+      v = y + 3 + Math.floor(h2(y + k * 5, x + 1) * (size - 6));
+    r(u, v, 2, 1, lt);
+    r(u, v + 1, 2, 1, dk);
+  }
+}
+
 /** A cast shadow: a ragged ellipse of darker grass. */
 let castShadows = true;
 /** Paint without cast shadows, for redrawing a sprite over itself. */
@@ -918,6 +960,86 @@ export function fence(r: Paint, x: number, y: number, len: number) {
     r(u, y - 13, 2, 13, 237);
     r(u + 1, y + 1, 7, 2, 227);
   }
+}
+
+/**
+ * A glass greenhouse, (x, y) the middle of its front wall foot. A stone
+ * footing, white-framed glass walls with plants seen through them, and a
+ * deep glass roof seen from above, lit on its left slope.
+ */
+export function greenhouse(r: Paint, x: number, y: number, snow = false) {
+  const W = 66,
+    L = x - W / 2,
+    wall = 20,
+    eave = y - 4 - wall,
+    ridge = eave - 30;
+  const FRAME = 230,
+    FRAME_D = 229,
+    GLASS = 248,
+    GLASS_L = 249,
+    OUT = 200;
+  // Cast shadow to the lower right, then the footing.
+  for (let j = 0; j < 7; j++) r(L + 6 + j, y + j - 2, W + 2, 1, 227);
+  r(L - 1, y - 5, W + 2, 6, OUT);
+  r(L, y - 4, W, 4, 229);
+  r(L, y - 4, W, 1, 230);
+  for (let u = L + 3; u < L + W - 2; u += 7) r(u, y - 3, 1, 3, 228);
+  // Front glass wall with plants on staging behind it.
+  r(L - 1, eave - 1, W + 2, wall + 2, OUT);
+  r(L, eave, W, wall, GLASS);
+  r(L, eave, W, 3, GLASS_L);
+  r(L + 2, y - 14, W - 4, 3, 236);
+  r(L + 2, y - 14, W - 4, 1, 237);
+  for (let i = 0; i < 12; i++) {
+    const u = L + 4 + i * 5;
+    if (Math.abs(u - x) < 7) continue;
+    r(u, y - 18, 3, 4, i % 2 ? 215 : 214);
+    r(u + 1, y - 20, 2, 2, 216);
+    if (i % 3 === 0) r(u, y - 19, 1, 1, i % 2 ? 246 : 245);
+  }
+  for (let u = L; u <= L + W; u += 11) r(u, eave, 2, wall, FRAME);
+  r(L, eave + 8, W, 1, FRAME_D);
+  // Door: glass in a frame, a handle and a step.
+  r(x - 7, eave + 3, 14, wall - 3, OUT);
+  r(x - 6, eave + 4, 12, wall - 4, FRAME);
+  r(x - 5, eave + 5, 10, wall - 6, GLASS);
+  r(x - 5, eave + 5, 10, 2, GLASS_L);
+  r(x + 2, y - 11, 2, 1, 228);
+  r(x - 8, y - 1, 16, 3, 230);
+  r(x - 8, y + 1, 16, 1, 228);
+  // Roof: two glass slopes up to a ridge, with glazing bars; the left
+  // slope catches the light. Seen from above, it is deeper than the wall.
+  for (let v = ridge; v < eave; v++) {
+    const k = (v - ridge) / (eave - ridge);
+    const inset = Math.round((1 - k) * 4);
+    r(L - 2 + inset, v, W + 4 - inset * 2, 1, OUT);
+    r(
+      L - 1 + inset,
+      v,
+      Math.floor((W + 2) / 2) - inset,
+      1,
+      k < 0.15 ? FRAME : GLASS_L,
+    );
+    r(x, v, Math.ceil((W + 2) / 2) - inset - 1, 1, GLASS);
+  }
+  for (let u = L + 4; u < L + W - 2; u += 8)
+    r(u, ridge + 3, 1, eave - ridge - 3, FRAME);
+  for (let v = ridge + 9; v < eave; v += 9) r(L + 1, v, W - 2, 1, FRAME_D);
+  r(L - 1, ridge, W + 2, 2, FRAME);
+  r(L - 2, eave - 1, W + 4, 2, FRAME);
+  // Reflections on the glass.
+  for (let k = 0; k < 3; k++) {
+    const u = L + 8 + k * 21;
+    for (let j = 0; j < 7; j++) r(u + j, ridge + 6 + j, 1, 1, 15);
+  }
+  if (snow) {
+    r(L - 2, ridge - 1, W + 4, 4, 300);
+    r(L - 1, ridge + 3, W + 2, 2, 301);
+    r(L - 2, eave - 2, W + 4, 2, 300);
+  }
+  // A vent on the ridge and a little weathervane.
+  r(x - 9, ridge - 3, 18, 3, OUT);
+  r(x - 8, ridge - 2, 16, 2, FRAME);
 }
 
 // ---------------------------------------------------------------- props

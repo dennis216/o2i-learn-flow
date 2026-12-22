@@ -152,51 +152,38 @@ export function landscape(
   }
 }
 export function falls(r: Paint, t: number, active: boolean) {
-  // Rock shelves, mossy ledges and a branching stream above the lip.
-  for (let i = -73; i <= 73; i++) {
-    const edge = Math.abs(i) / 74,
-      foot = -260 - Math.round(edge * edge * 20 + Math.sin(i / 4) * 2);
-    const lip = -326 + Math.round(36 * edge ** 3 + Math.cos(i / 5) * 2);
-    const x = 36 + i;
-    r(x, lip, 1, foot - lip, 16);
-    for (let j = 0; j < 3; j++) {
-      const v =
-        lip + Math.round((foot - lip) * j * 0.29 + Math.sin(i / 6 + j) * 2);
-      const ridge = (i + j * 7 + 96) % 19;
-      r(x, v + 1, 1, Math.floor((foot - lip) * 0.23), ridge < 4 ? 16 : 17);
-      if (ridge > 3) r(x, v + 2, 1, 2, 18);
-      if (ridge > 6 && j !== 1) r(x, v - 1, 1, 3, j === 0 ? 6 : 5);
-      if (ridge === 12) r(x, v, 1, 6 + noise(i) * 6, 5);
-    }
-    r(x, lip - 2, 1, 4, 5);
-    r(x, lip - 3, 1, 2, 7);
-    if (Math.abs(i) < 28) r(x, lip - 3, 1, 9, 13);
-  }
-  for (let j = 0; j < 16; j++) {
-    const x = 36 + (j % 2 ? 1 : -1) * (26 + noise(j) * 35),
-      y = -260 - noise(j + 53) * 12;
-    r(x, y, 8, 5, 16);
-    r(x + 1, y - 1, 6, 4, 17);
-    r(x + 2, y - 2, 4, 2, 18);
-    if (j % 3 === 0) {
-      r(x + 1, y - 7, 2, 6, 5);
-      r(x - 1, y - 8, 4, 2, 7);
+  // The water pours over the lip of the rock face: a sheet with streaks
+  // running down, a bright lip, spray and foam where it meets the pool.
+  const lip = -307,
+    foot = -268;
+  for (let u = 21; u <= 51; u++) {
+    const edge = u === 21 || u === 51;
+    r(u, lip, 1, foot - lip, edge ? 11 : u % 4 === 0 ? 11 : 13);
+    r(u, lip - 1, 1, 2, 14);
+    if (!edge) {
+      const fall = (t * 52 + noise(u) * 60) % (foot - lip);
+      r(u, lip + fall, 1, 4 + Math.round(noise(u + 9) * 5), 14);
+      if (u % 3 === 0) r(u, lip + ((fall + 19) % (foot - lip)), 1, 3, 32);
     }
   }
-  for (let j = 0; j < 49; j++) {
-    const u = 12 + j,
-      v = -324 + Math.cos(j / 5) * 2;
-    r(u, v, 1, 53, j % 5 ? 13 : 14);
-    r(u, v, 1, 4 + noise(j) * 4, 18);
-    r(u, v + ((t * 45 + j * 11) % 42), 1, 8 + noise(j) * 6, j % 3 ? 14 : 15);
+  for (let j = 0; j < 22; j++) {
+    const f = (t * 1.4 + noise(j)) % 1;
+    const u = 18 + j * 1.6,
+      v = foot + 1 + Math.round(Math.cos(t * 4 + j) * 1.5);
+    r(u, v, 4, 2, 14);
+    r(u + 1, v - 1, 2, 1, 15);
+    r(u + f * 4, v - 7 * Math.sin(f * Math.PI), 1, 1, 15);
   }
-  for (let j = 0; j < 32; j++) {
-    const f = (t * 1.5 + noise(j)) % 1;
-    const u = 10 + j * 1.7,
-      v = -272 + Math.cos(t * 5 + j) * 2;
-    r(u, v, 5, 3, 18);
-    r(u, v - 2, 3, 3, 15);
-    r(u + f * 5, v - 12 * Math.sin(f * Math.PI), 1, 2, 15);
+  // Rings spread across the pool.
+  for (let k = 0; k < 2; k++) {
+    const g = (t * 0.6 + k / 2) % 1,
+      rx = 10 + g * 14,
+      ry = 3 + g * 4;
+    for (let i = 0; i < 24; i += 2) {
+      const a = (i / 24) * Math.PI * 2;
+      if (Math.sin(a) < 0) continue;
+      r(36 + Math.cos(a) * rx, -259 + Math.sin(a) * ry, 2, 1, 14);
+    }
   }
   for (let i = 0; i < 4; i++) r(-26 + i * 8, -288, 3, 37, 2);
   r(-33, -282, 42, 4, 1);

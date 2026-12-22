@@ -1,6 +1,7 @@
 // Pixel sprites for the farm: tilled and watered soil, every crop at every
 // stage, produce, seed packets, fertilizer bags, the scarecrow and tools.
 import type { Paint } from './islandPixels';
+import { fieldSoil } from './islandArt.ts';
 import {
   crop,
   fertilizer,
@@ -24,27 +25,15 @@ export function soil(
   wet: boolean,
   fert: string | undefined,
   seed: number,
+  open = { n: true, s: true, e: true, w: true },
 ) {
-  const body = wet ? 1 : 2,
-    lip = wet ? 2 : 27,
-    furrow = wet ? 0 : 1;
-  r(x, y, size, size, body);
-  r(x, y, size, 1, lip);
-  r(x, y + size - 1, size, 1, furrow);
-  for (let i = 0; i < 4; i++)
-    r(
-      x + 1 + Math.floor(h(seed + i) * (size - 3)),
-      y + 2 + Math.floor(h(seed * 3 + i) * (size - 4)),
-      2,
-      1,
-      lip,
-    );
+  fieldSoil(r, x, y, size, wet, open);
   if (fert) {
     const tone = fertilizer(fert)?.wet ? 11 : fertilizer(fert)?.speed ? 29 : 18;
     for (let i = 0; i < 5; i++)
       r(
-        x + 1 + Math.floor(h(seed * 7 + i) * (size - 2)),
-        y + 1 + Math.floor(h(seed * 5 + i * 3) * (size - 2)),
+        x + 2 + Math.floor(h(seed * 7 + i) * (size - 4)),
+        y + 2 + Math.floor(h(seed * 5 + i * 3) * (size - 4)),
         1,
         1,
         tone,

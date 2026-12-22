@@ -48,7 +48,6 @@ test('100 new activities at 20 sites have distinct IDs, mapped rewards and depen
   }
 });
 import {
-  hills,
   elevation,
   grade,
   ground,
@@ -63,20 +62,15 @@ import {
 } from './islandSeasons.ts';
 import { snowCap, drawGround } from '../components/islandWeather.ts';
 const en = (text) => text;
-test('Traversable slopes rise, descend and project taps back to ground level', () => {
-  assert.equal(hills.length, 13);
-  for (const [x, y, w, h] of hills) {
-    assert.ok(elevation(x, y) > 14);
-    assert.equal(elevation(x - w, y), 0);
-    assert.ok(grade(x - w / 2, y, 1, 0) > 0);
-    assert.ok(grade(x + w / 2, y, 1, 0) < 0);
-    let prev = -Infinity;
-    for (let v = y - h - 3; v <= y + h + 3; v += 0.5) {
-      const p = v - elevation(x, v);
-      assert.ok(p > prev);
-      assert.ok(Math.abs(ground(x, p) - v) < 0.01);
-      prev = p;
-    }
+test('High ground is flat, so taps land where they point', () => {
+  for (const [x, y] of [
+    [0, 0],
+    [300, -500],
+    [-900, -800],
+  ]) {
+    assert.equal(elevation(x, y), 0);
+    assert.equal(grade(x, y, 1, 0), 0);
+    assert.equal(ground(x, y), y);
   }
 });
 test('Weather cover persists independently by season and path, caps and pauses indoors', () => {
@@ -654,7 +648,7 @@ test('Surface effects distinguish ice, water, both bridges, pier, sand, mud and 
   assert.equal(material(370, 260, false, true), 'wood');
   assert.equal(material(370, 260, false, false), 'sand');
   assert.equal(material(546, 248, true, true), 'mud');
-  assert.equal(material(337, 52, false, false), 'stone');
+  assert.equal(material(224, -370, false, false), 'stone');
 });
 test('Winter dusk arrives earlier, shadows reverse and sunset fades continuously', () => {
   assert.ok(daylight(1040, 3).dark > daylight(1040, 1).dark);
@@ -820,8 +814,9 @@ test('Each hidden chest follows its own beacon and the prize can only be retriev
 
 import { hopFrame, surfLine, shower } from '../components/islandCoast.ts';
 import {
-  hills as ridges,
-  hillOf,
+  levelAt,
+  edge,
+  CLIFF,
   passable,
   standable,
   climb,
@@ -830,32 +825,35 @@ import {
 import { verifyStep } from './islandGuide.ts';
 import { liveDeck } from './islandBank.ts';
 import { reefQuest } from './islandProgress.ts';
-test('Plateaus are walled, and one flight of steps climbs each', () => {
-  for (const [k, [x, y, w, h]] of ridges.entries()) {
-    const st = plateauStairs[k];
-    assert.equal(hillOf(st.foot.x, st.foot.y), -1);
-    assert.equal(hillOf(st.top.x, st.top.y), k);
+test('Plateaus are walled, and the steps climb each tier', () => {
+  for (const st of plateauStairs) {
+    assert.equal(levelAt(st.foot.x, st.foot.y), st.tier);
+    assert.equal(levelAt(st.top.x, st.top.y), st.tier + 1);
     let at = { ...st.foot };
     for (let v = st.foot.y - 1; v >= st.top.y; v--) {
       const next = { x: st.x, y: v };
-      assert.ok(passable(at, next), `steps ${k} at ${v}`);
+      assert.ok(passable(at, next), `steps ${st.x} at ${v}`);
       at = next;
     }
-    for (const u of [x, x - w * 0.6, x + w * 0.6]) {
-      let q = { x: u, y: y + h + 3 },
+    for (const u of [st.x - 40, st.x + 40]) {
+      if (edge(st.tier, u) !== edge(st.tier, st.x)) continue;
+      let q = { x: u, y: st.foot.y },
         blocked = false;
-      for (let v = q.y - 1; v > y - h && !blocked; v--) {
+      for (let v = q.y - 1; v > st.top.y - 4 && !blocked; v--) {
         const next = { x: u, y: v };
         if (passable(q, next)) q = next;
         else blocked = true;
       }
-      assert.ok(blocked, `hill ${k} climbable at ${u}`);
+      assert.ok(blocked, `tier ${st.tier} climbable at ${u}`);
     }
-    assert.ok(!standable(x, y + h * 0.8));
-    const below = { x: st.x, y: st.foot.y + 6 };
-    assert.deepEqual(climb(below, { x, y }), [st.foot, st.top]);
-    assert.deepEqual(climb({ x, y }, below), [st.top, st.foot]);
+    assert.ok(!standable(st.x + 40, edge(st.tier, st.x) + CLIFF / 2));
   }
+  const below = { x: 224, y: -300 },
+    up = { x: 224, y: -500 },
+    summit = { x: 400, y: -800 };
+  assert.equal(climb(below, up).length, 2);
+  assert.equal(climb(below, summit).length, 4);
+  assert.deepEqual(climb(up, below).reverse(), climb(below, up));
 });
 test('Tide contours track reclamation without abrupt height jumps', () => {
   const [low, high] = extent.bottom;
@@ -1013,7 +1011,7 @@ test('Every song is well formed, in range and fits its chords', async () => {
 });
 test('The spread-out first region keeps places apart, reachable and off the cliffs', async () => {
   const { moved, startRegion, riverX } = await import('./islandLayout.ts');
-  const { hillOf } = await import('./islandSeasons.ts');
+  const { faceAt: hillOf } = await import('./islandSeasons.ts');
   const first = Object.entries(spots).filter(
     ([id, a]) =>
       a.map === 0 &&
@@ -1047,7 +1045,7 @@ test('Landmarks and ground finds stand clear of places, plateaus and water', asy
   const { forageSpots, forageToday, reachable } = await import(
     './islandForage.ts'
   );
-  const { hillOf } = await import('./islandSeasons.ts');
+  const { faceAt: hillOf } = await import('./islandSeasons.ts');
   const { riverX } = await import('./islandLayout.ts');
   const places = Object.values(spots).filter((a) => a.map === 0);
   assert.equal(new Set(landmarks.map((l) => l.id)).size, landmarks.length);

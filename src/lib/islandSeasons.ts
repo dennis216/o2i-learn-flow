@@ -2,110 +2,153 @@ import type { IslandSave, Job, Spot } from './island';
 import type { Translate } from './islandQuestions';
 import { inLake } from './islandLayout.ts';
 
-export const hills = [
-  [-434, -278, 148, 65],
-  [-41, -59, 91, 44],
-  [357, -32, 86, 36],
-  [822, -196, 126, 52],
-  [607, 15, 68, 33],
-  [954, -346, 85, 31],
-  [-265, -424, 62, 30],
-  [-331, 8, 104, 51],
-  [337, 52, 54, 32],
-  [-496, -503, 121, 68],
-  [224, -628, 130, 82],
-  [1050, -499, 104, 61],
-  [1196, 16, 65, 36],
+// The island's high ground: two continuous tiers of plateau across the
+// north, built on the 16-pixel tile grid. Each tier is a run of segments
+// [x0, x1, top]; ground north of `top` is high, and the rock face fills the
+// CLIFF pixels below it. Steps changes in `top` make straight edges with
+// inner and outer corners. Walking, route-finding and the painter all read
+// these same numbers, so what you see is what you can walk on.
+export const TILE = 16;
+export const CLIFF = 32;
+type Segment = [number, number, number];
+export const tiers: Segment[][] = [
+  [
+    [-1504, -896, -432],
+    [-896, -640, -400],
+    [-640, -384, -384],
+    [-384, -160, -416],
+    [-160, -16, -400],
+    [-16, 96, -304],
+    [96, 336, -384],
+    [336, 528, -368],
+    [528, 768, -384],
+    [768, 1056, -416],
+    [1056, 1168, -448],
+    [1168, 2032, -496],
+  ],
+  [
+    [-96, 192, -704],
+    [192, 640, -688],
+    [640, 816, -720],
+  ],
 ];
-export function elevation(x: number, y: number) {
-  for (const [cx, cy, w, h] of hills) {
-    const dx = (x - cx) / w,
-      dy = (y - cy) / h;
-    const d = 1 - dx * dx - dy * dy;
-    if (d > 0) return h * 0.49 * d * d;
-  }
-  return 0;
+const stairColumns: [number, number][] = [
+  [0, -576],
+  [0, -272],
+  [0, 224],
+  [0, 640],
+  [0, 992],
+  [1, 400],
+];
+// Long runs jog in and out by a tile every few tiles, so no face runs dead
+// straight; the runs either side of each flight of steps stay level.
+const JOG = [0, 16, 0, -16, 16, 0, -16];
+/** The top edge of tier k at column x, or -Infinity off the tier. */
+export function edge(k: number, x: number) {
+  for (const [x0, x1, top] of tiers[k])
+    if (x >= x0 && x < x1) {
+      if (x1 - x0 < 160 || x - x0 < 32 || x1 - x < 32) return top;
+      if (stairColumns.some(([t, u]) => t === k && Math.abs(u - x) < 48))
+        return top;
+      const chunk = Math.floor((x - x0) / 48);
+      return (
+        top + JOG[(((chunk * 5 + k * 3 + Math.floor(x0 / 16)) % 7) + 7) % 7]
+      );
+    }
+  return -Infinity;
 }
-// Plateaus are walled by their rock face; one flight of steps climbs each front.
-type Pt = { x: number; y: number };
-const stairWidth = 6;
-export function hillOf(x: number, y: number) {
-  return hills.findIndex(([cx, cy, w, h]) => {
-    const dx = (x - cx) / w,
-      dy = (y - cy) / h;
-    return dx * dx + dy * dy < 1;
-  });
-}
-// Screen row where the grass top of column x meets the rock face (as painted).
-export function brink(k: number, x: number) {
-  const [cx, cy, w, h] = hills[k],
-    i = Math.round(x - cx),
-    u = Math.max(-1, Math.min(1, i / w)),
-    v = Math.round(cy + Math.sin(i / 17) * 4 + Math.cos(i / 9) * 2),
-    height = Math.round(h * Math.sqrt(1 - u * u));
-  return { lip: v + height * 0.18, foot: v + height };
-}
-export const stairs = hills.map(([cx, cy, w, h], k) => {
-  const x = Math.round(cx + w * (k % 2 ? -0.34 : 0.34)),
-    f = Math.sqrt(1 - ((x - cx) / w) ** 2);
+// Two tiles wide, set into the face. `foot` and `top` are where a walker
+// steps on and off.
+export const stairWidth = 12;
+export const stairs = stairColumns.map(([k, x]) => {
+  const top = edge(k, x);
   return {
+    tier: k,
     x,
-    foot: { x, y: Math.round(cy + h * f + 5) },
-    top: { x, y: Math.round(cy + h * f * 0.2) },
+    foot: { x, y: top + CLIFF + 6 },
+    top: { x, y: top - 6 },
   };
 });
-const onStairs = (k: number, p: Pt) =>
-  Math.abs(p.x - stairs[k].x) <= stairWidth && p.y > hills[k][1];
+type Pt = { x: number; y: number };
+/** 0 on the lowland, 1 or 2 on the plateaus. */
+export function levelAt(x: number, y: number) {
+  let level = 0;
+  for (let k = 0; k < tiers.length; k++)
+    if (y < edge(k, x) + CLIFF) level = k + 1;
+  return level;
+}
+/** The tier whose rock face covers (x, y), or -1. */
+export function faceAt(x: number, y: number) {
+  for (let k = tiers.length - 1; k >= 0; k--) {
+    const top = edge(k, x);
+    if (y >= top - 2 && y < top + CLIFF + 3) return k;
+  }
+  return -1;
+}
+export const onStairs = (p: Pt) =>
+  stairs.some(
+    (st) =>
+      Math.abs(p.x - st.x) <= stairWidth &&
+      p.y >= st.top.y - 2 &&
+      p.y <= st.foot.y + 2,
+  );
+/** True where the high ground or its face meets (x, y) within `pad`. */
+export const nearCliff = (x: number, y: number, pad = 0) => {
+  for (let k = 0; k < tiers.length; k++)
+    for (const u of [x - pad, x, x + pad]) {
+      const top = edge(k, u);
+      if (y >= top - 4 - pad && y < top + CLIFF + 6 + pad) return true;
+    }
+  return false;
+};
+/** The small lake on the lip above the waterfall. */
+export const highPool = (x: number, y: number) =>
+  ((x - 36) / 31) ** 2 + ((y + 326) / 10) ** 2 < 1;
 export function standable(x: number, y: number) {
-  if (inLake(x, y)) return false;
-  const k = hillOf(x, y);
-  if (k < 0) return true;
-  return y - elevation(x, y) <= brink(k, x).lip - 3 || onStairs(k, { x, y });
+  if (inLake(x, y) || highPool(x, y)) return false;
+  return faceAt(x, y) < 0 || onStairs({ x, y });
 }
 export function passable(a: Pt, b: Pt) {
   // Never trap someone an old save left on a rock face.
   if (!standable(a.x, a.y)) return true;
   if (!standable(b.x, b.y)) return false;
-  const from = hillOf(a.x, a.y),
-    to = hillOf(b.x, b.y);
-  if (from === to) return true;
-  return [from, to].every((k) => k < 0 || onStairs(k, b) || onStairs(k, a));
+  return levelAt(a.x, a.y) === levelAt(b.x, b.y) || onStairs(a) || onStairs(b);
 }
 // Waypoints that climb or descend the steps between two points.
 export function climb(a: Pt, b: Pt) {
-  const from = hillOf(a.x, a.y),
-    to = hillOf(b.x, b.y);
+  const from = levelAt(a.x, a.y),
+    to = levelAt(b.x, b.y);
   if (from === to) return [];
   const legs: Pt[] = [];
-  if (from >= 0) legs.push(stairs[from].top, stairs[from].foot);
-  if (to >= 0) legs.push(stairs[to].foot, stairs[to].top);
+  let at = a;
+  const step = from < to ? 1 : -1;
+  for (let level = from; level !== to; level += step) {
+    const tier = step > 0 ? level : level - 1;
+    const near = stairs
+      .filter((st) => st.tier === tier)
+      .reduce((u, v) =>
+        Math.abs(v.x - at.x) + Math.abs(v.x - b.x) <
+        Math.abs(u.x - at.x) + Math.abs(u.x - b.x)
+          ? v
+          : u,
+      );
+    const pair = step > 0 ? [near.foot, near.top] : [near.top, near.foot];
+    legs.push(...pair);
+    at = pair[1];
+  }
   return legs.map((p) => ({ ...p }));
 }
 // Move a point that lands on a rock face to the ground just below it.
 export function settle(p: Pt) {
-  const k = hillOf(p.x, p.y);
+  const k = faceAt(p.x, p.y);
   if (k < 0 || standable(p.x, p.y)) return p;
-  const [cx, cy, w, h] = hills[k],
-    u = (p.x - cx) / w;
-  return { x: p.x, y: Math.round(cy + h * Math.sqrt(1 - u * u) + 4) };
+  return { x: p.x, y: edge(k, p.x) + CLIFF + 6 };
 }
-// Invert screen y = ground y - height on the traversable slope.
-export function ground(x: number, y: number) {
-  let lo = y,
-    hi = y + 48;
-  for (let n = 0; n < 12; n++) {
-    const m = (lo + hi) / 2;
-    if (m - elevation(x, m) > y) hi = m;
-    else lo = m;
-  }
-  return (lo + hi) / 2;
-}
-export function grade(x: number, y: number, dx: number, dy: number) {
-  const norm = Math.hypot(dx, dy) || 1;
-  return (
-    (elevation(x + (dx * 3) / norm, y + (dy * 3) / norm) - elevation(x, y)) / 3
-  );
-}
+// The ground is drawn flat: high ground is a separate tier, not a slope, so
+// nothing is lifted and a tap lands where it points.
+export const elevation = (...at: number[]) => (at.length ? 0 : 0);
+export const ground = (x: number, y: number) => (x === x ? y : y);
+export const grade = (...at: number[]) => (at.length ? 0 : 0);
 export const sites = [
   [264, 202],
   [132, 126],

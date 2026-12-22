@@ -1,5 +1,11 @@
-import { hills, stairs, brink } from '../lib/islandSeasons.ts';
-import { lawnBand } from './islandGround.ts';
+import {
+  tiers,
+  edge,
+  stairs,
+  stairWidth,
+  CLIFF,
+} from '../lib/islandSeasons.ts';
+import { inLake } from '../lib/islandLayout.ts';
 import type { Paint } from './islandPixels';
 import { outposts } from '@/lib/islandAtlas';
 import type { Spot } from '@/lib/island';
@@ -18,83 +24,136 @@ const ROCK = {
 };
 const SHADOW = 227;
 
+/**
+ * The rock face of each plateau tier, tile by tile. Boulders are laid in
+ * staggered courses of uneven width with rounded corners, lit from the top
+ * left; the face darkens towards its foot; grass hangs over the lip; the
+ * ends of a run turn a corner with an outline; steps are cut into the rock.
+ */
+function cliffs(r: Paint, season: number, left: number, right: number) {
+  const grass = (k: number) => 304 + season * 6 + k;
+  for (let k = 0; k < tiers.length; k++) {
+    for (let x = Math.max(left, -1504); x < Math.min(right, 2032); x++) {
+      const top = edge(k, x);
+      if (top === -Infinity) continue;
+      const prev = edge(k, x - 1),
+        next = edge(k, x + 1);
+      for (let j = 0; j < CLIFF; j++) {
+        const y = top + j;
+        if (inLake(x, y + 2)) continue;
+        // Irregular boulders: the nearest of a jittered set of centres owns
+        // each pixel; the seams between them are cracks, and each boulder
+        // is lit on its upper left and shaded on its lower right.
+        const gx = Math.floor(x / 12),
+          gy = Math.floor(j / 10);
+        let d1 = 1e9,
+          d2 = 1e9,
+          cx = 0,
+          cy = 0;
+        for (let b = gy - 1; b <= gy + 1; b++)
+          for (let a = gx - 1; a <= gx + 1; a++) {
+            const px = a * 12 + 2 + hash(a, b + k * 31) * 8,
+              py = b * 10 + 1 + hash(b + 9, a + k * 17) * 8;
+            const d = Math.hypot((x - px) * 0.85, y - top - py);
+            if (d < d1) {
+              d2 = d1;
+              d1 = d;
+              cx = px;
+              cy = py;
+            } else if (d < d2) d2 = d;
+          }
+        const lean = (-(x - cx) * 0.5 - (j - cy) * 0.9) / 6;
+        let c: number;
+        if (d2 - d1 < 1.2) c = ROCK.deep;
+        else if (lean > 0.55) c = ROCK.lit;
+        else if (lean > 0.1) c = ROCK.light;
+        else if (lean > -0.45) c = ROCK.body;
+        else c = ROCK.dark;
+        // Out of the light towards the foot.
+        if (j > CLIFF - 8 && c !== ROCK.deep)
+          c =
+            c === ROCK.lit
+              ? ROCK.light
+              : c === ROCK.light
+                ? ROCK.body
+                : ROCK.dark;
+        if (j < 10 && c === ROCK.lit && hash(x, y) < 0.18) c = grass(2);
+        r(x, y, 1, 1, c);
+      }
+      // Grass hangs over the lip.
+      r(x, top - 1, 1, 1, grass(1));
+      r(x, top, 1, 1, grass(0));
+      const drip = Math.floor(hash(x, k + 7) * 5) - 2;
+      if (drip > 0) r(x, top + 1, 1, drip, grass(1 + (x % 2)));
+      r(x, top + 1 + Math.max(0, drip), 1, 1, ROCK.deep);
+      // The foot meets the ground with a dark line and a soft shadow.
+      r(x, top + CLIFF - 1, 1, 1, ROCK.out);
+      r(x, top + CLIFF, 1, 3, SHADOW);
+      // Fallen stones at the foot.
+      if (hash(x, k + 41) < 0.05 && !inLake(x, top + CLIFF + 2)) {
+        const big = hash(k, x) < 0.4;
+        r(x - 1, top + CLIFF - 1, big ? 5 : 3, big ? 4 : 3, ROCK.out);
+        r(x, top + CLIFF - 1, big ? 3 : 2, big ? 2 : 1, ROCK.light);
+        r(x, top + CLIFF + (big ? 1 : 0), big ? 3 : 2, 1, ROCK.dark);
+        r(x + (big ? 4 : 2), top + CLIFF + 1, 2, 2, SHADOW);
+      }
+      // Where the run steps, the face turns a corner.
+      for (const [other, side] of [
+        [prev, -1],
+        [next, 1],
+      ] as const) {
+        if (other === top) continue;
+        const from = other === -Infinity ? top : Math.max(top, other + CLIFF),
+          to = top + CLIFF;
+        if (from < to) {
+          r(x, from, 1, to - from, ROCK.out);
+          r(x - side, from, 1, to - from, side < 0 ? ROCK.lit : ROCK.deep);
+        }
+        // The plateau's side edge, seen from above, where it is higher.
+        if (other > top) {
+          r(x, top - 1, 1, 1, ROCK.out);
+        } else if (other !== -Infinity) {
+          for (let y = other + CLIFF; y < top; y++) {
+            r(x, y, 1, 1, ROCK.out);
+            r(x - side, y, 1, 1, ROCK.light);
+            r(x - 2 * side, y, 1, 1, ROCK.body);
+          }
+        }
+      }
+    }
+  }
+  // Steps: treads lit on top, risers in shade, rock cheeks, worn ground at
+  // both ends where the paths arrive.
+  for (const st of stairs) {
+    const top = edge(st.tier, st.x),
+      x0 = st.x - stairWidth - 2,
+      w = stairWidth * 2 + 5;
+    if (x0 > right || x0 + w < left) continue;
+    r(x0 + 1, top - 4, w - 2, 4, 68);
+    for (let y = top - 1; y < top + CLIFF + 1; y += 4) {
+      r(x0 + 2, y, w - 4, 2, 230);
+      r(x0 + 2, y + 2, w - 4, 1, 229);
+      r(x0 + 2, y + 3, w - 4, 1, 228);
+      r(x0 + 2, y, 3, 1, 333);
+    }
+    r(x0, top - 1, 2, CLIFF + 2, ROCK.light);
+    r(x0 + w - 2, top - 1, 2, CLIFF + 2, ROCK.dark);
+    r(x0 - 1, top - 1, 1, CLIFF + 2, ROCK.out);
+    r(x0 + w, top - 1, 1, CLIFF + 2, ROCK.out);
+    r(x0 + 1, top + CLIFF + 1, w - 2, 5, 68);
+    r(x0 + 1, top + CLIFF + 1, w - 2, 1, 229);
+  }
+}
+
 export function terrain(
   r: Paint,
   spots: Record<string, Spot>,
   own: (id: string) => boolean,
   season = 1,
+  left = -1504,
+  right = 2032,
 ) {
-  const grass = (k: number) => 304 + season * 6 + k;
-  // Each plateau: a grassy top that continues the meadow, an uneven rock
-  // face below its lip with vertical cracks, lit on the left and shaded on
-  // the right, an overhang shadow under the lip and a contact shadow where
-  // the face meets the ground. The lip follows brink(), so walking and the
-  // stairs match the picture.
-  for (const [k, [x, y, w]] of hills.entries()) {
-    for (let i = -w; i <= w; i++) {
-      const u = x + i,
-        { lip, foot } = brink(k, u),
-        top = Math.round(foot - ((foot - lip) / 0.82) * 2);
-      const l = Math.round(lip),
-        f = Math.round(foot + (hash(i, k) - 0.5) * 2);
-      const side = i / w;
-      // Top: the meadow's shades, one step lighter, a darker contour line.
-      for (let v = top; v < l; v++) {
-        const band = lawnBand(u, v);
-        r(u, v, 1, 1, grass(Math.min(5, band + (v - top < 2 ? 0 : 1))));
-      }
-      r(u, top, 1, 1, grass(0));
-      // Face.
-      const lean = side < -0.35 ? 1 : side > 0.35 ? -1 : 0;
-      for (let v = l; v <= f; v++) {
-        const depth = (v - l) / Math.max(1, f - l);
-        let c = lean > 0 ? ROCK.light : lean < 0 ? ROCK.dark : ROCK.body;
-        if (depth > 0.75) c = lean > 0 ? ROCK.body : ROCK.dark;
-        // Vertical cracks and the odd ledge.
-        if ((i + k * 7 + 400) % 7 === 0 && hash(i, v >> 2) > 0.3) c = ROCK.deep;
-        else if ((i + k * 7 + 400) % 7 === 1 && depth < 0.8)
-          c = lean < 0 ? ROCK.body : ROCK.lit;
-        if (hash(i >> 2, v) < 0.04) c = ROCK.lit;
-        r(u, v, 1, 1, c);
-      }
-      // Under the lip the overhang throws a shadow; a lit edge on the lip.
-      r(u, l, 1, 2, ROCK.deep);
-      r(u, l - 1, 1, 1, grass(5));
-      if (hash(i, k + 3) < 0.35)
-        r(u, l, 1, 1 + Math.floor(hash(k, i) * 3), grass(2));
-      // The foot: a dark line and a soft contact shadow on the ground.
-      r(u, f, 1, 1, ROCK.out);
-      r(u, f + 1, 1, 3, SHADOW);
-      if (hash(i * 3, k) < 0.04) {
-        r(u, f - 1, 3, 2, 229);
-        r(u, f - 1, 2, 1, 230);
-      }
-    }
-    // Ends of the face taper into the ground instead of floating.
-    for (const d of [-1, 1]) {
-      const u = x + d * w,
-        { foot } = brink(k, u - d * 2);
-      r(u - (d < 0 ? 3 : 0), Math.round(foot) - 2, 4, 3, SHADOW);
-    }
-  }
-  // Stone steps set into each face: treads lit on top, risers in shade,
-  // rock cheeks either side, and a worn patch of dirt at the bottom.
-  for (const [k, st] of stairs.entries()) {
-    const { lip, foot } = brink(k, st.x),
-      top = Math.round(lip) - 3,
-      base = Math.round(foot) + 2;
-    r(st.x - 9, top, 19, base - top + 2, ROCK.out);
-    for (let v = top; v < base; v += 4) {
-      r(st.x - 7, v, 15, 2, 230);
-      r(st.x - 7, v, 4, 1, 230);
-      r(st.x - 7, v + 2, 15, 2, 228);
-      r(st.x - 7, v + 3, 15, 1, ROCK.deep);
-    }
-    r(st.x - 9, top, 2, base - top, ROCK.light);
-    r(st.x + 8, top, 2, base - top, ROCK.dark);
-    r(st.x - 8, base + 1, 17, 3, 68);
-    r(st.x - 8, base + 1, 17, 1, 70);
-  }
+  cliffs(r, season, left, right);
   for (const [i, k] of outposts.entries()) {
     const { x, y } = spots[k],
       b: Paint = (dx, dy, w, h, n) => r(x + dx, y + dy, w, h, n);

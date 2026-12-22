@@ -85,7 +85,12 @@ import {
 } from './islandGround';
 import { paintLakes } from './islandWater';
 import { TREE_BOX, treeKind, treeSprites } from './islandTrees';
-import { ART } from './islandArt';
+import {
+  ART,
+  fence as artFence,
+  fieldSoil,
+  crop as artCrop,
+} from './islandArt';
 import { forageToday } from '@/lib/islandForage';
 import {
   zoneOf,
@@ -95,6 +100,7 @@ import {
   elevation,
   sites,
   stairs,
+  nearCliff,
   passable,
   standable,
   climb,
@@ -293,6 +299,11 @@ export function IslandView({
       style = getComputedStyle(el);
     const pal = style.getPropertyValue('--island-colors').trim().split(/\s+/);
     ART.forEach((colour, i) => (pal[200 + i] = colour));
+    // Water: less saturated than the interface's teal.
+    pal[11] = '#3c7f93';
+    pal[13] = '#5a9ea6';
+    pal[14] = '#b4ddd5';
+    pal[49] = '#2c6274';
     const own = (id: string) => cover || has(s, id);
     const map = s.map,
       sky = weather(s.day, s.climate),
@@ -464,10 +475,11 @@ export function IslandView({
       const u = x + m.e - canvas.ox,
         v = y + m.f - canvas.oy;
       if (
-        elevation(u, v) > 2 ||
+        nearCliff(u, v + 4, 6) ||
         sites.some(([a, b]) => Math.abs(a - u) < 21 && Math.abs(v - b) < 24) ||
         stairs.some(
-          (q) => Math.abs(q.x - u) < 20 && Math.abs(q.foot.y - v) < 22,
+          (q) =>
+            Math.abs(q.x - u) < 52 && v > q.top.y - 30 && v < q.foot.y + 76,
         ) ||
         (v > 230 && Math.abs(u - 36 - 27 * Math.sin((v + 259) / 57)) < 30) ||
         landmarks.some(
@@ -480,7 +492,7 @@ export function IslandView({
       )
         return;
       if (
-        (Math.abs(u - home.x) < 76 && v > home.y - 128 && v < home.y + 62) ||
+        (Math.abs(u - home.x) < 92 && v > home.y - 128 && v < home.y + 118) ||
         // Other houses keep their walls and roofs clear of trunks too.
         (
           [
@@ -816,15 +828,16 @@ export function IslandView({
       }
       for (let y = -259; y < 259; y++) {
         const x = 36 + Math.sin((y + 259) / 57) * 27;
+        // Grass shade, a muddy bank, a shallow margin, then deeper water.
         for (const [width, n] of [
-          [16, 5],
-          [14, 9],
-          [12, 14],
-          [10, 13],
-          [8, 11],
+          [17, 5],
+          [15, 70],
+          [13, 13],
+          [9, 11],
+          [4, 49],
         ])
           r(x - width, y, width * 2, 1, n);
-        if (y % 7 === 0) r(x + Math.sin(y) * 8, y, 5, 1, 14);
+        if (y % 9 === 0) r(x - 6 + Math.sin(y) * 5, y, 4, 1, 14);
         if (y % 23 === 0) rock(x + 14, y, 4);
       }
       // Light grass patches sit under the roads, not over them.
@@ -865,23 +878,37 @@ export function IslandView({
           for (let i = -2; i <= 2; i++) r(x + i * 12, j + v - 3, 3, 6, 2);
         }
       }
-      for (const [x, y] of [[36, -261]]) {
-        oval(x, y - 16, 46, 20, 5);
-        oval(x, y - 16, 44, 19, 9);
-        oval(x, y - 16, 42, 17, 13);
-        oval(x, y - 16, 37, 15, 11);
-        for (let i = 0; i < 19; i++) {
-          const u = x - 32 + rand(i) * 64,
-            v = y - 25 + rand(i + 52) * 18;
-          r(u, v, 5, 1, 14);
-          if (i % 4 === 0) oval(u, v, 4, 2, 7);
-        }
-        for (let i = 0; i < 8; i++)
-          r(x - 40 + i * 2, y - 14 - (i % 4) * 3, 1, 13, 5);
+      // The waterfall's source: a stream across the high ground into a
+      // small lake on the lip, and the plunge pool at its foot that feeds
+      // the river.
+      for (let y = -430; y < -330; y++) {
+        const x = 36 + Math.sin((y + 430) / 23) * 9;
+        r(x - 8, y, 16, 1, 70);
+        r(x - 6, y, 12, 1, 13);
+        r(x - 3, y, 6, 1, 11);
+        if (y % 11 === 0) r(x - 2, y, 3, 1, 14);
+      }
+      oval(36, -326, 32, 11, 70);
+      oval(36, -326, 29, 9, 13);
+      oval(36, -325, 23, 7, 11);
+      oval(36, -324, 13, 4, 49);
+      for (let i = 0; i < 6; i++) r(14 + i * 8, -330 + (i % 2) * 6, 4, 1, 14);
+      oval(36, -259, 31, 10, 70);
+      oval(36, -259, 28, 8, 13);
+      oval(36, -259, 22, 6, 11);
+      oval(36, -258, 13, 3, 49);
+      for (const [u, v] of [
+        [4, -264],
+        [66, -262],
+        [0, -255],
+        [72, -255],
+      ]) {
+        oval(u + 2, v + 3, 7, 2, 227);
+        oval(u, v, 6, 4, 330);
+        oval(u - 1, v - 1, 4, 2, 332);
       }
       for (let i = 0; i < 12; i++) {
         rock(633 + i * 11, -271 + Math.sin(i) * 6, 13 + (i % 4));
-        rock(-21 + i * 10, -298 + Math.sin(i) * 4, 14);
         const x = 268 + Math.sin((i * Math.PI) / 6) * 47,
           y = -206 + Math.cos((i * Math.PI) / 6) * 26;
         rock(x, y, 6);
@@ -889,11 +916,8 @@ export function IslandView({
       }
       r(264, -232, 8, 26, 16);
       r(266, -232, 3, 24, 18);
-      for (let i = 0; i < 32; i++) {
-        const x = 608 + i * 4;
-        r(x, 110, 4, 3, 2);
-        if (i % 3 === 0) r(x, 105, 3, 11, 3);
-      }
+      // A post-and-rail fence along the back of the farm field.
+      artFence(r, FIELD.x - 6, FIELD.y - 4, FIELD.cols * FIELD.tile + 12);
       for (let i = 0; i < 16; i++) {
         r(643 + i * 4, -274, 2, 7 + (i % 4) * 3, 23);
         r(644 + i * 4, -275, 1, 5, 14);
@@ -1055,23 +1079,32 @@ export function IslandView({
           }
         }
       at('plot', () => {
+        // A kitchen garden: one patch of loose, turned earth on the 16 px
+        // grid, crops in rows, and a post-and-rail fence behind it.
+        if (own('fence')) artFence(r, 325, 114, 90);
         if (own('field'))
-          for (let j = 0; j < 32; j++) {
-            const x = 333 + (j % 8) * 9,
-              y = 121 + Math.floor(j / 8) * 9;
-            r(x, y, 9, 9, 2);
-            r(x + 1, y + 1, 7, 7, s.watered ? 1 : 3);
-            if (s.planted || cover) {
-              r(x + 2, y, 5, 3, 5);
-              r(x + 3, y - 2, 2, 5, 7);
-              if ((s.day > s.planted && s.watered) || cover)
-                r(x + 3, y + 3, 3, 4, 21);
-            }
+          for (let j = 0; j < 10; j++) {
+            const u = j % 5,
+              v = Math.floor(j / 5),
+              x = 329 + u * 16,
+              y = 121 + v * 16;
+            fieldSoil(r, x, y, 16, !!s.watered, {
+              n: v === 0,
+              s: v === 1,
+              w: u === 0,
+              e: u === 4,
+            });
           }
-        if (own('fence'))
-          for (let i = 0; i < 12; i++) {
-            r(330 + i * 7, 113, 7, 2, 1);
-            r(330 + i * 7, 109, 3, 10, 3);
+        if (own('field') && (s.planted || cover))
+          for (let j = 0; j < 10; j++) {
+            const grown = (s.day > s.planted && s.watered) || cover;
+            artCrop(
+              r,
+              337 + (j % 5) * 16,
+              133 + Math.floor(j / 5) * 16,
+              grown ? 2.5 : 0.5,
+              j * 7 + 3,
+            );
           }
       });
       at('farm', () => {
@@ -2113,11 +2146,22 @@ export function IslandView({
           )
             continue;
           const seed = u * 7 + v * 13;
-          if (!front && !plot.scarecrow)
-            soil(r, x0, y0, FIELD.tile, plot.water === s.day, plot.fert, seed);
+          if (!front && !plot.scarecrow) {
+            const tilled = (a: number, b: number) => {
+              const q = s.farm?.plots[a + ',' + b];
+              return !!q && !q.scarecrow;
+            };
+            soil(r, x0, y0, FIELD.tile, plot.water === s.day, plot.fert, seed, {
+              n: !tilled(u, v - 1),
+              s: !tilled(u, v + 1),
+              e: !tilled(u + 1, v),
+              w: !tilled(u - 1, v),
+            });
+          }
           if (foot - 4 > p.y !== front) continue;
-          if (plot.scarecrow) scarecrow(r, x0 + 6, foot - 1, time);
-          else if (plot.crop) plant(r, x0 + 6, foot, plot, seed, time);
+          const mid = x0 + FIELD.tile / 2;
+          if (plot.scarecrow) scarecrow(r, mid, foot - 2, time);
+          else if (plot.crop) plant(r, mid, foot - 2, plot, seed, time);
         }
       };
       fieldPass(false);

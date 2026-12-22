@@ -459,7 +459,7 @@ export const FERTILIZERS: Fertilizer[] = [
 export const fertilizer = (id: string) => FERTILIZERS.find((f) => f.id === id);
 
 /** The field sits in the open meadow just below the garden fence. */
-export const FIELD = { x: 666, y: 120, cols: 12, rows: 6, tile: 12 };
+export const FIELD = { x: 664, y: 120, cols: 12, rows: 6, tile: 16 };
 export const inField = (x: number, y: number, pad = 0) =>
   x >= FIELD.x - pad &&
   x < FIELD.x + FIELD.cols * FIELD.tile + pad &&

@@ -1,3 +1,4 @@
+import { greenhouse as artGreenhouse } from './islandArt.ts';
 import type { Paint } from './islandPixels';
 
 // Landmarks give the spread-out island places worth walking to. They are
@@ -33,8 +34,8 @@ export const landmarks: Landmark[] = [
   },
   {
     id: 'greenhouse',
-    x: 548,
-    y: -60,
+    x: 572,
+    y: -64,
     tall: 54,
     half: 34,
     clear: 46,
@@ -235,37 +236,7 @@ export function landmark(
       r(x - 13 + j * 2, y - 22, 1, 11, 9);
     }
   } else if (l.id === 'greenhouse') {
-    // White-framed glass house; rows of plants show through the panes.
-    oval(x, y + 1, 34, 5, 5);
-    r(x - 31, y - 32, 62, 32, 1);
-    r(x - 30, y - 31, 60, 30, 13);
-    for (let j = 0; j < 30; j += 2) r(x - 30, y - 31 + j, 60, 1, 14);
-    for (let k = 0; k < 3; k++) {
-      const v = y - 22 + k * 8;
-      r(x - 28, v + 3, 56, 3, 2);
-      for (let i = 0; i < 7; i++) {
-        const u = x - 25 + i * 8 + (k % 2) * 3;
-        r(u, v - 1, 3, 4, k === 1 ? 7 : 6);
-        r(u + 1, v - 3, 2, 2, 6);
-        r(u - 1, v, 2, 2, [20, 21, 25][(i + k) % 3]);
-      }
-    }
-    for (const u of [-31, -16, -1, 14, 29]) r(x + u, y - 32, 2, 32, 18);
-    r(x - 31, y - 17, 62, 2, 18);
-    r(x - 31, y - 2, 62, 2, 18);
-    for (let j = 0; j < 14; j++) {
-      const half = 32 - Math.round(j * 2.3);
-      r(x - half - 1, y - 33 - j, half * 2 + 2, 1, 1);
-      r(x - half, y - 33 - j, half * 2, 1, season === 3 && j < 4 ? 15 : 14);
-      if (j % 4 === 1) r(x - half + 2, y - 33 - j, half * 2 - 4, 1, 15);
-    }
-    for (const u of [-16, 0, 16]) r(x + u, y - 46, 1, 14, 18);
-    r(x - 1, y - 48, 3, 2, 18);
-    r(x - 6, y - 16, 12, 16, 1);
-    r(x - 5, y - 15, 10, 15, 14);
-    r(x - 1, y - 15, 1, 15, 18);
-    r(x + 2, y - 8, 1, 2, 12);
-    if (season === 3) r(x - 30, y - 33, 60, 1, 15);
+    artGreenhouse(r, x, y, season === 3);
   } else if (l.id === 'oak') {
     // A broad old oak with a rope swing on its lowest branch.
     oval(x, y + 1, 30, 7, 5);
