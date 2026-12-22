@@ -1,11 +1,6 @@
 // Island houses in a three-quarter view: big tiled roofs seen from above
 // with a shaded side slope, board walls with corner posts, deep window and
 // door frames, stone foundations and a soft shadow on the ground.
-import {
-  farmhouse as obliqueFarmhouse,
-  farmhouseB,
-  farmhouseC,
-} from './islandArt.ts';
 
 /**
  * Which farmhouse design is drawn. The comparison designs B and C can only
@@ -23,6 +18,13 @@ export const houseDesign: 'A' | 'B' | 'C' = (() => {
   }
 })();
 import type { Paint } from './islandPixels';
+import { farmRoofA, farmhouseA } from './islandFarmhouse.ts';
+import {
+  farmRoofB,
+  farmRoofC,
+  farmhouseB,
+  farmhouseC,
+} from './islandFarmhouseBC.ts';
 
 const grain = (i: number) => ((i * 7919) % 97) / 97;
 type Tones = readonly [number, number, number];
@@ -316,7 +318,7 @@ export function cabin(
       ? farmhouseB
       : houseDesign === 'C'
         ? farmhouseC
-        : obliqueFarmhouse)(r, x - 52, y);
+        : farmhouseA)(r, x, y);
     if (flag) {
       const f = x + FARM.flag;
       r(f, y - 110, 2, 30, 1);
@@ -618,57 +620,67 @@ export function farmhouse(r: Paint, x: number, y: number, colour = 19) {
  * smoke, lit windows, snow and holiday trim line up with the sprite.
  */
 export const FARM = {
-  // Relative to the house's centre and the foot of its front wall.
+  // Relative to the house's centre and the foot of its front wall. These
+  // are the solid farmhouse A (islandFarmhouse.ts), which the game draws.
   door: 18,
-  doorTop: -26,
-  doorWidth: 16,
-  doorHeight: 23,
-  window: { x: -26, y: -25, w: 20, h: 15 },
-  gableWindow: { x: 20, y: -56, w: 8, h: 8 },
-  chimney: { x: 28, y: -101 },
-  peak: -82,
-  eave: -34,
-  half: 58,
-  left: -58,
-  right: 58,
-  porch: 35,
+  doorTop: -32,
+  doorWidth: 14,
+  doorHeight: 27,
+  window: { x: -28, y: -28, w: 16, h: 12 },
+  gableWindow: { x: 20, y: -53, w: 6, h: 4 },
+  chimney: { x: 43, y: -104 },
+  peak: -75,
+  eave: -33,
+  half: 51,
+  left: -51,
+  right: 51,
+  porch: 11,
   // More windows that light up at dusk, whether the main window has a
-  // flower box, how the roof is shaped (for snow) and where the flag flies.
+  // flower box drawn over it, how the roof is shaped (for snow), where the
+  // flag flies, and where the foot of the steps meets the yard.
   extra: [] as { x: number; y: number; w: number; h: number }[],
-  box: true,
-  roof: 'gable' as 'gable' | 'hip' | 'front',
+  box: false,
+  roof: 'kit' as 'gable' | 'hip' | 'front' | 'kit',
+  mask: farmRoofA as ((u: number, v: number) => number) | undefined,
   flag: -50,
+  steps: { x: 4, y: 16 },
+  /** Where holiday things stand in the yard. */
+  yard: { x: -40, y: 16 },
 };
 // Where the parts of designs B and C sit, so the lit windows, smoke and
 // snow follow whichever house is drawn. The door stays put in all three.
 if (houseDesign === 'B')
   Object.assign(FARM, {
-    doorTop: -29,
-    doorHeight: 29,
-    window: { x: -35, y: -23, w: 14, h: 11 },
-    gableWindow: { x: -21, y: -57, w: 6, h: 6 },
-    extra: [{ x: -11, y: -23, w: 14, h: 11 }],
-    chimney: { x: -58, y: -93 },
-    peak: -76,
-    eave: -40,
-    porch: 10,
-    roof: 'hip',
+    doorTop: -30,
+    doorHeight: 30,
+    doorWidth: 16,
+    window: { x: -31, y: -29, w: 9, h: 9 },
+    gableWindow: { x: -11, y: -29, w: 0, h: 0 },
+    extra: [{ x: -11, y: -29, w: 9, h: 9 }],
+    chimney: { x: 61, y: -91 },
+    peak: -75,
+    eave: -32,
+    half: 49,
+    porch: 4,
+    mask: farmRoofB,
+    steps: { x: 14, y: 5 },
   });
 if (houseDesign === 'C')
   Object.assign(FARM, {
-    doorTop: -25,
-    doorHeight: 25,
-    window: { x: -27, y: -25, w: 12, h: 12 },
-    gableWindow: { x: 0, y: -96, w: 8, h: 8 },
+    doorTop: -31,
+    doorHeight: 26,
+    window: { x: -3, y: -27, w: 8, h: 13 },
+    gableWindow: { x: 15, y: -57, w: 8, h: 10 },
     extra: [
-      { x: -31, y: -63, w: 12, h: 12 },
-      { x: 29, y: -63, w: 12, h: 12 },
+      { x: 35, y: -27, w: 8, h: 13 },
+      { x: -34, y: -24, w: 12, h: 9 },
     ],
-    chimney: { x: 27, y: -118 },
-    peak: -114,
-    eave: -72,
-    porch: 28,
-    box: false,
-    roof: 'front',
-    flag: -74,
+    chimney: { x: -23, y: -71 },
+    peak: -87,
+    eave: -38,
+    half: 52,
+    porch: 11,
+    mask: farmRoofC,
+    flag: -62,
+    steps: { x: 7, y: 12 },
   });

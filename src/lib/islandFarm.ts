@@ -823,10 +823,11 @@ export const STAND = {
   x: FIELD.x + FIELD.cols * FIELD.tile + 16,
   y: FIELD.y + 22,
 };
-/** The shipping bin sits right of the farmhouse porch. */
+/** The shipping bin sits in the yard to the front right of the porch,
+ * clear of the house's side wall. */
 export const binSpot = (home: { x: number; y: number }) => ({
-  x: home.x + 64,
-  y: home.y - 3,
+  x: home.x + 80,
+  y: home.y + 10,
 });
 
 /** The display name of a seed packet, fertilizer bag, scarecrow or crop. */

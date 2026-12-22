@@ -61,8 +61,10 @@ import {
 } from './islandLighthouse';
 import { behind, cutaway } from './islandOcclusion';
 import { boulder } from './islandSolid';
+import { farmFootprintA } from './islandFarmhouse';
+import { farmFootprintB, farmFootprintC } from './islandFarmhouseBC';
 import { well as sceneWell } from './islandBuildings';
-import { greenhouse as artGreenhouse } from './islandArt';
+import { greenhouseSolid } from './islandGreenhouse';
 
 /** Development only: draw the projection test plaza (localStorage). */
 const SCENE = (() => {
@@ -85,7 +87,7 @@ import {
 } from '@/lib/islandLayout';
 import { landmarks, landmark, landmarkAt } from './islandLandmarks';
 import { kiln, camp, noticeBoard } from './islandBuildings';
-import { cabin, FARM, type CabinKind } from './islandHouses';
+import { cabin, FARM, houseDesign, type CabinKind } from './islandHouses';
 import {
   FIELD,
   inField,
@@ -438,14 +440,11 @@ export function IslandView({
     // The farmhouse's walls stand on this ground; nobody walks through them.
     setFootprints([
       ...(!map && own('house')
-        ? [
-            {
-              x0: home.x - 54,
-              x1: home.x + 54,
-              y0: home.y - 46,
-              y1: home.y - 1,
-            },
-          ]
+        ? (houseDesign === 'B'
+            ? farmFootprintB
+            : houseDesign === 'C'
+              ? farmFootprintC
+              : farmFootprintA)(home.x, home.y - 1)
         : []),
       ...(!map && own('tower')
         ? lighthouseFootprint(TOWER.x, TOWER.y, lighthouseDesign, own('wall'))
@@ -1344,7 +1343,9 @@ export function IslandView({
           ],
           [-268, () => cabin(r, -500, -268, 'home')],
           [-236, () => sceneWell(r, -612, -236, true, 0)],
-          [-196, () => artGreenhouse(r, -668, -196, false)],
+          [-196, () => greenhouseSolid(r, -684, -196, false)],
+          [-232, () => cabin(r, -780, -232, 'coop')],
+          [-226, () => shippingBin(r, -455, -226)],
           [-214, () => crown(-430, -214, 1)],
           [-300, () => crown(-725, -300, 3)],
           [-186, () => rock(-560, -186, 7)],
@@ -2923,12 +2924,21 @@ export function IslandView({
       function houseOrnaments() {
         ctx.save();
         ctx.translate(home.x - 265, home.y - 109);
-        ornaments(r, season.holiday, 309, 104, time);
+        // The holiday tree or pumpkin stands in the yard, front left, clear
+        // of the porch and the steps.
+        ornaments(
+          r,
+          season.holiday,
+          265 + FARM.yard.x,
+          109 + FARM.yard.y,
+          time,
+        );
         // String lights hang just under the eave of whichever house stands.
         if (season.holiday === 'snow') {
-          for (let j = 0; j < 15; j++)
+          const n = Math.floor((FARM.right - FARM.left - 24) / 5);
+          for (let j = 0; j < n; j++)
             r(
-              229 + j * 5,
+              265 + FARM.left + 12 + j * 5,
               FARM.eave + 111 + Math.sin(j * 0.6) * 3,
               3,
               3,

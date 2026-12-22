@@ -190,6 +190,25 @@ export const ART = [
   '#3a2616',
   '#5b3d24',
   '#7d5633',
+  // 372.. slate roof: dark, body, mid, light, sheen.
+  '#262f3b',
+  '#3b4656',
+  '#52607a',
+  '#6f7f98',
+  '#93a3b8',
+  // 377.. lime plaster between timbers: shade, body, light.
+  '#b9ab92',
+  '#d8ccb3',
+  '#ece3cf',
+  // 380.. dark brown shakes: dark, body, mid, light.
+  '#2e1d14',
+  '#4a2f1f',
+  '#664129',
+  '#855837',
+  // 384.. sage painted boards: dark, body, light.
+  '#3e5a4b',
+  '#5d7f68',
+  '#83a487',
 ];
 
 const h = (n: number) =>

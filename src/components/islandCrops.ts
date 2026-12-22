@@ -1,3 +1,4 @@
+import { box, castShadow } from './islandBuild.ts';
 // Pixel sprites for the farm: tilled and watered soil, every crop at every
 // stage, produce, seed packets, fertilizer bags, the scarecrow and tools.
 import type { Paint } from './islandPixels';
@@ -491,23 +492,45 @@ export function farmItem(r: Paint, id: string, x: number, y: number) {
 
 /** A lidded wooden shipping bin; (x, y) is the middle of its front foot. */
 export function shippingBin(r: Paint, x: number, y: number, open = false) {
-  r(x - 13, y + 1, 27, 2, 5);
-  r(x - 12, y - 12, 24, 13, 0);
-  r(x - 11, y - 11, 22, 11, 3);
-  for (let v = y - 9; v < y; v += 3) r(x - 11, v, 22, 1, 27);
-  r(x - 11, y - 11, 2, 11, 2);
-  r(x + 9, y - 11, 2, 11, 2);
-  r(x - 2, y - 8, 4, 3, 16);
-  r(x - 1, y - 7, 2, 1, 18);
-  if (open) {
-    r(x - 12, y - 19, 24, 7, 0);
-    r(x - 11, y - 18, 22, 5, 27);
-    r(x - 11, y - 18, 22, 1, 9);
-  } else {
-    r(x - 13, y - 15, 26, 5, 0);
-    r(x - 12, y - 14, 24, 3, 27);
-    r(x - 12, y - 14, 24, 1, 9);
-  }
+  // A solid plank crate (islandBuild.ts): boards on the front and the
+  // shaded side, iron corner straps, a lid seen from above or propped open.
+  const W = [235, 236, 237, 238];
+  castShadow(r, x, y, [
+    [-11, -5, 0],
+    [11, -5, 0],
+    [11, 7, 0],
+    [-11, 7, 0],
+    [11, -5, 11],
+    [11, 7, 11],
+  ]);
+  const boards = (dark: number) => (s: number, t: number) =>
+    s < 1.2 || s > 20.8 ? 357 : t % 3.4 < 0.8 ? W[0] : W[2 - dark];
+  box(r, x, y, -11, 11, -5, 7, 0, 10, {
+    front: (s, t) =>
+      Math.abs(s - 11) < 2 && Math.abs(t - 6) < 1.5 ? 358 : boards(0)(s, t),
+    side: (s, t) => (s < 1.2 ? 357 : t % 3.4 < 0.8 ? W[0] : W[1]),
+    top: (s, t) =>
+      open
+        ? t > 2 && s > 2 && s < 20
+          ? 200
+          : W[1]
+        : t % 4 < 0.8
+          ? W[1]
+          : W[3],
+  });
+  if (open)
+    // The lid swung up against the back edge.
+    box(r, x, y, -12, 12, 7, 8.5, 10, 21, {
+      front: (s, t) => (t % 3.4 < 0.8 ? W[0] : W[2]),
+      side: () => W[0],
+      top: () => W[3],
+    });
+  else
+    box(r, x, y, -12, 12, -6, 8, 10, 11.5, {
+      front: () => W[1],
+      side: () => W[0],
+      top: (s, t) => (s % 5.5 < 0.8 ? W[1] : t % 4 < 0.8 ? W[2] : W[3]),
+    });
 }
 /** A small stall with seed packets on a shelf and an awning. */
 export function seedStand(r: Paint, x: number, y: number) {

@@ -8,6 +8,8 @@ import {
   terraceWall,
 } from '../components/islandLighthouse.ts';
 import { roofSnow } from '../components/islandSnow.ts';
+import { farmRoofA } from '../components/islandFarmhouse.ts';
+import { farmRoofB, farmRoofC } from '../components/islandFarmhouseBC.ts';
 import { DEPTH } from '../components/islandSolid.ts';
 import { well } from '../components/islandBuildings.ts';
 
@@ -1348,15 +1350,36 @@ test('Roof snow lies in drifts on the roof only, never in plain stripes', () => 
       chimney: { x: 27, y: -118 },
       gableWindow: { x: 0, y: -96 },
     },
+    // The solid-built farmhouses, each with its own roof mask.
+    ...[
+      [farmRoofA, -75, -33, 51],
+      [farmRoofB, -75, -32, 49],
+      [farmRoofC, -87, -38, 52],
+    ].map(([mask, peak, eave, half]) => ({
+      roof: 'kit',
+      mask,
+      peak,
+      eave,
+      half,
+      chimney: { x: 0, y: -104 },
+      gableWindow: { x: 0, y: 0 },
+    })),
   ];
   for (const s of shapes) {
     const rows = new Map();
+    let left = 0,
+      right = 0;
     roofSnow(
       (x, y, w, h, n) => {
         assert.ok(validColour(n) || n === 34 || n === 35);
-        assert.ok(x >= -s.half - 8 && x + w <= s.half + 9, `${s.roof} inside`);
+        assert.ok(
+          x >= -s.half - 8 && x + w <= s.half + (s.mask ? 27 : 9),
+          `${s.roof} inside`,
+        );
         assert.ok(y >= Math.min(s.peak - 24, s.chimney.y) && y < s.eave + 8);
         if (h === 1 && n === 35) rows.set(y, (rows.get(y) ?? 0) + w);
+        // Count snow either side of the house's middle.
+        for (let i = x; i < x + w; i++) i < 0 ? left++ : right++;
       },
       0,
       0,
@@ -1368,6 +1391,20 @@ test('Roof snow lies in drifts on the roof only, never in plain stripes', () => 
     const widths = [...rows.values()];
     assert.ok(widths.length > 6, s.roof);
     assert.ok(new Set(widths).size > widths.length / 3, `${s.roof} varied`);
-    assert.ok(Math.max(...widths) < s.half * 2, `${s.roof} not a stripe`);
+    if (s.mask) {
+      // A solid roof is wider than the house (it leans with depth): compare
+      // each row with the roof's own width there; few rows are full.
+      const full = [...rows].filter(([y, w]) => {
+        let roof = 0;
+        for (let x = -s.half - 8; x <= s.half + 26; x++)
+          if (s.mask(x, y) >= 0) roof++;
+        return w >= roof;
+      });
+      assert.ok(full.length < rows.size / 3, `${s.roof} not stripes`);
+    } else
+      assert.ok(Math.max(...widths) < s.half * 2, `${s.roof} not a stripe`);
+    // Snow lies on both halves of the roof (runs left of the middle start
+    // at a negative x and were once dropped).
+    assert.ok(left > (left + right) * 0.2, `${s.roof} snow on the left`);
   }
 });

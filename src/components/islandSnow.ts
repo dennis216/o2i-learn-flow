@@ -33,7 +33,9 @@ function field(u: number, v: number) {
 }
 
 export type RoofShape = {
-  roof: 'gable' | 'hip' | 'front';
+  roof: 'gable' | 'hip' | 'front' | 'kit';
+  /** For solid-built houses: 0 at the ridge … 1 at the eave, or -1. */
+  mask?: (u: number, v: number) => number;
   peak: number;
   eave: number;
   half: number;
@@ -47,6 +49,7 @@ export type RoofShape = {
  * roof that snow can lie on.
  */
 function slope(s: RoofShape, u: number, v: number) {
+  if (s.mask) return s.mask(u, v);
   // Nothing settles on the chimney.
   if (Math.abs(u - s.chimney.x) < 7 && v < s.peak + 16 && v > s.chimney.y - 2)
     return -1;
@@ -99,8 +102,9 @@ export function roofSnow(
   let runs = cache.get(key);
   if (!runs) {
     runs = [];
+    // A solid-built roof leans right with depth (islandBuild.ts SKEW).
     const L = -s.half - 8,
-      R = s.half + 8,
+      R = s.half + (s.mask ? 26 : 8),
       top = Math.min(s.peak - 24, s.chimney.y),
       bottom = s.eave + 4;
     const amount = 0.38 + deep * 0.45;
@@ -123,17 +127,22 @@ export function roofSnow(
     const at = (u: number, v: number) =>
       v < top || v > bottom || u < L || u > R ? 0 : grid[v - top][u - L];
     for (let v = top; v <= bottom; v++) {
-      let start = -1,
+      // colour -1 means no run is open (start can be negative: left of
+      // the house centre).
+      let start = L,
         colour = -1;
       const flush = (u: number) => {
-        if (start >= 0 && colour >= 0)
-          runs!.push([start, v, u - start, 1, colour]);
+        if (colour >= 0) runs!.push([start, v, u - start, 1, colour]);
       };
       for (let u = L; u <= R + 1; u++) {
         let n = -1;
         // The underside of each drift is cold shadow; its top is lit.
         if (u <= R && at(u, v))
-          n = !at(u, v + 1) || !at(u, v + 2) ? SNOW_SHADE : SNOW;
+          // Shallow hollows in deep snow read as faint blue dips.
+          n =
+            !at(u, v + 1) || !at(u, v + 2) || field(u * 1.3 + 7, v * 2.1) < 0.16
+              ? SNOW_SHADE
+              : SNOW;
         if (n !== colour) {
           flush(u);
           start = u;
@@ -141,8 +150,27 @@ export function roofSnow(
         }
       }
     }
+    // Solid-built roofs: lumps under the lowest snow of each column that
+    // sits at an eave.
+    if (s.mask)
+      for (let u = L; u <= R; u++)
+        for (let v = bottom; v >= top; v--)
+          if (at(u, v)) {
+            const f = slope(s, u, v);
+            if (f > 0.85 && !at(u, v + 1)) {
+              const lump = field(u * 1.7, 90);
+              if (lump + deep * 0.3 > 0.55) {
+                const h = lump > 0.75 ? 2 : 1;
+                runs.push([u, v + 1, 1, h, SNOW]);
+                runs.push([u, v + 1 + h, 1, 1, SNOW_SHADE]);
+              }
+              if (hash(u, 3) > 0.9 && deep > 0.3)
+                runs.push([u, v + 2, 1, 1 + Math.round(hash(u, 4) * 3), ICE]);
+            }
+            break;
+          }
     // Lumps hanging over the eave, and a few icicles under them.
-    const eaveV = s.roof === 'front' ? null : s.eave - 1;
+    const eaveV = s.roof === 'front' || s.roof === 'kit' ? null : s.eave - 1;
     if (eaveV !== null)
       for (let u = L + 2; u <= R - 2; u++) {
         if (slope(s, u, eaveV) < 0) continue;

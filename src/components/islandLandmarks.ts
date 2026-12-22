@@ -1,4 +1,4 @@
-import { greenhouse as artGreenhouse } from './islandArt.ts';
+import { greenhouseSolid, greenhouseSolids } from './islandGreenhouse.ts';
 import type { Paint } from './islandPixels';
 
 // Landmarks give the spread-out island places worth walking to. They are
@@ -36,10 +36,10 @@ export const landmarks: Landmark[] = [
     id: 'greenhouse',
     x: 572,
     y: -64,
-    tall: 54,
-    half: 34,
-    clear: 46,
-    solid: [[0, -6, 29, 9]],
+    tall: 58,
+    half: 52,
+    clear: 52,
+    solid: greenhouseSolids,
     name: ['Glass greenhouse', '玻璃温室'],
     line: [
       'Warm inside all year: tomatoes even in winter.',
@@ -236,7 +236,7 @@ export function landmark(
       r(x - 13 + j * 2, y - 22, 1, 11, 9);
     }
   } else if (l.id === 'greenhouse') {
-    artGreenhouse(r, x, y, season === 3);
+    greenhouseSolid(r, x, y, season === 3);
   } else if (l.id === 'oak') {
     // A broad old oak with a rope swing on its lowest branch.
     oval(x, y + 1, 30, 7, 5);
