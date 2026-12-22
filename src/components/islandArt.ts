@@ -896,6 +896,375 @@ export function farmhouse(r: Paint, x: number, y: number) {
   }
 }
 
+/**
+ * Farmhouse design B, the stone cottage: a fieldstone base and a plastered,
+ * timber-framed upper wall under a hipped slate roof with a dormer; a stone
+ * chimney built up the west end; a gabled hood over the door and two stone
+ * steps instead of a porch. Same footprint and door as design A: (x, y) is
+ * the left end of the wall's foot, 104 wide, door at x + 62.
+ */
+export function farmhouseB(r: Paint, x: number, y: number) {
+  const W = 104,
+    eave = y - 40,
+    ridge = y - 76;
+  const SL = { out: 258, dark: 300, body: 322, lit: 323, cap: 301 };
+  const PL = { dark: 251, body: 250, lit: 299 };
+  const TB = { out: 242, dark: 243, body: 239, lit: 241 };
+  // Shadow down and to the right.
+  for (let j = -52; j < 6; j++) r(x + W + 6, y + j, 12, 1, 227);
+  r(x + 6, y, W, 5, 227);
+  // Hipped roof: the front slope narrows towards a short ridge; the hips
+  // run from the ridge ends to the eave corners, lit on the west.
+  const inset = (v: number) => Math.round(((eave - v) / (eave - ridge)) * 30);
+  for (let v = ridge; v < eave; v++) {
+    const i = inset(v),
+      l = x - 7 + i,
+      w = W + 14 - i * 2,
+      row = Math.floor((v - ridge) / 4);
+    r(l - 1, v, w + 2, 1, SL.out);
+    for (let u = l; u < l + w; u++) {
+      const course = (v - ridge) % 4 === 3,
+        joint = (u + (row % 2) * 4) % 8 === 0,
+        n = h2(u >> 3, row);
+      let c = course
+        ? SL.dark
+        : joint
+          ? SL.dark
+          : n < 0.25
+            ? SL.dark
+            : n > 0.8
+              ? SL.lit
+              : SL.body;
+      if (u < l + 2) c = SL.cap; // west hip, in the light
+      if (u > l + w - 3) c = SL.out; // east hip, in shade
+      r(u, v, 1, 1, c);
+    }
+  }
+  r(x + 23, ridge - 2, W - 46, 3, SL.out);
+  r(x + 23, ridge - 2, W - 46, 1, SL.cap);
+  // Dormer: a small gable with a window, sitting on the front slope.
+  const dx0 = x + 22,
+    dtop = ridge + 6;
+  for (let v = dtop; v < dtop + 20; v++) {
+    const f = (v - dtop) / 20,
+      half = Math.round(4 + f * 9);
+    r(dx0 + 9 - half - 1, v, half * 2 + 2, 1, SL.out);
+    r(dx0 + 9 - half, v, half, 1, SL.cap);
+    r(dx0 + 9, v, half, 1, SL.body);
+  }
+  r(dx0 + 2, dtop + 10, 14, 12, TB.out);
+  r(dx0 + 3, dtop + 11, 12, 10, PL.body);
+  r(dx0 + 5, dtop + 12, 8, 8, TB.out);
+  r(dx0 + 6, dtop + 13, 6, 6, 248);
+  r(dx0 + 6, dtop + 13, 2, 2, 249);
+  r(dx0 + 8, dtop + 13, 1, 6, TB.dark);
+  // Eave and its shadow on the wall.
+  r(x - 7, eave, W + 14, 3, TB.out);
+  r(x - 7, eave, W + 14, 1, TB.lit);
+  r(x, eave + 3, W, 3, 227);
+  // Upper wall: plaster between dark timbers; lower wall: fieldstone.
+  const stoneTop = y - 15;
+  for (let v = eave + 3; v < stoneTop; v++)
+    for (let u = x; u < x + W; u++) {
+      const n = h2(u, v);
+      r(u, v, 1, 1, n < 0.08 ? PL.dark : n > 0.9 ? PL.lit : PL.body);
+    }
+  for (const u of [x, x + 26, x + 52, x + 78, x + W - 4]) {
+    r(u, eave + 3, 4, stoneTop - eave - 3, TB.body);
+    r(u, eave + 3, 1, stoneTop - eave - 3, TB.lit);
+    r(u + 3, eave + 3, 1, stoneTop - eave - 3, TB.out);
+  }
+  r(x, eave + 13, W, 3, TB.body);
+  r(x, eave + 13, W, 1, TB.lit);
+  // Diagonal braces in the end panels.
+  for (let j = 0; j < 10; j++) {
+    r(x + 4 + j * 2, eave + 13 - j, 2, 1, TB.dark);
+    r(x + W - 6 - j * 2, eave + 13 - j, 2, 1, TB.dark);
+  }
+  for (let v = stoneTop; v < y; v++)
+    for (let u = x - 1; u < x + W + 1; u++) {
+      const sx = Math.floor((u + ((v - stoneTop) >> 2) * 5) / 9),
+        sy = (v - stoneTop) >> 2;
+      const edge =
+        (u + ((v - stoneTop) >> 2) * 5) % 9 === 0 || (v - stoneTop) % 4 === 0;
+      const n = h2(sx, sy);
+      r(u, v, 1, 1, edge ? 328 : n < 0.3 ? 330 : n < 0.75 ? 331 : 332);
+    }
+  r(x - 1, stoneTop, W + 2, 1, 329);
+  // Exterior chimney up the west end, its top face showing.
+  const cx = x - 12;
+  for (let v = ridge - 14; v < y; v++)
+    for (let u = cx; u < cx + 12; u++) {
+      const n = h2(u >> 2, v >> 2);
+      const joint = (v & 3) === 0 || ((u + ((v >> 2) & 1) * 2) & 3) === 0;
+      r(
+        u,
+        v,
+        1,
+        1,
+        u === cx || u === cx + 11 ? 328 : joint ? 329 : n < 0.4 ? 331 : 332,
+      );
+    }
+  r(cx - 1, ridge - 17, 14, 4, 328);
+  r(cx, ridge - 17, 12, 2, 333);
+  r(cx + 3, ridge - 16, 6, 1, 200);
+  // Windows with blue shutters and flower boxes, left of the door.
+  for (const wx of [x + 10, x + 34]) {
+    const wy = eave + 17;
+    r(wx - 5, wy - 1, 4, 13, 258);
+    r(wx - 4, wy, 2, 11, 257);
+    r(wx + 15, wy - 1, 4, 13, 258);
+    r(wx + 16, wy, 2, 11, 257);
+    r(wx - 1, wy - 1, 16, 13, TB.out);
+    r(wx, wy, 14, 11, 248);
+    r(wx, wy, 14, 2, TB.dark);
+    r(wx + 2, wy + 3, 4, 2, 249);
+    r(wx + 6, wy, 2, 11, TB.body);
+    r(wx - 2, wy + 11, 18, 3, TB.body);
+    r(wx - 2, wy + 11, 18, 1, TB.lit);
+    for (let k = 0; k < 5; k++)
+      r(wx - 1 + k * 4, wy + 9, 2, 2, [246, 245, 291, 244, 246][k]);
+  }
+  // The door under a little gabled hood on brackets.
+  const dx = x + 62;
+  r(dx - 2, eave + 9, 20, y - eave - 9, TB.out);
+  r(dx, eave + 11, 16, y - eave - 11, 236);
+  for (let u = dx + 3; u < dx + 16; u += 4)
+    r(u, eave + 11, 1, y - eave - 11, 235);
+  r(dx, eave + 11, 2, y - eave - 11, 238);
+  r(dx + 12, y - 16, 2, 2, 245);
+  for (let v = 0; v < 9; v++) {
+    const half = 3 + v;
+    r(dx + 8 - half - 1, eave + v, half * 2 + 2, 1, SL.out);
+    r(dx + 8 - half, eave + v, half, 1, SL.cap);
+    r(dx + 8, eave + v, half, 1, SL.body);
+  }
+  r(dx - 4, eave + 9, 24, 2, TB.body);
+  r(dx - 4, eave + 9, 24, 1, TB.lit);
+  // Two stone steps, each showing its top.
+  for (let k = 0; k < 2; k++) {
+    const v = y + k * 5,
+      u = dx - 3 - k * 2,
+      wd = 22 + k * 4;
+    r(u - 1, v, wd + 2, 6, 328);
+    r(u, v, wd, 3, 333);
+    r(u, v + 3, wd, 2, 331);
+  }
+  // Doormat, a mailbox on a post by the path, a pot of herbs, a log stack.
+  r(dx + 1, y + 11, 14, 4, 256);
+  r(dx + 2, y + 12, 12, 2, 255);
+  r(x + W + 12, y - 2, 2, 14, TB.dark);
+  r(x + W + 8, y - 9, 10, 7, TB.out);
+  r(x + W + 9, y - 8, 8, 5, 257);
+  r(x + W + 9, y - 8, 8, 1, 259);
+  r(x + W + 17, y - 12, 1, 5, 255);
+  r(x + 88, y - 7, 8, 7, 277);
+  r(x + 88, y - 7, 8, 2, 279);
+  r(x + 89, y - 12, 6, 5, 215);
+  r(x + 90, y - 13, 3, 2, 217);
+  for (let k = 0; k < 3; k++)
+    for (let i = 0; i < 3 - k; i++) {
+      const u = x + W + 2 + i * 4 + k * 2,
+        v = y - 5 - k * 4;
+      r(u, v, 4, 4, 235);
+      r(u + 1, v + 1, 2, 2, 238);
+    }
+}
+
+/**
+ * Farmhouse design C, the two-storey board house: board-and-batten walls
+ * painted sage, a steep front gable with an attic window, the side roof
+ * planes running back from the gable, a chimney behind, and a full-width
+ * veranda under a shed roof on turned posts. Same footprint and door.
+ */
+export function farmhouseC(r: Paint, x: number, y: number) {
+  const W = 104,
+    eave = y - 72,
+    apex = y - 114,
+    mid = x + W / 2,
+    depth = 22;
+  const SD = { out: 266, dark: 263, body: 264, lit: 265 };
+  const RF = { out: 282, dark: 283, body: 284, lit: 285 };
+  const TR = { out: 235, body: 302, shade: 301 };
+  for (let j = -80; j < 6; j++) r(x + W + 6, y + j, 14, 1, 227);
+  r(x + 6, y + 18, W, 5, 227);
+  // Side roof planes running back behind the gable: each a band along the
+  // gable's rake, shifted up the screen by the roof's depth.
+  for (let v = apex - depth; v < eave + 2; v++)
+    for (let u = x - 8; u < x + W + 8; u++) {
+      const rakeY = (uu: number) =>
+        apex + (Math.abs(uu - mid) / (W / 2 + 8)) * (eave - apex);
+      const ry = rakeY(u);
+      if (v > ry || v < ry - depth) continue;
+      const lit = u < mid;
+      const course = Math.floor((ry - v) / 4),
+        edge = Math.abs(v - (ry - depth)) < 1;
+      const n = h2(u >> 2, course);
+      r(
+        u,
+        v,
+        1,
+        1,
+        edge
+          ? RF.out
+          : (ry - v) % 4 < 1
+            ? RF.out
+            : lit
+              ? n < 0.3
+                ? RF.body
+                : RF.lit
+              : n < 0.3
+                ? RF.dark
+                : RF.body,
+      );
+    }
+  // Chimney rising through the east plane.
+  const cx = x + 74;
+  r(cx - 1, apex - 2, 12, 34, 200);
+  for (let v = apex - 1; v < apex + 30; v++)
+    for (let u = cx; u < cx + 10; u++) {
+      const brick =
+        ((v - apex) & 3) === 3 || (u + (((v - apex) >> 2) & 1) * 3) % 5 === 0;
+      r(u, v, 1, 1, brick ? 283 : u < cx + 3 ? 286 : 285);
+    }
+  r(cx - 1, apex - 4, 12, 3, 228);
+  r(cx, apex - 4, 10, 1, 230);
+  // The gable wall and the two storeys below it, in boards and battens.
+  for (let v = apex + 2; v < y; v++) {
+    const f = v < eave ? (v - apex) / (eave - apex) : 1;
+    const half = Math.round((W / 2) * f);
+    for (let u = mid - half; u < mid + half; u++) {
+      const batten = (u - x) % 8 === 0,
+        shade = u > mid + half - 4;
+      r(
+        u,
+        v,
+        1,
+        1,
+        batten
+          ? SD.lit
+          : shade
+            ? SD.dark
+            : (u - x) % 8 === 7
+              ? SD.dark
+              : SD.body,
+      );
+    }
+  }
+  // Rake boards and the eave line of the first-floor roof.
+  for (let v = apex; v <= eave + 1; v++) {
+    const f = (v - apex) / (eave - apex),
+      half = Math.round((W / 2 + 8) * f);
+    r(mid - half - 2, v, 3, 1, TR.body);
+    r(mid + half - 1, v, 3, 1, TR.shade);
+    r(mid - half - 3, v, 1, 1, TR.out);
+    r(mid + half + 2, v, 1, 1, TR.out);
+  }
+  r(x - 2, eave, W + 4, 3, TR.body);
+  r(x - 2, eave + 3, W + 4, 1, TR.out);
+  // Attic window: round, in the gable.
+  for (let j = -5; j <= 5; j++)
+    for (let i = -5; i <= 5; i++) {
+      const d = Math.hypot(i, j);
+      if (d > 5.4) continue;
+      r(
+        mid + i,
+        apex + 22 + j,
+        1,
+        1,
+        d > 4.2
+          ? TR.body
+          : i === 0 || j === 0
+            ? TR.shade
+            : i + j < -1
+              ? 249
+              : 248,
+      );
+    }
+  // Upstairs windows, white-framed.
+  const win = (wx: number, wy: number) => {
+    r(wx - 2, wy - 2, 18, 18, TR.out);
+    r(wx - 1, wy - 1, 16, 16, TR.body);
+    r(wx + 1, wy + 1, 12, 12, 248);
+    r(wx + 1, wy + 1, 12, 2, 258);
+    r(wx + 3, wy + 4, 3, 3, 249);
+    r(wx + 7, wy + 1, 1, 12, TR.body);
+    r(wx + 1, wy + 7, 12, 1, TR.body);
+    r(wx - 2, wy + 15, 18, 2, TR.shade);
+  };
+  win(x + 14, eave + 8);
+  win(x + 74, eave + 8);
+  // Veranda: a shed roof across the front on posts, a plank deck, rails.
+  const vr = y - 40;
+  for (let v = vr; v < vr + 8; v++) {
+    r(
+      x - 6,
+      v,
+      W + 12,
+      1,
+      (v - vr) % 3 === 2 ? RF.out : v - vr < 2 ? RF.lit : RF.body,
+    );
+  }
+  r(x - 6, vr + 8, W + 12, 2, TR.body);
+  r(x - 6, vr + 10, W + 12, 1, TR.out);
+  r(x, vr + 11, W, 3, 227);
+  // Ground-floor window and the door.
+  win(x + 18, vr + 14);
+  const dx = x + 62;
+  r(dx - 2, vr + 12, 20, y - vr - 12, TR.out);
+  r(dx - 1, vr + 13, 18, y - vr - 13, TR.body);
+  r(dx + 1, vr + 15, 14, y - vr - 15, 257);
+  r(dx + 1, vr + 15, 2, y - vr - 15, 259);
+  r(dx + 4, vr + 18, 8, 5, 248);
+  r(dx + 12, y - 8, 2, 2, 245);
+  // Deck.
+  const pd = 18;
+  r(x - 5, y - 1, W + 10, pd + 4, TR.out);
+  for (let v = y; v < y + pd; v++) {
+    const k = (v - y) % 4;
+    r(x - 4, v, W + 8, 1, k === 3 ? 236 : k === 0 ? 238 : 237);
+  }
+  r(x - 4, y, W + 8, 3, 227);
+  r(x - 4, y + pd, W + 8, 2, 236);
+  // Posts with lit west faces, and rails left and right of the steps.
+  for (const u of [x - 4, x + 22, x + 48, x + 86, x + W + 2]) {
+    r(u, vr + 10, 4, y + pd - 8 - vr - 10, TR.out);
+    r(u + 1, vr + 10, 2, y + pd - 8 - vr - 10, TR.body);
+    r(u + 1, vr + 10, 1, y + pd - 8 - vr - 10, 244);
+  }
+  const rail = (a: number, b: number) => {
+    r(a, y + pd - 10, b - a, 3, TR.out);
+    r(a, y + pd - 10, b - a, 1, TR.body);
+    for (let u = a + 3; u < b - 1; u += 4) r(u, y + pd - 7, 1, 7, TR.shade);
+  };
+  rail(x - 4, dx - 2);
+  rail(dx + 18, x + W + 6);
+  for (let k = 0; k < 2; k++) {
+    const v = y + pd + 1 + k * 5,
+      u = dx - 2 - k * 2,
+      wd = 20 + k * 4;
+    r(u - 1, v, wd + 2, 6, 235);
+    r(u, v, wd, 3, 238);
+    r(u, v + 3, wd, 2, 236);
+  }
+  // A bench, a lantern, potted plants and a doormat on the deck.
+  r(x + 30, y + 4, 22, 3, 236);
+  r(x + 30, y + 4, 22, 1, 238);
+  r(x + 31, y + 7, 2, 4, 235);
+  r(x + 49, y + 7, 2, 4, 235);
+  r(dx - 6, vr + 16, 3, 6, 200);
+  r(dx - 5, vr + 17, 1, 4, 245);
+  for (const u of [x + 4, x + W - 10]) {
+    r(u, y + 6, 7, 6, 277);
+    r(u, y + 6, 7, 1, 279);
+    r(u, y + 1, 7, 5, 215);
+    r(u + 2, y, 3, 2, 217);
+    r(u + 1, y + 2, 1, 1, 246);
+  }
+  r(dx + 1, y + 3, 14, 4, 256);
+  r(dx + 2, y + 4, 12, 2, 255);
+}
+
 // ---------------------------------------------------------------- people
 
 const FARMER = [

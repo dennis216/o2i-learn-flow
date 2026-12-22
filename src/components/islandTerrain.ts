@@ -1,4 +1,6 @@
 import {
+  corners,
+  type Corner,
   tiers,
   edge,
   stairs,
@@ -10,6 +12,7 @@ import {
 } from '../lib/islandLand.ts';
 import { inLake } from '../lib/islandLayout.ts';
 import type { Paint } from './islandPixels';
+import { bush as artBush } from './islandArt.ts';
 import { outposts } from '@/lib/islandAtlas';
 import type { Spot } from '@/lib/island';
 
@@ -118,6 +121,13 @@ function cliffs(r: Paint, season: number, left: number, right: number) {
         if (from > top - 420) r(x, from - 1, 1, 2, grass(1));
       }
       // Front face.
+      const slope = edge(k, x + 3) - edge(k, x - 3),
+        turn = Number.isFinite(slope)
+          ? Math.max(-0.7, Math.min(0.7, -slope * 0.1))
+          : 0;
+      // A crack running down from the lip here and there.
+      const crack =
+        hash(x, k + 61) < 0.035 ? 4 + Math.floor(hash(k, x + 3) * 14) : 0;
       for (let j = 0; j < CLIFF; j++) {
         const y = top + j;
         if (waterAt(x, y)[0] === 'falls' || inLake(x, y + 2)) continue;
@@ -132,11 +142,16 @@ function cliffs(r: Paint, season: number, left: number, right: number) {
             continue;
           }
         }
-        let c = rock(x, y, k, wall ? (wall.facing > 0 ? 0.6 : -0.3) : 0);
+        // Where the edge turns, the face turns with it: towards the west
+        // (the light) it brightens, towards the east it falls into shade.
+        let c = rock(x, y, k, wall ? (wall.facing > 0 ? 0.6 : -0.3) : turn);
         // Out of the light towards the foot.
         if (j > CLIFF - 8 && c !== ROCK.deep) c = darker(c);
         if (j < 10 && c === ROCK.lit && hash(x, y) < 0.18) c = grass(2);
+        if (crack && j > 2 && j < 2 + crack) c = ROCK.deep;
         r(x, y, 1, 1, c);
+        if (crack && j > 2 && j < 2 + crack && (j + x) % 3 === 0)
+          r(x + 1, y, 1, 1, ROCK.dark);
       }
       if (waterAt(x, top)[0] === 'falls') continue;
       // Grass hangs over the lip.
@@ -166,75 +181,272 @@ function cliffs(r: Paint, season: number, left: number, right: number) {
       }
     }
   }
-  // Steps cut into the face: a recess in the rock, its back wall in shade,
-  // its walls either side, and a flight of steps climbing it. Each step is a
-  // lit horizontal tread with a bright nose, then a dark vertical riser down
-  // to the next, running the full width, so the flight reads as height. The
-  // cut reaches back into the plateau so the top step meets the path there.
-  for (const st of stairs) {
-    const top = edge(st.tier, st.x),
-      half = stairWidth + 1,
-      x0 = st.x - half,
-      x1 = st.x + half,
-      wall = 5,
-      from = top - 10,
-      to = top + CLIFF + 2;
-    if (x0 - wall > right || x1 + wall < left) continue;
-    const steps = 6,
-      rise = (to - from) / steps;
-    for (let n = 0; n < steps; n++) {
-      const y = Math.round(from + n * rise),
-        h = Math.round(from + (n + 1) * rise) - y,
-        tread = 4,
-        // Lower steps are nearer the light falling down the cut.
-        far = n < 2;
-      for (let u = x0; u <= x1; u++) {
-        const lip = hash(u >> 2, n + st.x) < 0.3 ? 1 : 0;
-        // Tread: the flat top of the step, the lightest stone.
-        r(u, y, 1, tread, far ? ROCK.light : ROCK.lit);
-        if (hash(u, y + 1) < 0.18) r(u, y + 1 + (u % 2), 1, 1, ROCK.light);
-        // The nose of the step catches the light.
-        r(u, y + tread - 1 + lip, 1, 1, 333);
-        // Riser: the vertical front, in shade, with the rock's grain.
-        for (let v = tread + lip; v < h; v++)
-          r(
-            u,
-            y + v,
-            1,
-            1,
-            v === tread + lip
-              ? ROCK.deep
-              : hash(u >> 1, y + v) < 0.2
-                ? ROCK.deep
-                : ROCK.dark,
-          );
-      }
-      // The left wall of the cut throws a shadow across the treads.
-      r(x0, y, 3, tread, SHADOW);
-      if (hash(n, st.x) < 0.5)
-        r(
-          x1 - 4 - Math.floor(hash(st.x, n) * 6),
-          y + tread - 1,
-          2,
-          1,
-          grass(1),
-        );
-    }
-    // The walls of the cut: rock, the left one facing east in shade, the
-    // right one facing west in the light, each with an outline.
-    for (let y = from - 1; y < to; y++)
-      for (let i = 1; i <= wall; i++) {
-        const lx = x0 - i,
-          rx = x1 + i;
-        r(lx, y, 1, 1, i === wall ? ROCK.out : rock(lx, y, st.tier + 3, -0.6));
-        r(rx, y, 1, 1, i === wall ? ROCK.out : rock(rx, y, st.tier + 5, 0.9));
-      }
-    // Grass curls over the top of the cut's walls.
-    r(x0 - wall - 1, from - 2, wall + 2, 2, grass(1));
-    r(x1 - 1, from - 2, wall + 2, 2, grass(1));
-    r(x0 - wall, from - 1, 1, 1, grass(0));
-    r(x1 + wall, from - 1, 1, 1, grass(0));
+  for (const c of corners) {
+    if (c.x < left - 40 || c.x > right + 40) continue;
+    dressCorner(r, c, grass);
   }
+  for (const st of stairs) flight(r, st, grass, left, right);
+}
+
+/**
+ * Dressing for a corner, read from its type and variant: bushes, ferns and
+ * moss on the vegetated ones, a boulder pile at a run's end, moss at the
+ * turn and loose stones at the foot of the rest. Visual only: it stays on
+ * the rock or at its foot, inside the cells the terrain data already marks
+ * as rock.
+ */
+function dressCorner(r: Paint, c: Corner, grass: (k: number) => number) {
+  const { k, x, side, type, variant } = c;
+  const along = (d: number) => (side > 0 ? x : x - 1) + side * d;
+  const seed = x * 3 + k * 101;
+  const boulder = (u: number, v: number, w: number, h: number) => {
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        const ex = (i - (w - 1) / 2) / (w / 2),
+          ey = (j - (h - 1) / 2) / (h / 2);
+        const e = ex * ex + ey * ey;
+        if (e > 1.05) continue;
+        const col =
+          e > 0.7
+            ? ROCK.out
+            : ex + ey < -0.6
+              ? ROCK.lit
+              : ex + ey < 0.1
+                ? ROCK.light
+                : ex + ey < 0.7
+                  ? ROCK.body
+                  : ROCK.dark;
+        r(u + i, v + j, 1, 1, col);
+      }
+    r(u + 1, v + h, w - 1, 1, SHADOW);
+  };
+  if (type === 'grassy') {
+    // A low bush sitting on the lip at the turn, its leaves in clumps with
+    // a dark underside where it overhangs the face; short ferns tumbling
+    // over the edge beside it; moss on the rock below.
+    const bx = along(3 + variant * 2),
+      top = edge(k, bx),
+      size = [5, 6, 8][variant];
+    artBush(r, bx - 8, top, [0.45, 0.55, 0.7][variant], seed);
+    for (let f = 0; f < 2 + variant; f++) {
+      const u = along(f * 4 + 1 + (f > 0 ? size : 0)),
+        t = edge(k, u),
+        len = 3 + Math.floor(hash(u, seed) * 3);
+      for (let j = 0; j < len; j++) {
+        r(u, t + j, 1, 1, grass(1));
+        if (j % 2 === 0) r(u + 1 - (j & 2), t + j, 1, 1, grass(2));
+      }
+    }
+    for (let m = 0; m < 6 + variant * 2; m++) {
+      const u = along(Math.floor(hash(m, seed) * 14)),
+        t = edge(k, u);
+      r(u, t + 3 + Math.floor(hash(seed, m) * 10), 1 + (m % 2), 1, grass(1));
+    }
+    return;
+  }
+  if (type === 'endBoulders') {
+    const t = edge(k, along(0));
+    const n = 2 + variant;
+    for (let i = 0; i < n; i++) {
+      const w = 6 + Math.floor(hash(i, seed) * 6),
+        h = 4 + Math.floor(hash(seed, i) * 4);
+      boulder(
+        along(i * 5) - (side < 0 ? w : 0),
+        t + CLIFF - h + 2 - (i % 2) * 3,
+        w,
+        h,
+      );
+    }
+    return;
+  }
+  // Moss where the edge turns, and a few loose stones at the foot.
+  const u = along(1),
+    t = edge(k, u);
+  if (!Number.isFinite(t)) return;
+  for (let i = 0; i < 3 + variant; i++)
+    r(
+      along(i),
+      edge(k, along(i)) + 1 + Math.floor(hash(i, seed) * 4),
+      1 + (i % 2),
+      1,
+      grass(2),
+    );
+  if (type !== 'inner' && variant > 0)
+    boulder(
+      along(3 + variant * 2) - 2,
+      edge(k, along(3)) + CLIFF - 1,
+      4 + variant,
+      3 + variant,
+    );
+}
+
+/**
+ * A flight of steps in a cut through the face. The treads are deep and the
+ * risers short, so in this view the flight reads as a climb rather than a
+ * wall: each tread has a shaded back under the nose of the step above, a
+ * lit top and a bright nose; each riser is a two-pixel dark band. The cut's
+ * walls are rough rock of uneven width, the shaded one on the west; worn
+ * ground at both ends runs into the paths; the last step throws a contact
+ * shadow on the ground. Three builds: dressed stone slabs, rough natural
+ * rock, and timber risers holding back packed earth.
+ */
+function flight(
+  r: Paint,
+  st: (typeof stairs)[number],
+  grass: (k: number) => number,
+  left: number,
+  right: number,
+) {
+  const top = edge(st.tier, st.x),
+    half = stairWidth + 1,
+    x0 = st.x - half,
+    x1 = st.x + half,
+    from = top - 10,
+    to = top + CLIFF + 2,
+    seed = st.x * 7 + st.tier;
+  if (x0 - 8 > right || x1 + 8 < left) return;
+  const kind = st.kind;
+  const WOOD = { out: 200, dark: 235, wood: 236, light: 237, top: 238 };
+  // Worn ground where the paths arrive, ragged at the edges.
+  for (let u = x0 - 2; u <= x1 + 2; u++) {
+    const reach = 2 + Math.floor(hash(u, seed) * 4),
+      fade = u < x0 || u > x1 ? 2 : 0;
+    for (let v = 1; v <= reach - fade; v++) {
+      r(
+        u,
+        from - v,
+        1,
+        1,
+        v === reach - fade && hash(u, v + seed) < 0.5 ? grass(1) : 68,
+      );
+      r(
+        u,
+        to + v,
+        1,
+        1,
+        v === reach - fade && hash(v, u + seed) < 0.5 ? grass(1) : 68,
+      );
+    }
+  }
+  const steps = 6,
+    rise = (to - from) / steps;
+  for (let n = 0; n < steps; n++) {
+    const y = Math.round(from + n * rise),
+      h = Math.round(from + (n + 1) * rise) - y;
+    // Where joints fall across this tread.
+    const cut1 = x0 + 4 + Math.floor(hash(n, seed) * 8),
+      cut2 = cut1 + 7 + Math.floor(hash(seed, n) * 6);
+    for (let u = x0; u <= x1; u++) {
+      // Natural rock: the front edge of each tread wanders.
+      const lip =
+        kind === 'natural' ? Math.round((hash(u >> 2, n + seed) - 0.5) * 2) : 0;
+      const riser =
+          (kind === 'wood' ? 3 : 2) +
+          (kind === 'natural' && hash(u >> 3, n) < 0.3 ? 1 : 0),
+        tread = h - riser + lip,
+        joint = (u === cut1 || u === cut2) && kind !== 'wood';
+      for (let v = 0; v < h + (n === steps - 1 ? 0 : lip); v++) {
+        const yy = y + v;
+        let c: number;
+        if (v >= tread) {
+          // Riser.
+          if (kind === 'wood')
+            c =
+              v === tread
+                ? WOOD.top
+                : v === h - 1 || (u + n * 5) % 9 === 0
+                  ? WOOD.dark
+                  : WOOD.light;
+          else c = v === tread ? ROCK.dark : ROCK.deep;
+        } else if (kind === 'wood') {
+          // Packed earth behind the timber, worn paler in the middle.
+          c =
+            v === 0
+              ? 70
+              : Math.abs(u - st.x) < 5 && hash(u, yy) < 0.6
+                ? 69
+                : 68;
+        } else if (joint) c = v === tread - 1 ? ROCK.dark : ROCK.body;
+        else if (v === 0)
+          c = ROCK.body; // shade under the step above
+        else if (v === tread - 1)
+          c = ROCK.lit; // the nose
+        else {
+          c = ROCK.light;
+          if (Math.abs(u - st.x) < 5 && hash(u, yy) < 0.5) c = ROCK.lit;
+          if (hash(u * 3, yy) < 0.06) c = ROCK.body;
+        }
+        r(u, yy, 1, 1, c);
+      }
+      if (kind === 'natural' && hash(u, n + seed) < 0.06)
+        r(u, y + 1, 1, 1, grass(1));
+    }
+    if (kind === 'wood') {
+      // Stakes holding each timber, and its end grain.
+      r(x0 + 1, y + h - 3, 2, 3, WOOD.out);
+      r(x1 - 2, y + h - 3, 2, 3, WOOD.out);
+      r(x0 + 1, y + h - 3, 1, 1, WOOD.light);
+      r(x1 - 2, y + h - 3, 1, 1, WOOD.light);
+    }
+    if (hash(n, seed + 3) < 0.4)
+      r(x1 - 3 - Math.floor(hash(seed, n + 3) * 7), y + 1, 2, 1, grass(1));
+  }
+  // The walls of the cut: rough rock of wandering width, each side its own
+  // shape; the west wall faces east into shade and shades the treads, the
+  // east wall faces west into the light.
+  for (let y = from - 1; y < to; y++) {
+    const wl =
+        3 +
+        Math.round(
+          (Math.sin(y / 4 + seed) + 1) * 1.2 + hash(y >> 2, seed) * 1.4,
+        ),
+      wr =
+        3 +
+        Math.round(
+          (Math.sin(y / 5.3 + seed * 2) + 1) * 1.1 + hash(seed, y >> 2) * 1.4,
+        );
+    for (let i = 1; i <= wl; i++) {
+      const u = x0 - i;
+      r(
+        u,
+        y,
+        1,
+        1,
+        i === wl
+          ? ROCK.out
+          : i === 1
+            ? ROCK.dark
+            : rock(u, y, st.tier + 3, -0.6),
+      );
+    }
+    for (let i = 1; i <= wr; i++) {
+      const u = x1 + i;
+      r(
+        u,
+        y,
+        1,
+        1,
+        i === wr
+          ? ROCK.out
+          : i === 1
+            ? ROCK.light
+            : rock(u, y, st.tier + 5, 0.9),
+      );
+    }
+    // The west wall's shadow across the steps, ragged.
+    r(x0, y, 1 + Math.round(hash(y >> 1, seed + 1) * 2), 1, SHADOW);
+    if (hash(y, seed + 9) < 0.07) r(x0 - 2, y, 1, 1, grass(1));
+    if (hash(seed + 9, y) < 0.07) r(x1 + 2, y, 1, 1, grass(2));
+  }
+  // Grass curls over the tops of the walls.
+  for (let u = x0 - 7; u <= x1 + 7; u++) {
+    if (u >= x0 && u <= x1) continue;
+    r(u, from - 2, 1, 1 + Math.round(hash(u, seed + 5)), grass(1));
+  }
+  // The bottom step's contact shadow on the ground.
+  r(x0 - 1, to, x1 - x0 + 3, 1, SHADOW);
+  for (let u = x0; u <= x1; u++)
+    if (hash(u, seed + 2) < 0.5) r(u, to + 1, 1, 1, SHADOW);
 }
 
 export function terrain(

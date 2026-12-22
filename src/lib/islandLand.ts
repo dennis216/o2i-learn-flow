@@ -81,6 +81,187 @@ const tops = tiers.map((_, k) => {
   for (let x = X0; x < X1; x++) a[x - X0] = edgeOf(k, x);
   return a;
 });
+// ------------------------------------------------------------ corners
+//
+// Where an edge steps, or a run ends, the corner is given a shape chosen by
+// a fixed hash of its tier and position, so it is the same on every load,
+// season and redraw. Shapes change the edge itself, so collision, height and
+// routes follow the outline exactly. Each type has three variants.
+export type CornerType =
+  | 'square'
+  | 'round'
+  | 'ragged'
+  | 'stepped'
+  | 'gentle'
+  | 'jut'
+  | 'inner'
+  | 'grassy'
+  | 'endRound'
+  | 'endBoulders'
+  | 'endLedge';
+export type Corner = {
+  k: number;
+  /** The first column of the run that reaches further south (or the end). */
+  x: number;
+  /** -1: the southern run lies west of x; 1: east. */
+  side: -1 | 1;
+  north: number;
+  south: number;
+  type: CornerType;
+  variant: 0 | 1 | 2;
+};
+const mix = (a: number, b: number) => {
+  const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+  return v - Math.floor(v);
+};
+export const corners: Corner[] = [];
+function protectedAt(k: number, x: number) {
+  return (
+    stairColumns.some(([t, u]) => t === k && Math.abs(u - x) < 44) ||
+    (k === 0 && x > FALLS.x0 - 40 && x < FALLS.x1 + 50)
+  );
+}
+function shapeCorners() {
+  for (let k = 0; k < tiers.length; k++) {
+    const a = tops[k],
+      base = Float64Array.from(a);
+    const at = (x: number) => base[x - X0];
+    const set = (x: number, v: number) => {
+      if (x >= X0 && x < X1 && Number.isFinite(base[x - X0])) a[x - X0] = v;
+    };
+    for (let x = X0 + 1; x < X1; x++) {
+      const p = at(x - 1),
+        q = at(x);
+      if (p === q) continue;
+      const end = !Number.isFinite(p) || !Number.isFinite(q);
+      if (end && !Number.isFinite(p) && !Number.isFinite(q)) continue;
+      const side: -1 | 1 = end ? (Number.isFinite(q) ? 1 : -1) : q > p ? 1 : -1;
+      // The column where the southern (or only) run starts, walking away
+      // from the corner with d = 0, 1, 2 ...
+      const sx = side > 0 ? x : x - 1,
+        nx = side > 0 ? x - 1 : x;
+      const south = at(sx),
+        north = end ? -Infinity : at(nx),
+        drop = south - north;
+      const h = mix(k * 7 + 3, x);
+      let type: CornerType;
+      if (protectedAt(k, x)) type = 'square';
+      else if (end)
+        type = (['endRound', 'endBoulders', 'endLedge'] as const)[
+          corners.filter((c) => c.type.startsWith('end')).length % 3
+        ];
+      else {
+        // Types take turns along the edges, so neighbouring corners differ
+        // and every type turns up in every stretch of cliff.
+        const cycle = [
+          'round',
+          'ragged',
+          'stepped',
+          'inner',
+          'jut',
+          'grassy',
+          'gentle',
+        ] as const;
+        type =
+          cycle[
+            corners.filter(
+              (c) => !c.type.startsWith('end') && c.type !== 'square',
+            ).length % cycle.length
+          ];
+        if (type === 'gentle' && drop > 24) type = 'round';
+      }
+      // Variants cycle within each type, so every type shows all three.
+      const variant = (corners.filter((c) => c.type === type).length % 3) as
+        | 0
+        | 1
+        | 2;
+      corners.push({ k, x, side, north, south, type, variant });
+      // Walk into the southern run from the corner.
+      const along = (d: number) => sx + side * d;
+      const room = end ? 400 : drop;
+      switch (type) {
+        case 'round':
+        case 'grassy': {
+          const R = Math.min(
+            room - 2,
+            [8, 12, 16][variant] - (type === 'grassy' ? 2 : 0),
+          );
+          for (let d = 0; d < R; d++)
+            set(
+              along(d),
+              Math.round(south - (R - Math.sqrt(R * R - (R - d) ** 2))),
+            );
+          break;
+        }
+        case 'endRound': {
+          const R = [10, 16, 24][variant];
+          for (let d = 0; d < R; d++)
+            set(
+              along(d),
+              Math.round(south - (R - Math.sqrt(R * R - (R - d) ** 2))),
+            );
+          break;
+        }
+        case 'ragged': {
+          const W = [8, 10, 14][variant];
+          for (let d = 0; d < W; d += 2) {
+            const v = Math.round(
+              Math.min(room - 2, room * 0.7) *
+                (1 - d / W) *
+                (0.5 + mix(d, x) * 0.5),
+            );
+            set(along(d), south - v);
+            set(along(d + 1), south - v);
+          }
+          break;
+        }
+        case 'stepped':
+        case 'endLedge': {
+          const W = [6, 8, 10][variant],
+            v = Math.min(room - 4, [8, 10, 12][variant]);
+          for (let d = 0; d < W; d++)
+            set(
+              along(d),
+              south - (type === 'stepped' ? Math.round(drop / 2) : v),
+            );
+          break;
+        }
+        case 'gentle': {
+          const L = [24, 32, 40][variant];
+          for (let d = -L / 2; d < L / 2; d++) {
+            const t = (d + L / 2) / L,
+              u = side > 0 ? x + d : x - 1 - d;
+            set(u, Math.round(north + drop * (t * t * (3 - 2 * t))));
+          }
+          break;
+        }
+        case 'jut': {
+          const J = [8, 10, 14][variant],
+            H = [3, 4, 6][variant];
+          for (let d = 0; d < J; d++)
+            set(
+              along(d),
+              Math.round(south + H * Math.sin((Math.PI * (d + 0.5)) / J)),
+            );
+          break;
+        }
+        case 'inner': {
+          const J = [8, 12, 16][variant],
+            H = [4, 6, 8][variant];
+          for (let d = 1; d <= J; d++)
+            set(
+              sx - side * d,
+              Math.round(north - H * Math.sin((Math.PI * (d - 0.5)) / J)),
+            );
+          break;
+        }
+        default:
+          break;
+      }
+    }
+  }
+}
+shapeCorners();
 /** The top edge of tier k at column x, or -Infinity off the tier. */
 export function edge(k: number, x: number) {
   const i = Math.floor(x) - X0;
@@ -90,11 +271,22 @@ export function edge(k: number, x: number) {
 // Flights of steps, two tiles wide, set into the face. `foot` and `top` are
 // where a walker steps on and off.
 export const stairWidth = 12;
-export const stairs = stairColumns.map(([k, x]) => {
+/** What each flight is built of, chosen to suit where it stands. */
+export type StairKind = 'stone' | 'natural' | 'wood';
+const stairKinds: StairKind[] = [
+  'natural',
+  'natural',
+  'stone',
+  'stone',
+  'wood',
+  'natural',
+];
+export const stairs = stairColumns.map(([k, x], i) => {
   const top = edge(k, x);
   return {
     tier: k,
     x,
+    kind: stairKinds[i] ?? 'stone',
     foot: { x, y: top + CLIFF + 6 },
     top: { x, y: top - 12 },
   };
@@ -121,6 +313,9 @@ export function sideWall(k: number, x: number) {
       const other = edge(k, x + d * i);
       if (other === top) continue;
       if (other > top) break;
+      // A gentle change is just the face turning; only a steep step shows
+      // the run's side as a wall.
+      if (other !== -Infinity && top - other < 3 * i) continue;
       // The neighbour reaches less far south: this run's side is exposed
       // from the neighbour's top edge down to this run's own face.
       return {
@@ -148,7 +343,7 @@ const basin =
       1 + rough * (Math.sin(a * 3 + cx) * 0.6 + Math.sin(a * 5 + cy) * 0.4);
     return (1 - Math.hypot((x - cx) / rx, (y - cy) / ry) / k) * ry * 1.3;
   };
-const lake = basin(36, -326, 34, 12),
+const lake = basin(36, -326, 34, 12, 0.24),
   streamX = (y: number) => 36 + Math.sin((y + 470) / 23) * 9;
 /** A gentle irregularity for the outlines of the pool and lake shore. */
 const wander = (v: number, seed: number) =>
@@ -163,8 +358,12 @@ function plunge(x: number, y: number) {
   if (s < 0 || s > 36) return -99;
   const k = s / 36,
     cx = 36 + (riverX(FALLS.foot + 36) - 36) * k * k,
-    half = 40 - 26 * k + wander(y, 3) * (1 - k);
-  return half - Math.abs(x - cx) + wander(x, 7) * 0.5;
+    half = 40 - 26 * k + wander(y, 3) * (1 - k) * 1.8,
+    // A cove on the east bank and a spit of shingle on the west.
+    cove = 5 * Math.exp(-(((y - FALLS.foot - 12) / 5) ** 2)) * (x > cx ? 1 : 0),
+    spit =
+      -4 * Math.exp(-(((y - FALLS.foot - 20) / 4) ** 2)) * (x < cx ? 1 : 0);
+  return half + cove + spit - Math.abs(x - cx) + wander(x, 7) * 0.8;
 }
 /**
  * How far (x, y) lies inside a stream, lake, pool or the river, in pixels
@@ -202,7 +401,13 @@ export function waterAt(x: number, y: number): [WaterKind, number] {
 
 // ---------------------------------------------------------------- cells
 
-export type Terrain = 'ground' | 'cliff' | 'side' | 'stairs' | 'water';
+export type Terrain =
+  | 'ground'
+  | 'cliff'
+  | 'side'
+  | 'stairs'
+  | 'water'
+  | 'building';
 export type Cell = {
   terrain: Terrain;
   /** 0 lowland, 1 first plateau, 2 second plateau. */
@@ -237,11 +442,25 @@ export function rockAt(
   for (const st of stairs) {
     const d = Math.abs(x - st.x),
       top = edge(st.tier, st.x);
-    if (d > stairWidth + 1 && d <= stairWidth + 5 && y >= top - 11 && y < top)
+    if (d > stairWidth + 1 && d <= stairWidth + 7 && y >= top - 11 && y < top)
       return [st.tier, 'side'];
   }
   return null;
 }
+// ------------------------------------------------------------ buildings
+//
+// Building footprints: the ground under a building's walls, not its roof or
+// eaves, which overhang ground a walker can stand on behind or beside it.
+// The view registers them once it knows where the buildings stand.
+export const footprints: { x0: number; y0: number; x1: number; y1: number }[] =
+  [];
+export function setFootprints(list: typeof footprints) {
+  footprints.length = 0;
+  footprints.push(...list);
+}
+const inBuilding = (x: number, y: number) =>
+  footprints.some((f) => x >= f.x0 && x < f.x1 && y >= f.y0 && y < f.y1);
+
 export function cellAt(x: number, y: number): Cell {
   const elevation = levelAt(x, y);
   const [water, depth] = waterAt(x, y);
@@ -261,6 +480,15 @@ export function cellAt(x: number, y: number): Cell {
       water === 'river' && BRIDGES.some((b) => Math.abs(y - b) <= 7);
     return { terrain: 'water', elevation, water, depth, walkable, layer: 0 };
   }
+  if (inBuilding(x, y))
+    return {
+      terrain: 'building',
+      elevation,
+      water: 'none',
+      depth,
+      walkable: false,
+      layer: 2,
+    };
   const rock = rockAt(x, y);
   if (rock)
     return {

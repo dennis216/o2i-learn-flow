@@ -17,6 +17,7 @@ import {
   shore,
   shadows,
   yard,
+  facade,
   firelight,
   type Air,
 } from './islandLife';
@@ -79,12 +80,15 @@ import {
   dirt,
   roadside,
   lawn,
+  grass,
+  grassDensity,
+  Zone,
   dirtEdges,
   DIRT,
   DIRT_LIGHT,
 } from './islandGround';
 import { paintLakes, water } from './islandWater';
-import { waterAt } from '@/lib/islandLand';
+import { setFootprints, waterAt } from '@/lib/islandLand';
 import { TREE_BOX, treeKind, treeSprites } from './islandTrees';
 import {
   ART,
@@ -267,6 +271,7 @@ export function IslandView({
   );
   const picked = useRef(new Set<number>());
   const found = useRef(new Set<string>());
+  const veilRef = useRef<HTMLCanvasElement | null>(null);
   const terrainCache = useRef<{
     key: string;
     base: HTMLCanvasElement;
@@ -406,6 +411,19 @@ export function IslandView({
     const p = pos.current;
     const owl = !cover && !s.guideGone && s.day <= 2 ? owlerFrames() : null;
     const home = spots.home;
+    // The farmhouse's walls stand on this ground; nobody walks through them.
+    setFootprints(
+      !map && own('house')
+        ? [
+            {
+              x0: home.x - 54,
+              x1: home.x + 54,
+              y0: home.y - 46,
+              y1: home.y - 1,
+            },
+          ]
+        : [],
+    );
     if (!map && ride !== rideNo.current) {
       rideNo.current = ride;
       const to = p.x > 0 ? spots.returnCable : spots.winch;
@@ -684,22 +702,6 @@ export function IslandView({
         ])
           r(x, top + offset + dy, 1, 20 - dy, n);
       }
-      // Textured grass first, so everything else sits on top of it.
-      lawn(
-        bg,
-        r,
-        pal,
-        (x, y) => {
-          const [u, v] = edges(y);
-          if (x < u + 15 || x > v - 15 || y > bottom - 15) return false;
-          return y > top + northShore(x, left, right) + 15;
-        },
-        [left, top, right, bottom],
-        season.season,
-        bg.getTransform().e,
-        bg.getTransform().f,
-      );
-      paintLakes(r, oval, season.season, winter);
       // Woods grow in stands with open meadow between them, not evenly.
       const stands: [number, number, number, number][] = [
         [215, -300, 125, 0.85], // pine woods behind the grove and hunting ground
@@ -741,6 +743,61 @@ export function IslandView({
             ),
           ),
         );
+      // A belt of wood follows the coast, broken by a few clearings.
+      const coastWood = (x: number, y: number) => {
+        const [lo, hi] = edges(y),
+          d = Math.min(x - lo, hi - x, y - top - northShore(x, left, right));
+        const gap = Math.sin(x / 83 + y / 61) > 0.72 ? 0.3 : 1;
+        return d < 200 ? 0.8 * Math.min(1, (200 - d) / 90) * gap : 0;
+      };
+      // Textured grass first, so everything else sits on top of it.
+      const onLand = (x: number, y: number) => {
+        const [u, v] = edges(y);
+        if (x < u + 15 || x > v - 15 || y > bottom - 15) return false;
+        return y > top + northShore(x, left, right) + 15;
+      };
+      if (grassDensity === 'old')
+        lawn(
+          bg,
+          r,
+          pal,
+          onLand,
+          [left, top, right, bottom],
+          season.season,
+          bg.getTransform().e,
+          bg.getTransform().f,
+        );
+      else
+        grass(
+          bg,
+          r,
+          pal,
+          onLand,
+          (x, y) => {
+            const wet = waterAt(x, y)[1];
+            if (wet > -28 || nearLake(x, y)) return Zone.Bank;
+            if (
+              onRoad(x, y) ||
+              onRoad(x - 8, y) ||
+              onRoad(x + 8, y) ||
+              onRoad(x, y - 8) ||
+              onRoad(x, y + 8)
+            )
+              return Zone.Verge;
+            if (
+              inField(x, y + 6, 28) ||
+              (Math.abs(x - home.x) < 96 && y > home.y - 130 && y < home.y + 70)
+            )
+              return Zone.Farm;
+            return density(x, y) > 0.42 ? Zone.Forest : Zone.Meadow;
+          },
+          [left, top, right, bottom],
+          season.season,
+          bg.getTransform().e,
+          bg.getTransform().f,
+          grassDensity,
+        );
+      paintLakes(r, oval, season.season, winter);
       for (const [u, v, k] of glades)
         for (let i = 0; i < k * 3; i++) {
           const a = rand(u + i) * Math.PI * 2,
@@ -759,13 +816,6 @@ export function IslandView({
           r(x - 1, y - 5, 3, 2, bloom);
           r(x, y - 5, 1, 1, 15);
         }
-      // A belt of wood follows the coast, broken by a few clearings.
-      const coastWood = (x: number, y: number) => {
-        const [lo, hi] = edges(y),
-          d = Math.min(x - lo, hi - x, y - top - northShore(x, left, right));
-        const gap = Math.sin(x / 83 + y / 61) > 0.72 ? 0.3 : 1;
-        return d < 200 ? 0.8 * Math.min(1, (200 - d) / 90) * gap : 0;
-      };
       const tries = Math.round(
         (2800 * (right - left) * (bottom - top)) / 2143 / 1065,
       );
@@ -2370,22 +2420,7 @@ export function IslandView({
             ctx.globalAlpha = 1;
           }
         }
-        if (own('house')) {
-          ctx.save();
-          ctx.translate(home.x - 265, home.y - 109);
-          ornaments(r, season.holiday, 309, 104, time);
-          if (season.holiday === 'snow') {
-            for (let j = 0; j < 15; j++)
-              r(
-                229 + j * 5,
-                57 + Math.sin(j * 0.6) * 3,
-                3,
-                3,
-                [12, 20, 14][j % 3],
-              );
-          }
-          ctx.restore();
-        }
+        if (own('house')) houseOrnaments();
         ornaments(
           r,
           season.holiday,
@@ -2557,13 +2592,7 @@ export function IslandView({
               r(x + 5, y - 12 + b, 5, 1, 15);
             }
           }
-        if (own('wreath')) {
-          const wx = home.x + FARM.door,
-            wy = home.y + FARM.doorTop + 9;
-          oval(wx, wy, 6, 6, 5);
-          oval(wx, wy, 4, 4, 2);
-          r(wx - 2, wy + 2, 5, 3, 24);
-        }
+        if (own('wreath')) wreath();
         // Moored boats follow the shoreline when the south shore is reclaimed.
         if (own('promise')) boat(330, bottom + 3 + bob);
         if (own('north')) {
@@ -2874,6 +2903,68 @@ export function IslandView({
         r(-7, -19, 14, 2, 11);
         r(4, -7, 5, 6, 12);
         ctx.restore();
+      }
+      // Holiday trim on the farmhouse, drawn again over the faded house.
+      function houseOrnaments() {
+        ctx.save();
+        ctx.translate(home.x - 265, home.y - 109);
+        ornaments(r, season.holiday, 309, 104, time);
+        // String lights hang just under the eave of whichever house stands.
+        if (season.holiday === 'snow') {
+          for (let j = 0; j < 15; j++)
+            r(
+              229 + j * 5,
+              FARM.eave + 111 + Math.sin(j * 0.6) * 3,
+              3,
+              3,
+              [12, 20, 14][j % 3],
+            );
+        }
+        ctx.restore();
+      }
+      function wreath() {
+        const wx = home.x + FARM.door,
+          wy = home.y + FARM.doorTop + 9;
+        oval(wx, wy, 6, 6, 5);
+        oval(wx, wy, 4, 4, 2);
+        r(wx - 2, wy + 2, 5, 3, 24);
+      }
+      // Someone behind the farmhouse is hidden by it: the house is redrawn
+      // over them at 62%, sorted by the foot of its front wall, so they still
+      // show through faintly (the same rule as trees).
+      if (
+        !map &&
+        own('house') &&
+        p.y < home.y - 1 &&
+        p.y > home.y + FARM.peak - 30 &&
+        Math.abs(p.x - home.x) < 76
+      ) {
+        // House and snow go onto a scratch layer first, which is then laid
+        // over the scene once, so the snow is not faded twice.
+        const veil = veilRef.current ?? document.createElement('canvas');
+        veilRef.current = veil;
+        if (
+          veil.width !== ctx.canvas.width ||
+          veil.height !== ctx.canvas.height
+        ) {
+          veil.width = ctx.canvas.width;
+          veil.height = ctx.canvas.height;
+        }
+        const vc = veil.getContext('2d')!;
+        vc.setTransform(1, 0, 0, 1, 0, 0);
+        vc.clearRect(0, 0, veil.width, veil.height);
+        vc.setTransform(ctx.getTransform());
+        c = vc;
+        hut(home.x, home.y - 1, 'home');
+        facade(r, home, air, snow.age, false);
+        c = ctx;
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 0.62;
+        ctx.drawImage(veil, 0, 0);
+        ctx.restore();
+        houseOrnaments();
+        if (own('wreath')) wreath();
       }
       for (const d of decor)
         if (d.y > p.y) stamp(r, d.id, d.x, d.y - lift(d.x, d.y), 2);

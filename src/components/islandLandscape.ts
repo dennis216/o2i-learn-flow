@@ -152,18 +152,61 @@ export function landscape(
     r(a + 22, b - 29, 8, 2, 2);
   }
 }
+// Rock and stone, matching the cliff tileset so the mill's piers and the
+// rock face read as one material under one light.
+const STONE = {
+  out: 328,
+  deep: 329,
+  dark: 330,
+  body: 331,
+  light: 332,
+  lit: 333,
+};
 export function falls(r: Paint, t: number, active: boolean) {
   const { x0, x1, lip, foot } = FALLS;
-  const drop = foot - lip;
-  // The lake water bends over the lip: the first rows keep the lake's own
-  // deep colour and brighten as the water speeds up, so the sheet continues
-  // the lake instead of starting at a seam. Streaks run down the sheet; the
-  // edges thin out over the rock.
-  for (let u = x0; u <= x1; u++) {
-    const side = Math.min(u - x0, x1 - u),
-      fall = (t * 52 + noise(u) * 60) % drop;
-    for (let v = 0; v < drop; v++) {
+  const drop = foot - lip,
+    frame = Math.floor(t * 10);
+  // The sheet narrows and swells as it falls, so its sides are never ruled
+  // lines; where it pulls in, the wet rock behind shows through.
+  const inset = (v: number, seed: number) =>
+    Math.max(
+      0,
+      Math.min(
+        3,
+        Math.round(
+          1.3 +
+            Math.sin(v / 6 + seed) * 1.3 +
+            Math.sin(v / 2.3 + seed * 2) * 0.6,
+        ),
+      ),
+    );
+  // A boulder near the top parts the water.
+  const nose = { u: x0 + 9, v0: 7, v1: 13 };
+  for (let v = 0; v < drop; v++) {
+    const left = x0 + (v < 2 ? 1 - v : inset(v, 1)),
+      right = x1 - (v < 2 ? 1 - v : inset(v, 4));
+    for (let u = x0; u <= x1; u++) {
+      const y = lip + v;
+      if (u < left || u > right) {
+        // Wet rock beside the sheet, splashed now and then.
+        r(u, y, 1, 1, (u + v) % 3 ? STONE.deep : STONE.dark);
+        if (noise(u * 7 + v + frame) < 0.04) r(u, y, 1, 1, 340);
+        continue;
+      }
+      const dn = Math.abs(u - nose.u);
+      if (v >= nose.v0 && v < nose.v1 && dn < 3 - (v === nose.v0 ? 1 : 0)) {
+        r(
+          u,
+          y,
+          1,
+          1,
+          v === nose.v0 ? STONE.lit : dn === 2 ? STONE.dark : STONE.body,
+        );
+        continue;
+      }
+      const side = Math.min(u - left, right - u);
       let c: number;
+      // The lake's deep water bends over the lip, then speeds up and pales.
       if (v < 2) c = 338;
       else if (v < 4) c = side < 2 || noise(u + v * 7) < 0.6 ? 337 : 336;
       else
@@ -175,59 +218,82 @@ export function falls(r: Paint, t: number, active: boolean) {
               : (u + (v >> 3)) % 4 === 0
                 ? 337
                 : 336;
-      r(u, lip + v, 1, 1, c);
+      // Foam where the water parts round the boulder.
+      if (v >= nose.v1 && v < nose.v1 + 3 && dn < 4) c = 341;
+      r(u, y, 1, 1, c);
     }
-    if (side >= 2) {
-      r(
-        u,
-        lip + 4 + (fall % (drop - 8)),
-        1,
-        3 + Math.round(noise(u + 9) * 5),
-        340,
-      );
-      if (u % 3 === 0) r(u, lip + 4 + ((fall + 19) % (drop - 8)), 1, 2, 341);
-    }
+    if (v >= 4 && v < drop - 2)
+      for (let u = left + 2; u <= right - 2; u += 1) {
+        const fall = (t * 52 + noise(u) * 60) % drop;
+        if (
+          Math.abs(lip + 4 + (fall % (drop - 8)) - (lip + v)) <
+          2 + noise(u + 9) * 3
+        )
+          r(u, lip + v, 1, 1, 340);
+        else if (
+          u % 3 === 0 &&
+          Math.abs(((fall + 19) % (drop - 8)) - (v - 4)) < 1
+        )
+          r(u, lip + v, 1, 1, 341);
+      }
   }
-  // Where the sheet hits the pool: a band of white water, foam drifting
-  // off, spray thrown up, and ripples spreading across the pool.
-  for (let u = x0 - 3; u <= x1 + 3; u++) {
-    const h = 2 + Math.round(noise(u + Math.floor(t * 8)) * 2);
-    r(u, foot - h + 1, 1, h, u < x0 || u > x1 ? 340 : 341);
-    if (noise(u * 3 + Math.floor(t * 5)) < 0.5) r(u, foot + 1, 1, 1, 340);
+  // White water where the sheet hits the pool, its height flickering.
+  for (let u = x0 - 4; u <= x1 + 4; u++) {
+    const h = 1 + Math.round(noise(u + frame) * 3) - (u < x0 || u > x1 ? 1 : 0);
+    if (h > 0) r(u, foot - h + 1, 1, h, u < x0 || u > x1 ? 340 : 341);
+    if (noise(u * 3 + Math.floor(t * 5)) < 0.45) r(u, foot + 1, 1, 1, 340);
   }
-  for (let j = 0; j < 14; j++) {
+  // Spray thrown up and falling back.
+  for (let j = 0; j < 16; j++) {
     const f = (t * 0.9 + noise(j)) % 1,
-      u = x0 + noise(j + 40) * (x1 - x0);
-    r(u, foot - 2 - Math.sin(f * Math.PI) * 6, 1, 1, 341);
-    r(
-      u + (j % 2 ? 1 : -1) * f * 9,
-      foot + 2 + f * 10,
-      2,
-      1,
-      f < 0.6 ? 340 : 336,
-    );
+      u = x0 + noise(j + 40) * (x1 - x0) + (noise(j + 3) - 0.5) * 10 * f;
+    r(u, foot - 1 - Math.sin(f * Math.PI) * (4 + noise(j + 8) * 6), 1, 1, 341);
   }
-  for (let k = 0; k < 2; k++) {
-    const g = (t * 0.5 + k / 2) % 1,
-      rx = 16 + g * 14,
-      ry = 3 + g * 5;
-    for (let i = 0; i < 32; i += 2) {
-      const a = (i / 32) * Math.PI * 2;
-      if (Math.sin(a) < 0.2) continue;
+  // Mist: a thin dithered veil drifting up over the foot of the falls.
+  for (let j = 0; j < 46; j++) {
+    const f = (t * 0.22 + noise(j + 70)) % 1,
+      u = Math.round(
+        x0 - 6 + noise(j + 90) * (x1 - x0 + 12) + Math.sin(t + j) * 2,
+      ),
+      v = Math.round(foot + 2 - f * 16);
+    if ((u + v) % 2 === 0 && noise(j * 5 + Math.floor(f * 6)) > f * 0.9)
+      r(u, v, 1, 1, 341);
+  }
+  // Foam drifting away downstream in loose clumps, and broken rings of
+  // ripples spreading over the pool.
+  for (let j = 0; j < 12; j++) {
+    const f = (t * 0.18 + noise(j + 20)) % 1,
+      u = 36 + (noise(j + 30) - 0.5) * (30 + 30 * f),
+      v = foot + 3 + f * 26;
+    r(u, v, f < 0.5 ? 3 : 2, 1, f < 0.7 ? 340 : 336);
+    if (f < 0.4) r(u + 1, v + 1, 1, 1, 341);
+  }
+  for (let k = 0; k < 3; k++) {
+    const g = (t * 0.4 + k / 3) % 1,
+      rx = 18 + g * 18,
+      ry = 3 + g * 6;
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * Math.PI * 2;
+      if (
+        Math.sin(a) < 0.25 ||
+        noise(i * 3 + k * 50 + Math.floor(g * 4)) < 0.45
+      )
+        continue;
       r(
         36 + Math.cos(a) * rx,
-        foot + 2 + Math.sin(a) * ry,
+        foot + 3 + Math.sin(a) * ry,
         2,
         1,
-        g < 0.6 ? 340 : 337,
+        g < 0.5 ? 340 : 337,
       );
     }
   }
   // The mill wheel stands against the face beside the falls, its bottom in
-  // the pool. A short wooden spout takes water off the lip and drops it into
-  // the buckets at the top, so the wheel is fed by the falls themselves. The
-  // axle rests on a timber frame: a beam into the rock behind, and two legs
-  // down to stone piers in the pool.
+  // the pool. A plank flume takes water out of the lake just above the lip
+  // and runs it along the top of the face to pour into the buckets on the
+  // wheel's east side, which turns it. The axle rests on a timber frame:
+  // a beam into the rock behind, two legs down to stone piers in the pool,
+  // and a brace up to the end of the flume.
   const cx = 6,
     cy = -285,
     R = 15;
@@ -236,25 +302,40 @@ export function falls(r: Paint, t: number, active: boolean) {
   for (const d of [-1, 1]) {
     const bx = cx + d * 11,
       by = foot + 3;
-    r(bx - 3, by, 7, 5, 200);
-    r(bx - 3, by, 7, 4, 229);
-    r(bx - 2, by, 5, 1, 230);
-    r(bx - 3, by + 4, 7, 1, 341);
+    // Piers: rough stone in the cliff's own rock, lit from the upper left.
+    r(bx - 4, by - 1, 8, 6, STONE.out);
+    r(bx - 3, by - 1, 6, 4, STONE.body);
+    r(bx - 3, by - 1, 6, 1, STONE.lit);
+    r(bx - 3, by, 2, 2, STONE.light);
+    r(bx + 1, by + 1, 2, 2, STONE.dark);
+    r(bx - 4, by + 4, 8, 1, 341);
     for (let j = 0; j <= by - cy; j++) {
       const u = Math.round(cx + ((bx - cx) * j) / (by - cy));
       r(u - 1, cy + j, 3, 1, W.out);
       r(u, cy + j, 1, 1, d < 0 ? W.light : W.wood);
     }
   }
-  // The spout: a plank trough off the lip, open at the end.
-  const sx = cx + 4;
-  r(sx - 4, lip - 4, 9, 7, W.out);
-  r(sx - 3, lip - 4, 7, 6, W.wood);
-  r(sx - 3, lip - 4, 7, 1, W.top);
-  r(sx - 2, lip - 4, 5, 5, 337);
-  r(sx - 2, lip - 4, 5, 1, 336);
-  for (let j = 0; j < 5; j++)
-    r(sx - 2 + j, lip + 2 + ((t * 30 + j * 3) % 4), 1, 2, j % 2 ? 340 : 341);
+  // The flume: from the lake, over the lip, to just east of the wheel top.
+  const f0 = { x: x0 + 2, y: lip - 9 },
+    f1 = { x: cx + 6, y: cy - R - 6 };
+  const n = Math.max(Math.abs(f1.x - f0.x), Math.abs(f1.y - f0.y));
+  for (let i = 0; i <= n; i++) {
+    const u = Math.round(f0.x + ((f1.x - f0.x) * i) / n),
+      v = Math.round(f0.y + ((f1.y - f0.y) * i) / n);
+    r(u, v - 3, 1, 7, W.out);
+    r(u, v - 3, 1, 1, W.top);
+    r(u, v - 2, 1, 4, i % 4 === 0 ? 337 : 336);
+    if (Math.floor(i + t * 24) % 7 === 0) r(u, v - 1, 1, 1, 341);
+    r(u, v + 2, 1, 1, W.wood);
+  }
+  // A brace from the flume's end down to the axle frame.
+  for (let j = 0; j < 8; j++)
+    r(f1.x - 1 + (j >> 2), f1.y + 4 + j, 2, 1, j % 2 ? W.wood : W.out);
+  // The water leaves the flume's open end in a short fall onto the buckets.
+  for (let j = 0; j < 4; j++) {
+    const k = (t * 30 + j * 3) % 6;
+    r(f1.x - 2 + j, f1.y + 1 + k, 1, 2, j % 2 ? 340 : 337);
+  }
   const a = active ? t * 1.17 : t * 0.27;
   for (let k = 0; k < 120; k++) {
     const th = (k * Math.PI) / 60;
@@ -273,14 +354,14 @@ export function falls(r: Paint, t: number, active: boolean) {
       by = Math.round(cy + v * (R + 2));
     r(bx - 2, by - 1, 4, 3, W.out);
     r(bx - 1, by - 1, 2, 2, v < 0 ? W.top : W.light);
-    // Buckets coming down the fed side carry water.
+    // Buckets coming down the fed (east) side carry water.
     if (u > 0.2) r(bx - 1, by, 2, 1, 337);
   }
-  r(cx - 3, cy - 3, 7, 7, W.out);
-  r(cx - 2, cy - 2, 5, 5, 228);
-  r(cx - 1, cy - 2, 2, 1, 230);
-  // Water spilling from the descending buckets, and the churn where the
-  // wheel dips into the pool.
+  // Hub: an iron-bound block on the stone colours.
+  r(cx - 3, cy - 3, 7, 7, STONE.out);
+  r(cx - 2, cy - 2, 5, 5, STONE.dark);
+  r(cx - 2, cy - 2, 4, 1, STONE.light);
+  r(cx - 1, cy - 1, 2, 2, STONE.body);
   for (let j = 0; j < 6; j++) {
     const f = (t * 1.8 + j / 6) % 1;
     r(cx + R + 2 + (j % 2), cy - 4 + f * 18, 1, 2, 341);

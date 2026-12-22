@@ -168,11 +168,11 @@ export function water(
       const raw = inside(x, y);
       const d = raw + (wobble(x, y, 6) - 0.5) * 3.2;
       if (d < -3) continue;
-      // Depth bands are drawn with a 4x4 ordered dither across each
+      // Depth bands are drawn with a light 4x4 ordered dither just at each
       // boundary, and the deep water is pushed about by broad noise, so the
       // pool shades from its banks without hard concentric rings.
       const bayer = BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.47;
-      const deep = d * (0.7 + wobble(x >> 2, y >> 2, 4) * 0.6) + bayer * 2.4;
+      const deep = d * (0.7 + wobble(x >> 2, y >> 2, 4) * 0.6) + bayer * 1.1;
       let c: number;
       if (d < -1.5) c = grassDark;
       else if (d < 0) c = n2(x, y) < 0.5 ? W.mud : W.sand;

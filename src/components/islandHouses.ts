@@ -1,7 +1,27 @@
 // Island houses in a three-quarter view: big tiled roofs seen from above
 // with a shaded side slope, board walls with corner posts, deep window and
 // door frames, stone foundations and a soft shadow on the ground.
-import { farmhouse as obliqueFarmhouse } from './islandArt.ts';
+import {
+  farmhouse as obliqueFarmhouse,
+  farmhouseB,
+  farmhouseC,
+} from './islandArt.ts';
+
+/**
+ * Which farmhouse design is drawn. The comparison designs B and C can only
+ * be picked in a development build (localStorage 'isle-house' = 'B' or 'C');
+ * players always get the current design until one is chosen.
+ */
+export const houseDesign: 'A' | 'B' | 'C' = (() => {
+  try {
+    const env = (import.meta as unknown as { env?: { DEV?: boolean } }).env;
+    if (!env?.DEV || typeof localStorage === 'undefined') return 'A';
+    const v = localStorage.getItem('isle-house');
+    return v === 'B' || v === 'C' ? v : 'A';
+  } catch {
+    return 'A';
+  }
+})();
 import type { Paint } from './islandPixels';
 
 const grain = (i: number) => ((i * 7919) % 97) / 97;
@@ -292,12 +312,17 @@ export function cabin(
 ) {
   if (kind === 'home') {
     void colour;
-    obliqueFarmhouse(r, x - 52, y);
+    (houseDesign === 'B'
+      ? farmhouseB
+      : houseDesign === 'C'
+        ? farmhouseC
+        : obliqueFarmhouse)(r, x - 52, y);
     if (flag) {
-      r(x - 50, y - 110, 2, 30, 1);
-      r(x - 48, y - 110, 16, 10, 1);
-      r(x - 48, y - 109, 15, 8, 11);
-      r(x - 48, y - 109, 15, 2, 14);
+      const f = x + FARM.flag;
+      r(f, y - 110, 2, 30, 1);
+      r(f + 2, y - 110, 16, 10, 1);
+      r(f + 2, y - 109, 15, 8, 11);
+      r(f + 2, y - 109, 15, 2, 14);
     }
     return;
   }
@@ -607,4 +632,43 @@ export const FARM = {
   left: -58,
   right: 58,
   porch: 35,
+  // More windows that light up at dusk, whether the main window has a
+  // flower box, how the roof is shaped (for snow) and where the flag flies.
+  extra: [] as { x: number; y: number; w: number; h: number }[],
+  box: true,
+  roof: 'gable' as 'gable' | 'hip' | 'front',
+  flag: -50,
 };
+// Where the parts of designs B and C sit, so the lit windows, smoke and
+// snow follow whichever house is drawn. The door stays put in all three.
+if (houseDesign === 'B')
+  Object.assign(FARM, {
+    doorTop: -29,
+    doorHeight: 29,
+    window: { x: -35, y: -23, w: 14, h: 11 },
+    gableWindow: { x: -21, y: -57, w: 6, h: 6 },
+    extra: [{ x: -11, y: -23, w: 14, h: 11 }],
+    chimney: { x: -58, y: -93 },
+    peak: -76,
+    eave: -40,
+    porch: 10,
+    roof: 'hip',
+  });
+if (houseDesign === 'C')
+  Object.assign(FARM, {
+    doorTop: -25,
+    doorHeight: 25,
+    window: { x: -27, y: -25, w: 12, h: 12 },
+    gableWindow: { x: 0, y: -96, w: 8, h: 8 },
+    extra: [
+      { x: -31, y: -63, w: 12, h: 12 },
+      { x: 29, y: -63, w: 12, h: 12 },
+    ],
+    chimney: { x: 27, y: -118 },
+    peak: -114,
+    eave: -72,
+    porch: 28,
+    box: false,
+    roof: 'front',
+    flag: -74,
+  });
