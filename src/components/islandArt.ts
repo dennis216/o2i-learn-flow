@@ -150,8 +150,11 @@ const GRASS = [201, 202, 203, 204, 205, 206];
 
 /** Grass colour band at a point: irregular patches with clean edges. */
 function grassBand(x: number, y: number) {
-  const f = 0.62 * noise(x, y, 30, 1) + 0.38 * noise(x, y, 13, 2);
-  return f < 0.4 ? 1 : f < 0.52 ? 2 : f < 0.65 ? 3 : 4;
+  const f =
+    0.45 * noise(x, y, 34, 1) +
+    0.33 * noise(x, y, 12, 2) +
+    0.22 * noise(x, y, 6, 3);
+  return f < 0.27 ? 1 : f < 0.5 ? 2 : f < 0.75 ? 3 : 4;
 }
 
 /** Textured grass: patchy shades, blades, weeds, flowers and pebbles. */
@@ -164,29 +167,43 @@ export function grass(
 ) {
   for (let y = y0; y < y0 + hgt; y++)
     for (let x = x0; x < x0 + w; x++) r(x, y, 1, 1, GRASS[grassBand(x, y)]);
-  // Tufts: three dark blades with a lit middle one, spaced apart.
-  for (let y = y0 + 5; y < y0 + hgt; y += 7)
-    for (let x = x0 + ((y * 3) % 9); x < x0 + w - 4; x += 9) {
-      if (h2(x, y) > 0.5) continue;
-      const u = x + Math.floor(h2(y, x) * 4),
-        v = y + Math.floor(h2(x + 5, y) * 3);
-      const b = grassBand(u, v);
-      const dark = GRASS[Math.max(0, b - 2)],
-        mid = GRASS[b - 1],
-        lit = GRASS[Math.min(5, b + 1)];
-      r(u, v - 2, 1, 3, dark);
-      r(u + 4, v - 2, 1, 3, dark);
-      r(u + 1, v - 1, 1, 2, mid);
-      r(u + 3, v - 1, 1, 2, mid);
-      r(u + 2, v - 4, 1, 5, mid);
-      r(u + 2, v - 4, 1, 2, lit);
-      r(u, v + 1, 5, 1, dark);
+  // Blades of several shapes, scattered without a grid.
+  for (let cy = y0; cy < y0 + hgt; cy += 5)
+    for (let cx = x0; cx < x0 + w; cx += 5) {
+      const k = h2(cx * 1.3, cy * 0.7);
+      if (k > 0.34) continue;
+      const u = cx + Math.floor(h2(cy, cx) * 5),
+        v = cy + Math.floor(h2(cx + 7, cy * 3) * 5);
+      const b = grassBand(u, v),
+        dk = GRASS[b - 1],
+        lt = GRASS[Math.min(5, b + 1)];
+      const kind = Math.floor(h2(u * 3, v) * 5);
+      if (kind === 0) {
+        r(u, v - 1, 1, 2, dk);
+        r(u + 1, v - 2, 1, 2, dk);
+        r(u + 1, v - 2, 1, 1, lt);
+      } else if (kind === 1) {
+        r(u, v - 2, 1, 3, dk);
+        r(u + 2, v - 1, 1, 2, dk);
+        r(u, v - 2, 1, 1, lt);
+      } else if (kind === 2) {
+        r(u - 1, v - 1, 1, 2, dk);
+        r(u, v - 3, 1, 4, dk);
+        r(u + 1, v - 1, 1, 2, dk);
+        r(u, v - 3, 1, 1, lt);
+      } else if (kind === 3) {
+        r(u, v, 2, 1, dk);
+        r(u + 1, v - 1, 1, 1, lt);
+      } else {
+        r(u, v - 1, 1, 2, lt);
+        r(u + 1, v, 1, 1, dk);
+      }
     }
   // Weed clumps, tiny flowers and pebbles.
   for (let y = y0 + 3; y < y0 + hgt - 2; y += 2)
     for (let x = x0 + 2; x < x0 + w - 2; x += 2) {
       const k = h2(x * 1.7, y * 2.3);
-      if (k < 0.006) {
+      if (k < 0.004) {
         const c = [244, 245, 246, 247][Math.floor(h2(y, x * 3) * 4)];
         r(x, y, 1, 1, 202);
         r(x - 1, y - 1, 3, 1, c);
@@ -198,7 +215,7 @@ export function grass(
         r(x + 1, y - 3, 1, 3, 202);
         r(x, y - 2, 1, 2, 204);
         r(x + 1, y - 3, 1, 1, 206);
-      } else if (k < 0.0125) {
+      } else if (k < 0.0108) {
         r(x, y, 3, 2, 228);
         r(x, y, 2, 1, 230);
         r(x, y + 2, 3, 1, 201);
@@ -242,13 +259,13 @@ export function dirt(
   for (let y = y0 + 2; y < y0 + hgt - 2; y++)
     for (let x = x0 + 2; x < x0 + w - 2; x++) {
       const k = h2(x * 2.1, y * 1.3);
-      if (k > 0.02 || !inside(x - 2, y - 2) || !inside(x + 3, y + 3)) continue;
-      if (k < 0.004) {
+      if (k > 0.007 || !inside(x - 2, y - 2) || !inside(x + 3, y + 3)) continue;
+      if (k < 0.0012) {
         r(x - 1, y, 4, 2, 228);
         r(x - 1, y, 3, 1, 229);
         r(x - 1, y, 1, 1, 230);
         r(x, y + 2, 4, 1, 207);
-      } else if (k < 0.012) {
+      } else if (k < 0.004) {
         r(x, y, 2, 1, 211);
         r(x + 1, y + 1, 2, 1, 208);
       } else {
@@ -260,16 +277,26 @@ export function dirt(
 /** A tilled soil tile, flush with the ground; darker when watered. */
 export function tilled(r: Paint, x: number, y: number, wet = false, size = 16) {
   const [dk, body, lt] = wet ? [242, 243, 240] : [239, 240, 241];
-  for (let j = 0; j < size; j++)
-    for (let i = 0; i < size; i++) {
-      const edge = i === 0 || j === 0 || i === size - 1 || j === size - 1;
-      const corner = (i === 0 || i === size - 1) && (j === 0 || j === size - 1);
-      if (corner) continue;
-      const row = j % 4;
-      let c = row === 3 ? dk : row === 0 ? lt : body;
-      if (edge) c = j === 0 ? dk : c === lt ? body : c;
+  const m = 1;
+  for (let j = m; j < size - m; j++)
+    for (let i = m; i < size - m; i++) {
+      // Ragged edge: trim a pixel here and there along the border.
+      const e = Math.min(i - m, j - m, size - m - 1 - i, size - m - 1 - j);
+      if (e === 0 && h2(x + i, y + j) < 0.35) continue;
+      const f = noise(x + i, y + j, 3, 11);
+      let c = f < 0.33 ? dk : f > 0.7 ? lt : body;
+      if (e === 0) c = j === m || i === m ? dk : body;
       r(x + i, y + j, 1, 1, c);
     }
+  // Clods: lumps lit on top with a shadow beneath.
+  for (let k = 0; k < 6; k++) {
+    const u = x + 3 + Math.floor(h(x * 0.3 + y + k * 7.1) * (size - 7)),
+      v = y + 3 + Math.floor(h(y * 0.7 + x + k * 3.3) * (size - 7));
+    r(u, v, 2, 1, lt);
+    r(u, v + 1, 2, 1, body);
+    r(u, v + 2, 2, 1, dk);
+  }
+  if (wet) r(x + 3, y + 3, 2, 1, 241);
 }
 
 /** A cast shadow: a ragged ellipse of darker grass. */
@@ -374,14 +401,14 @@ export function oak(r: Paint, x: number, y: number, size = 1, seed = 1) {
   const s = size;
   shadow(r, x + 12, y + 2, Math.round(30 * s), Math.round(9 * s));
   shadow(r, x + 2, y, Math.round(9 * s), Math.round(3 * s));
-  trunk(r, x, y, Math.round(9 * s), Math.round(34 * s));
+  trunk(r, x, y, Math.round(9 * s), Math.round(24 * s));
   const sp = new Sprite();
   canopy(
     sp,
     x + Math.round((h(seed) - 0.5) * 4),
-    y - Math.round(54 * s),
-    Math.round(27 * s),
-    Math.round(24 * s),
+    y - Math.round(40 * s),
+    Math.round(28 * s),
+    Math.round(26 * s),
     seed,
   );
   sp.flush(r);
@@ -654,8 +681,11 @@ export function farmhouse(r: Paint, x: number, y: number) {
   r(wx + 22, wy, 4, 14, 214);
   r(wx - 1, wy - 1, 22, 17, 235);
   r(wx, wy, 20, 15, 248);
-  r(wx + 1, wy + 1, 6, 2, 249);
-  r(wx + 1, wy + 3, 3, 2, 249);
+  // Recess: the frame's top and left inner faces are in shade.
+  r(wx, wy, 20, 2, 235);
+  r(wx, wy, 2, 15, 236);
+  r(wx + 3, wy + 3, 6, 2, 249);
+  r(wx + 3, wy + 5, 3, 1, 249);
   r(wx + 9, wy, 2, 15, 237);
   r(wx, wy + 7, 20, 2, 237);
   r(wx - 2, wy + 15, 24, 4, 236);
@@ -668,6 +698,7 @@ export function farmhouse(r: Paint, x: number, y: number) {
   const dx = x + 62;
   r(dx - 2, eave + 6, 20, y - eave - 9, 235);
   r(dx, eave + 8, 16, y - eave - 11, 267);
+  r(dx, eave + 8, 16, 3, 231);
   for (let u = dx + 3; u < dx + 16; u += 4)
     r(u, eave + 8, 1, y - eave - 11, 231);
   r(dx, eave + 8, 2, y - eave - 11, 268);
@@ -687,75 +718,83 @@ export function farmhouse(r: Paint, x: number, y: number) {
       r(u + 1, v + 1, 2, 2, 238);
       r(u + 1, v + 1, 1, 1, 237);
     }
-  // Porch deck seen from above, with an edge face and two steps.
-  const px = x + 34,
-    pw = 62;
-  r(px - 1, y - 1, pw + 2, 16, 235);
-  for (let v = y; v < y + 11; v++)
-    r(px, v, pw, 1, (v - y) % 4 === 3 ? 235 : (v - y) % 4 === 0 ? 238 : 237);
-  for (let v = y; v < y + 11; v += 4)
-    for (let u = px + ((v * 5) % 11); u < px + pw; u += 13 + ((u * 3) % 5))
-      r(u, v, 1, 3, 235);
-  r(px, y + 11, pw, 3, 236);
-  r(px, y + 14, pw, 1, 235);
-  for (const u of [px, px + pw - 3]) {
-    r(u, y - 1, 3, 15, 236);
-    r(u, y - 1, 1, 15, 238);
+  // Porch deck seen from above: a deep plank floor, a thin front face,
+  // railings whose tops catch the light, and treads stepping down.
+  const px = x + 26,
+    pw = W - 20,
+    pd = 22;
+  r(px - 1, y - 2, pw + 2, pd + 6, 235);
+  for (let v = y; v < y + pd; v++) {
+    const k = (v - y) % 5;
+    r(px, v, pw, 1, k === 4 ? 235 : k === 0 ? 238 : 237);
   }
-  // Porch railing posts and a top rail on both sides of the steps.
-  for (const [a, b] of [
-    [px, dx - 3],
-    [dx + 18, px + pw],
-  ]) {
-    r(a, y - 7, b - a, 3, 235);
-    r(a, y - 7, b - a, 1, 238);
-    for (let u = a; u < b - 1; u += 6) {
-      r(u, y - 7, 3, 10, 235);
-      r(u, y - 7, 2, 9, 237);
+  for (let v = y; v < y + pd; v += 5)
+    for (let u = px + ((v * 7) % 13); u < px + pw; u += 15 + ((u * 3) % 7))
+      r(u, v, 1, 4, 236);
+  // Shade cast by the wall and the eave onto the back of the deck.
+  r(px, y, pw, 3, 227);
+  r(px, y + pd, pw, 3, 236);
+  r(px, y + pd + 3, pw, 1, 235);
+  // Rails along the front edge and down both sides.
+  const rail = (a: number, b: number) => {
+    r(a, y + pd - 9, b - a, 4, 235);
+    r(a, y + pd - 9, b - a, 2, 238);
+    for (let u = a; u < b - 2; u += 7) {
+      r(u, y + pd - 9, 4, 11, 235);
+      r(u, y + pd - 10, 4, 3, 238);
+      r(u + 1, y + pd - 7, 2, 8, 236);
+      r(u, y + pd + 2, 5, 1, 227);
     }
+  };
+  rail(px, dx - 3);
+  rail(dx + 19, px + pw);
+  for (const u of [px, px + pw - 4]) {
+    r(u, y - 4, 4, pd - 4, 235);
+    r(u, y - 4, 2, pd - 4, 238);
   }
   // Doormat.
-  r(dx + 1, y + 1, 14, 5, 256);
-  r(dx + 2, y + 2, 12, 3, 255);
-  r(dx - 2, y + 14, 20, 3, 237);
-  r(dx - 2, y + 17, 20, 1, 235);
-  r(dx - 4, y + 18, 24, 3, 236);
-  r(dx - 4, y + 18, 24, 1, 238);
-  r(dx - 4, y + 21, 24, 1, 235);
+  r(dx + 1, y + 2, 14, 6, 256);
+  r(dx + 2, y + 3, 12, 4, 255);
+  // Treads: each step shows its top.
+  for (let k = 0; k < 2; k++) {
+    const v = y + pd + 1 + k * 6,
+      u = dx - 2 - k * 2,
+      wd = 20 + k * 4;
+    r(u - 1, v, wd + 2, 7, 235);
+    r(u, v, wd, 4, 238);
+    r(u, v + 4, wd, 2, 236);
+  }
 }
 
 // ---------------------------------------------------------------- people
 
 const FARMER = [
-  '......kkkkk.....',
-  '....kkHHHhhkk...',
-  '...kHHHhhhhhhk..',
-  '..kHHhhhhhhhhdk.',
-  '..khhhhhhhhhhdk.',
-  '..khhhhhhhhhddk.',
-  '..khhsshhhsshdk.',
-  '..khsssssssssdk.',
-  '..kdssessssessk.',
-  '...kssessssessk.',
-  '...kSsssssssSk..',
-  '....kSssmmssSk..',
-  '.....kSSSSSSk...',
-  '....kkrrRRrrkk..',
-  '...krrlbrrblrrk.',
-  '..krrRlbbbblRrrk',
-  '..ksrRbbbbbbRrsk',
-  '..kssRbbbbbbRssk',
-  '..kSskbbbbbbkSSk',
-  '...kkbbbbbbbbkk.',
-  '....kbbbbBbbbk..',
-  '....kbbbbBbbbk..',
-  '....kbbbBkBbbk..',
-  '....kbbbk.kbbk..',
-  '....kbbbk.kbbk..',
-  '....kBBBk.kBBk..',
-  '....koook.koook.',
-  '...koOOOk.kOOok.',
-  '...kkkkk..kkkkk.',
+  '.....kkkkkk.....',
+  '...kkHHHHHhkk...',
+  '..kHHHHHHhhhhk..',
+  '.kHHHHhhhhhhhdk.',
+  '.kHHhhhhhhhhhdk.',
+  '.khhhhhhhhhhhdk.',
+  '.khhhhhhhhhhddk.',
+  '.khhhhhhhhhdddk.',
+  '.kdhhsshhhsshdk.',
+  '.kdhssssssssddk.',
+  '..kssessssessk..',
+  '..kssessssessk..',
+  '..kSssssssssSk..',
+  '...kSssmmsSSk...',
+  '....kkSSSSkk....',
+  '...krrrRRrrrk...',
+  '..krlbrrrrblrk..',
+  '.ksrRbbbbbbRrsk.',
+  '.kSskbbbbbbkSSk.',
+  '..kkbbbbbbbbkk..',
+  '...kbbbBBbbbk...',
+  '...kbbbkkbbbk...',
+  '...kBBBk.kBBk...',
+  '...koook.koook..',
+  '..kOOOk..kOOOk..',
+  '..kkkkk..kkkkk..',
 ];
 const FARMER_COLOURS: Record<string, number> = {
   k: 262,
