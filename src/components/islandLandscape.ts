@@ -1,3 +1,4 @@
+import { FALLS } from '../lib/islandLand.ts';
 import { workshop } from './islandBuildings.ts';
 import { canvas } from '../lib/islandLayout.ts';
 import type { Paint } from './islandPixels';
@@ -152,59 +153,146 @@ export function landscape(
   }
 }
 export function falls(r: Paint, t: number, active: boolean) {
-  // The water pours over the lip of the rock face: a sheet with streaks
-  // running down, a bright lip, spray and foam where it meets the pool.
-  const lip = -307,
-    foot = -268;
-  for (let u = 21; u <= 51; u++) {
-    const edge = u === 21 || u === 51;
-    r(u, lip, 1, foot - lip, edge ? 11 : u % 4 === 0 ? 11 : 13);
-    r(u, lip - 1, 1, 2, 14);
-    if (!edge) {
-      const fall = (t * 52 + noise(u) * 60) % (foot - lip);
-      r(u, lip + fall, 1, 4 + Math.round(noise(u + 9) * 5), 14);
-      if (u % 3 === 0) r(u, lip + ((fall + 19) % (foot - lip)), 1, 3, 32);
+  const { x0, x1, lip, foot } = FALLS;
+  const drop = foot - lip;
+  // The lake water bends over the lip: the first rows keep the lake's own
+  // deep colour and brighten as the water speeds up, so the sheet continues
+  // the lake instead of starting at a seam. Streaks run down the sheet; the
+  // edges thin out over the rock.
+  for (let u = x0; u <= x1; u++) {
+    const side = Math.min(u - x0, x1 - u),
+      fall = (t * 52 + noise(u) * 60) % drop;
+    for (let v = 0; v < drop; v++) {
+      let c: number;
+      if (v < 2) c = 338;
+      else if (v < 4) c = side < 2 || noise(u + v * 7) < 0.6 ? 337 : 336;
+      else
+        c =
+          side < 1
+            ? 338
+            : side < 3
+              ? 337
+              : (u + (v >> 3)) % 4 === 0
+                ? 337
+                : 336;
+      r(u, lip + v, 1, 1, c);
+    }
+    if (side >= 2) {
+      r(
+        u,
+        lip + 4 + (fall % (drop - 8)),
+        1,
+        3 + Math.round(noise(u + 9) * 5),
+        340,
+      );
+      if (u % 3 === 0) r(u, lip + 4 + ((fall + 19) % (drop - 8)), 1, 2, 341);
     }
   }
-  for (let j = 0; j < 22; j++) {
-    const f = (t * 1.4 + noise(j)) % 1;
-    const u = 18 + j * 1.6,
-      v = foot + 1 + Math.round(Math.cos(t * 4 + j) * 1.5);
-    r(u, v, 4, 2, 14);
-    r(u + 1, v - 1, 2, 1, 15);
-    r(u + f * 4, v - 7 * Math.sin(f * Math.PI), 1, 1, 15);
+  // Where the sheet hits the pool: a band of white water, foam drifting
+  // off, spray thrown up, and ripples spreading across the pool.
+  for (let u = x0 - 3; u <= x1 + 3; u++) {
+    const h = 2 + Math.round(noise(u + Math.floor(t * 8)) * 2);
+    r(u, foot - h + 1, 1, h, u < x0 || u > x1 ? 340 : 341);
+    if (noise(u * 3 + Math.floor(t * 5)) < 0.5) r(u, foot + 1, 1, 1, 340);
   }
-  // Rings spread across the pool.
+  for (let j = 0; j < 14; j++) {
+    const f = (t * 0.9 + noise(j)) % 1,
+      u = x0 + noise(j + 40) * (x1 - x0);
+    r(u, foot - 2 - Math.sin(f * Math.PI) * 6, 1, 1, 341);
+    r(
+      u + (j % 2 ? 1 : -1) * f * 9,
+      foot + 2 + f * 10,
+      2,
+      1,
+      f < 0.6 ? 340 : 336,
+    );
+  }
   for (let k = 0; k < 2; k++) {
-    const g = (t * 0.6 + k / 2) % 1,
-      rx = 10 + g * 14,
-      ry = 3 + g * 4;
-    for (let i = 0; i < 24; i += 2) {
-      const a = (i / 24) * Math.PI * 2;
-      if (Math.sin(a) < 0) continue;
-      r(36 + Math.cos(a) * rx, -259 + Math.sin(a) * ry, 2, 1, 14);
+    const g = (t * 0.5 + k / 2) % 1,
+      rx = 16 + g * 14,
+      ry = 3 + g * 5;
+    for (let i = 0; i < 32; i += 2) {
+      const a = (i / 32) * Math.PI * 2;
+      if (Math.sin(a) < 0.2) continue;
+      r(
+        36 + Math.cos(a) * rx,
+        foot + 2 + Math.sin(a) * ry,
+        2,
+        1,
+        g < 0.6 ? 340 : 337,
+      );
     }
   }
-  for (let i = 0; i < 4; i++) r(-26 + i * 8, -288, 3, 37, 2);
-  r(-33, -282, 42, 4, 1);
-  r(-33, -281, 42, 2, 9);
+  // The mill wheel stands against the face beside the falls, its bottom in
+  // the pool. A short wooden spout takes water off the lip and drops it into
+  // the buckets at the top, so the wheel is fed by the falls themselves. The
+  // axle rests on a timber frame: a beam into the rock behind, and two legs
+  // down to stone piers in the pool.
+  const cx = 6,
+    cy = -285,
+    R = 15;
+  const W = { out: 200, dark: 235, wood: 236, light: 237, top: 238 };
+  r(cx - 2, cy - 1, 2, 3, W.out);
+  for (const d of [-1, 1]) {
+    const bx = cx + d * 11,
+      by = foot + 3;
+    r(bx - 3, by, 7, 5, 200);
+    r(bx - 3, by, 7, 4, 229);
+    r(bx - 2, by, 5, 1, 230);
+    r(bx - 3, by + 4, 7, 1, 341);
+    for (let j = 0; j <= by - cy; j++) {
+      const u = Math.round(cx + ((bx - cx) * j) / (by - cy));
+      r(u - 1, cy + j, 3, 1, W.out);
+      r(u, cy + j, 1, 1, d < 0 ? W.light : W.wood);
+    }
+  }
+  // The spout: a plank trough off the lip, open at the end.
+  const sx = cx + 4;
+  r(sx - 4, lip - 4, 9, 7, W.out);
+  r(sx - 3, lip - 4, 7, 6, W.wood);
+  r(sx - 3, lip - 4, 7, 1, W.top);
+  r(sx - 2, lip - 4, 5, 5, 337);
+  r(sx - 2, lip - 4, 5, 1, 336);
+  for (let j = 0; j < 5; j++)
+    r(sx - 2 + j, lip + 2 + ((t * 30 + j * 3) % 4), 1, 2, j % 2 ? 340 : 341);
   const a = active ? t * 1.17 : t * 0.27;
-  for (let k = 0; k < 144; k++) {
-    const th = (k * Math.PI) / 72;
-    for (const d of [19, 23])
-      r(-10 + Math.cos(th) * d, -276 + Math.sin(th) * d, 3, 3, 1);
-    r(-10 + Math.cos(th) * 21, -276 + Math.sin(th) * 21, 2, 2, 3);
+  for (let k = 0; k < 120; k++) {
+    const th = (k * Math.PI) / 60;
+    const ox = Math.cos(th),
+      oy = Math.sin(th);
+    r(cx + ox * (R + 1), cy + oy * (R + 1), 2, 2, W.out);
+    r(cx + ox * R, cy + oy * R, 1, 1, oy < -0.3 ? W.top : W.wood);
+    r(cx + ox * (R - 3), cy + oy * (R - 3), 1, 1, W.dark);
   }
-  for (let i = 0; i < 12; i++) {
-    const u = Math.cos(a + (i * Math.PI) / 6),
-      v = Math.sin(a + (i * Math.PI) / 6);
-    for (let j = 0; j < 20; j++) r(-10 + u * j, -276 + v * j, 2, 2, 2);
-    r(-12 + u * 24, -278 + v * 24, 6, 5, 1);
-    r(-11 + u * 24, -277 + v * 24, 5, 3, 9);
+  for (let i = 0; i < 10; i++) {
+    const th = a + (i * Math.PI) / 5,
+      u = Math.cos(th),
+      v = Math.sin(th);
+    for (let j = 3; j < R - 2; j++) r(cx + u * j, cy + v * j, 1, 1, W.dark);
+    const bx = Math.round(cx + u * (R + 2)),
+      by = Math.round(cy + v * (R + 2));
+    r(bx - 2, by - 1, 4, 3, W.out);
+    r(bx - 1, by - 1, 2, 2, v < 0 ? W.top : W.light);
+    // Buckets coming down the fed side carry water.
+    if (u > 0.2) r(bx - 1, by, 2, 1, 337);
   }
-  r(-13, -279, 9, 9, 1);
-  r(-12, -278, 7, 7, 9);
-  r(-10, -276, 3, 3, 16);
+  r(cx - 3, cy - 3, 7, 7, W.out);
+  r(cx - 2, cy - 2, 5, 5, 228);
+  r(cx - 1, cy - 2, 2, 1, 230);
+  // Water spilling from the descending buckets, and the churn where the
+  // wheel dips into the pool.
+  for (let j = 0; j < 6; j++) {
+    const f = (t * 1.8 + j / 6) % 1;
+    r(cx + R + 2 + (j % 2), cy - 4 + f * 18, 1, 2, 341);
+  }
+  for (let j = 0; j < 9; j++)
+    r(
+      cx - 12 + j * 3,
+      foot + 1 + ((j + Math.floor(t * 6)) % 2),
+      2,
+      1,
+      j % 3 ? 340 : 341,
+    );
 }
 export function owlerFrames() {
   return [OWL, OWL_BLINK].map((sprite) => {

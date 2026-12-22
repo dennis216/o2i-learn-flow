@@ -1,4 +1,5 @@
 import { climb } from './islandSeasons.ts';
+import { BRIDGES as bridges, riverX } from './islandLand.ts';
 import type { Spot } from './island';
 
 // Spread-out layout for the starting region. Ids stay the same so saves keep
@@ -73,8 +74,7 @@ export function inLake(x: number, y: number) {
 }
 
 // Two river crossings; a road that spans the river goes over the nearer one.
-export const bridges = [123, -190];
-export const riverX = (y: number) => 36 + Math.sin((y + 259) / 57) * 27;
+export { bridges, riverX };
 export function viaBridge(
   a: { x: number; y: number },
   b: { x: number; y: number },

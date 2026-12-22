@@ -118,3 +118,83 @@ export function paintLakes(
     }
   });
 }
+
+const W = {
+  mud: 334,
+  sand: 335,
+  shallow: 336,
+  water: 337,
+  deep: 338,
+  deepest: 339,
+  glint: 340,
+  foam: 341,
+};
+const n2 = (x: number, y: number) => {
+  const h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return h - Math.floor(h);
+};
+/** Smooth value noise, for banks that wander instead of tracing a curve. */
+function wobble(x: number, y: number, cell: number) {
+  const gx = Math.floor(x / cell),
+    gy = Math.floor(y / cell),
+    fx = x / cell - gx,
+    fy = y / cell - gy;
+  const s = (t: number) => t * t * (3 - 2 * t);
+  const a = n2(gx, gy),
+    b = n2(gx + 1, gy),
+    c = n2(gx, gy + 1),
+    d = n2(gx + 1, gy + 1);
+  return (
+    a + (b - a) * s(fx) + (c - a) * s(fy) + (a - b - c + d) * s(fx) * s(fy)
+  );
+}
+
+/**
+ * Natural water inside a box: `inside(x, y)` is how far (x, y) lies inside
+ * the water in pixels (negative outside). Banks wander with noise: a dark
+ * line of wet grass, damp sand and mud, a pale shallow margin, then the
+ * water darkening towards the deepest middle, with a few glints.
+ */
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+export function water(
+  r: Paint,
+  box: [number, number, number, number],
+  inside: (x: number, y: number) => number,
+  grassDark: number,
+) {
+  const [x0, y0, x1, y1] = box;
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      const raw = inside(x, y);
+      const d = raw + (wobble(x, y, 6) - 0.5) * 3.2;
+      if (d < -3) continue;
+      // Depth bands are drawn with a 4x4 ordered dither across each
+      // boundary, and the deep water is pushed about by broad noise, so the
+      // pool shades from its banks without hard concentric rings.
+      const bayer = BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.47;
+      const deep = d * (0.7 + wobble(x >> 2, y >> 2, 4) * 0.6) + bayer * 2.4;
+      let c: number;
+      if (d < -1.5) c = grassDark;
+      else if (d < 0) c = n2(x, y) < 0.5 ? W.mud : W.sand;
+      else if (d < 1) c = W.mud;
+      else if (deep < 3) c = W.shallow;
+      else if (deep < 7) c = W.water;
+      else if (deep < 12) c = W.deep;
+      else c = W.deepest;
+      // The far bank throws a thin shadow on the water below it.
+      if (c >= W.shallow && inside(x, y - 2) < 1) c = W.deep;
+      if (c === W.water && n2(x >> 2, y) < 0.035) c = W.glint;
+      r(x, y, 1, 1, c);
+    }
+}
+/** Distance inside an ellipse whose rim wanders by `rough` of its size. */
+export const pool =
+  (cx: number, cy: number, rx: number, ry: number, rough = 0.16) =>
+  (x: number, y: number) => {
+    const a = Math.atan2((y - cy) / ry, (x - cx) / rx);
+    const k =
+      1 + rough * (Math.sin(a * 3 + cx) * 0.6 + Math.sin(a * 5 + cy) * 0.4);
+    const e = Math.hypot((x - cx) / rx, (y - cy) / ry) / k;
+    return (1 - e) * Math.min(rx, ry) * 1.2;
+  };
+export const WATER = W;

@@ -181,7 +181,7 @@ export function world(t: T) {
   };
   const spots: Record<string, Spot> = {
     glade: { map: 0, x: -210, y: -222, name: t('Old pine hollow', '古松谷') },
-    falls: { map: 0, x: 36, y: -261, name: t('Mist falls', '雾瀑') },
+    falls: { map: 0, x: 98, y: -246, name: t('Mist falls', '雾瀑') },
     ruins: { map: 0, x: 268, y: -206, name: t('Sundial', '日晷遗迹') },
     cliffs: { map: 0, x: 695, y: -257, name: t('Star quarry', '星石崖') },
     mill: { map: 0, x: 717, y: -79, name: t('Wild meadow', '风草甸') },

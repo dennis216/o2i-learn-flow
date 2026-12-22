@@ -144,6 +144,15 @@ export const ART = [
   '#8c7260',
   '#a88c74',
   '#c4a98c',
+  // 334.. water: bank mud, damp sand, shallow, water, deep, deepest, glint, foam.
+  '#6f6146',
+  '#9a8a64',
+  '#6aa5a3',
+  '#4b8a96',
+  '#336f80',
+  '#285a6c',
+  '#c4e2d8',
+  '#e6f2ea',
 ];
 
 const h = (n: number) =>

@@ -62,8 +62,8 @@ export const landmarks: Landmark[] = [
   },
   {
     id: 'stones',
-    x: 86,
-    y: -372,
+    x: 300,
+    y: -452,
     tall: 30,
     half: 40,
     clear: 44,

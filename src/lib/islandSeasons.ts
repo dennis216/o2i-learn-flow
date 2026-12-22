@@ -2,111 +2,39 @@ import type { IslandSave, Job, Spot } from './island';
 import type { Translate } from './islandQuestions';
 import { inLake } from './islandLayout.ts';
 
-// The island's high ground: two continuous tiers of plateau across the
-// north, built on the 16-pixel tile grid. Each tier is a run of segments
-// [x0, x1, top]; ground north of `top` is high, and the rock face fills the
-// CLIFF pixels below it. Steps changes in `top` make straight edges with
-// inner and outer corners. Walking, route-finding and the painter all read
-// these same numbers, so what you see is what you can walk on.
-export const TILE = 16;
-export const CLIFF = 32;
-type Segment = [number, number, number];
-export const tiers: Segment[][] = [
-  [
-    [-1504, -896, -432],
-    [-896, -640, -400],
-    [-640, -384, -384],
-    [-384, -160, -416],
-    [-160, -16, -400],
-    [-16, 96, -304],
-    [96, 336, -384],
-    [336, 528, -368],
-    [528, 768, -384],
-    [768, 1056, -416],
-    [1056, 1168, -448],
-    [1168, 2032, -496],
-  ],
-  [
-    [-96, 192, -704],
-    [192, 640, -688],
-    [640, 816, -720],
-  ],
-];
-const stairColumns: [number, number][] = [
-  [0, -576],
-  [0, -272],
-  [0, 224],
-  [0, 640],
-  [0, 992],
-  [1, 400],
-];
-// Long runs jog in and out by a tile every few tiles, so no face runs dead
-// straight; the runs either side of each flight of steps stay level.
-const JOG = [0, 16, 0, -16, 16, 0, -16];
-/** The top edge of tier k at column x, or -Infinity off the tier. */
-export function edge(k: number, x: number) {
-  for (const [x0, x1, top] of tiers[k])
-    if (x >= x0 && x < x1) {
-      if (x1 - x0 < 160 || x - x0 < 32 || x1 - x < 32) return top;
-      if (stairColumns.some(([t, u]) => t === k && Math.abs(u - x) < 48))
-        return top;
-      const chunk = Math.floor((x - x0) / 48);
-      return (
-        top + JOG[(((chunk * 5 + k * 3 + Math.floor(x0 / 16)) % 7) + 7) % 7]
-      );
-    }
-  return -Infinity;
-}
-// Two tiles wide, set into the face. `foot` and `top` are where a walker
-// steps on and off.
-export const stairWidth = 12;
-export const stairs = stairColumns.map(([k, x]) => {
-  const top = edge(k, x);
-  return {
-    tier: k,
-    x,
-    foot: { x, y: top + CLIFF + 6 },
-    top: { x, y: top - 6 },
-  };
-});
+// Terrain comes from one data layer (islandLand.ts); this module keeps the
+// walking rules built on it.
+import {
+  CLIFF,
+  cellAt,
+  edge,
+  levelAt,
+  onStairs,
+  rockAt,
+  stairs,
+} from './islandLand.ts';
+export {
+  TILE,
+  CLIFF,
+  tiers,
+  edge,
+  stairs,
+  stairWidth,
+  onStairs,
+  levelAt,
+} from './islandLand.ts';
 type Pt = { x: number; y: number };
-/** 0 on the lowland, 1 or 2 on the plateaus. */
-export function levelAt(x: number, y: number) {
-  let level = 0;
-  for (let k = 0; k < tiers.length; k++)
-    if (y < edge(k, x) + CLIFF) level = k + 1;
-  return level;
-}
-/** The tier whose rock face covers (x, y), or -1. */
-export function faceAt(x: number, y: number) {
-  for (let k = tiers.length - 1; k >= 0; k--) {
-    const top = edge(k, x);
-    if (y >= top - 2 && y < top + CLIFF + 3) return k;
-  }
-  return -1;
-}
-export const onStairs = (p: Pt) =>
-  stairs.some(
-    (st) =>
-      Math.abs(p.x - st.x) <= stairWidth &&
-      p.y >= st.top.y - 2 &&
-      p.y <= st.foot.y + 2,
-  );
+/** The tier whose rock face or side wall covers (x, y), or -1. */
+export const faceAt = (x: number, y: number) => rockAt(x, y)?.[0] ?? -1;
 /** True where the high ground or its face meets (x, y) within `pad`. */
 export const nearCliff = (x: number, y: number, pad = 0) => {
-  for (let k = 0; k < tiers.length; k++)
-    for (const u of [x - pad, x, x + pad]) {
-      const top = edge(k, u);
-      if (y >= top - 4 - pad && y < top + CLIFF + 6 + pad) return true;
-    }
+  for (const u of [x - pad, x, x + pad])
+    for (const v of [y - pad, y, y + pad + 4]) if (rockAt(u, v)) return true;
   return false;
 };
-/** The small lake on the lip above the waterfall. */
-export const highPool = (x: number, y: number) =>
-  ((x - 36) / 31) ** 2 + ((y + 326) / 10) ** 2 < 1;
 export function standable(x: number, y: number) {
-  if (inLake(x, y) || highPool(x, y)) return false;
-  return faceAt(x, y) < 0 || onStairs({ x, y });
+  if (inLake(x, y)) return false;
+  return cellAt(x, y).walkable;
 }
 export function passable(a: Pt, b: Pt) {
   // Never trap someone an old save left on a rock face.
@@ -138,11 +66,21 @@ export function climb(a: Pt, b: Pt) {
   }
   return legs.map((p) => ({ ...p }));
 }
-// Move a point that lands on a rock face to the ground just below it.
+// Move a point that is not on walkable ground (an old save, a rock face,
+// water) to the nearest point that is, searching outwards in rings.
 export function settle(p: Pt) {
+  if (standable(p.x, p.y)) return p;
+  for (let d = 4; d <= 160; d += 4)
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2,
+        q = {
+          x: Math.round(p.x + Math.cos(a) * d),
+          y: Math.round(p.y + Math.sin(a) * d),
+        };
+      if (standable(q.x, q.y)) return q;
+    }
   const k = faceAt(p.x, p.y);
-  if (k < 0 || standable(p.x, p.y)) return p;
-  return { x: p.x, y: edge(k, p.x) + CLIFF + 6 };
+  return k < 0 ? p : { x: p.x, y: edge(k, p.x) + CLIFF + 6 };
 }
 // The ground is drawn flat: high ground is a separate tier, not a slope, so
 // nothing is lifted and a tap lands where it points.

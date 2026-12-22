@@ -83,7 +83,8 @@ import {
   DIRT,
   DIRT_LIGHT,
 } from './islandGround';
-import { paintLakes } from './islandWater';
+import { paintLakes, water } from './islandWater';
+import { waterAt } from '@/lib/islandLand';
 import { TREE_BOX, treeKind, treeSprites } from './islandTrees';
 import {
   ART,
@@ -282,10 +283,13 @@ export function IslandView({
     rideState = useRef<{ from: Pt; to: Pt; at: number } | null>(null);
   const previousHike = useRef(0);
   const previousWalk = useRef(0);
+  const trail = useRef<{ x: number; y: number }[]>([]);
   const ref = useRef<HTMLCanvasElement>(null),
     pos = useRef(
       s.playerPos
-        ? { ...s.playerPos }
+        ? s.map
+          ? { ...s.playerPos }
+          : offFace(s.playerPos)
         : s.map
           ? { x: 271, y: 213 }
           : { x: 258, y: innerHeight < 540 ? 223 : 196 },
@@ -309,6 +313,44 @@ export function IslandView({
       sky = weather(s.day, s.climate),
       sea = map === 2;
     const lift = (x: number, y: number) => (map ? 0 : elevation(x, y));
+    // A point 22 px back along the player's recent footsteps.
+    function follower(q: { x: number; y: number }) {
+      const t = trail.current,
+        last = t[t.length - 1];
+      if (last && Math.hypot(last.x - q.x, last.y - q.y) > 40) t.length = 0;
+      if (
+        !t.length ||
+        Math.hypot(t[t.length - 1].x - q.x, t[t.length - 1].y - q.y) > 2
+      ) {
+        t.push({ x: q.x, y: q.y });
+        if (t.length > 60) t.shift();
+      }
+      let need = 22,
+        at = { x: q.x, y: q.y };
+      for (let i = t.length - 1; i >= 0; i--) {
+        const d = Math.hypot(t[i].x - at.x, t[i].y - at.y);
+        if (d >= need) {
+          const k = need / d;
+          return {
+            x: at.x + (t[i].x - at.x) * k,
+            y: at.y + (t[i].y - at.y) * k,
+          };
+        }
+        need -= d;
+        at = t[i];
+      }
+      // Too little trail yet (just arrived, just loaded): stand beside the
+      // player on walkable ground at the same level, behind first.
+      for (const [dx, dy] of [
+        [-face.current * 22, 3],
+        [face.current * 22, 3],
+        [0, 16],
+        [0, -14],
+      ])
+        if (passable(q, { x: q.x + dx, y: q.y + dy }))
+          return { x: q.x + dx, y: q.y + dy };
+      return at;
+    }
     const winter = season.season === 3;
     if (
       !wildlife.current ||
@@ -476,6 +518,7 @@ export function IslandView({
         v = y + m.f - canvas.oy;
       if (
         nearCliff(u, v + 4, 6) ||
+        waterAt(u, v)[1] > -10 ||
         sites.some(([a, b]) => Math.abs(a - u) < 21 && Math.abs(v - b) < 24) ||
         stairs.some(
           (q) =>
@@ -762,6 +805,8 @@ export function IslandView({
         if (onRoad(x, y) || onRoad(x - 10, y) || onRoad(x + 10, y)) continue;
         // The farm field stays open ground.
         if (inField(x, y + 6, 18)) continue;
+        // Nothing lies on a rock face, a side wall or in the water.
+        if (nearCliff(x, y, 24) || waterAt(x, y)[1] > -8) continue;
         const roll = rand(i + 71),
           wood = density(x, y);
         if (roll < wood)
@@ -826,20 +871,18 @@ export function IslandView({
           }
         }
       }
-      for (let y = -259; y < 259; y++) {
-        const x = 36 + Math.sin((y + 259) / 57) * 27;
-        // Grass shade, a muddy bank, a shallow margin, then deeper water.
-        for (const [width, n] of [
-          [17, 5],
-          [15, 70],
-          [13, 13],
-          [9, 11],
-          [4, 49],
-        ])
-          r(x - width, y, width * 2, 1, n);
-        if (y % 9 === 0) r(x - 6 + Math.sin(y) * 5, y, 4, 1, 14);
-        if (y % 23 === 0) rock(x + 14, y, 4);
-      }
+      // One water system, read from the terrain data: a stream across the
+      // high ground feeds a lake on the lip, the waterfall drops into a
+      // plunge pool, and the pool narrows into the river.
+      water(
+        r,
+        [-90, -480, 160, 258],
+        (x, y) => {
+          const [kind, d] = waterAt(x, y);
+          return kind === 'falls' ? 9 : d;
+        },
+        304 + season.season * 6,
+      );
       // Light grass patches sit under the roads, not over them.
       for (let i = 0; i < 24; i++) {
         const x = 86 + rand(i) * 370,
@@ -877,35 +920,6 @@ export function IslandView({
           r(x - 25, j + v, 55, 2, 1);
           for (let i = -2; i <= 2; i++) r(x + i * 12, j + v - 3, 3, 6, 2);
         }
-      }
-      // The waterfall's source: a stream across the high ground into a
-      // small lake on the lip, and the plunge pool at its foot that feeds
-      // the river.
-      for (let y = -430; y < -330; y++) {
-        const x = 36 + Math.sin((y + 430) / 23) * 9;
-        r(x - 8, y, 16, 1, 70);
-        r(x - 6, y, 12, 1, 13);
-        r(x - 3, y, 6, 1, 11);
-        if (y % 11 === 0) r(x - 2, y, 3, 1, 14);
-      }
-      oval(36, -326, 32, 11, 70);
-      oval(36, -326, 29, 9, 13);
-      oval(36, -325, 23, 7, 11);
-      oval(36, -324, 13, 4, 49);
-      for (let i = 0; i < 6; i++) r(14 + i * 8, -330 + (i % 2) * 6, 4, 1, 14);
-      oval(36, -259, 31, 10, 70);
-      oval(36, -259, 28, 8, 13);
-      oval(36, -259, 22, 6, 11);
-      oval(36, -258, 13, 3, 49);
-      for (const [u, v] of [
-        [4, -264],
-        [66, -262],
-        [0, -255],
-        [72, -255],
-      ]) {
-        oval(u + 2, v + 3, 7, 2, 227);
-        oval(u, v, 6, 4, 330);
-        oval(u - 1, v - 1, 4, 2, 332);
       }
       for (let i = 0; i < 12; i++) {
         rock(633 + i * 11, -271 + Math.sin(i) * 6, 13 + (i % 4));
@@ -1775,7 +1789,9 @@ export function IslandView({
     }
     let anchoredWidth = 0;
     function draw(now: number) {
-      const dt = Math.min(0.06, (now - last) / 1000),
+      // A frame stamped before the effect started would give a negative step
+      // and throw the walker backwards through walls: never step backwards.
+      const dt = Math.max(0, Math.min(0.06, (now - last) / 1000)),
         time = reduced ? 0 : now / 1000,
         bob = Math.round(Math.sin(time * 4) * 2);
       last = now;
@@ -1815,6 +1831,19 @@ export function IslandView({
         path.time += dt;
         if (winter && !map)
           settleSnow(snow, dt * (sky === 2 ? 1.9 : sky === 1 ? 1.4 : 1));
+      }
+      // Feet that end up off walkable ground (an old save, a teleport, a
+      // change to the terrain) are moved to the nearest walkable point.
+      if (
+        !map &&
+        !busy &&
+        !jump.current &&
+        !rideState.current &&
+        !standable(p.x, p.y)
+      ) {
+        const q = offFace(p);
+        p.x = q.x;
+        p.y = q.y;
       }
       let moving = false;
       if (jump.current) {
@@ -2227,7 +2256,7 @@ export function IslandView({
         }
         for (let i = 0; i < 10; i++) {
           const y = -254 + ((i * 53 + time * 27) % 500);
-          r(33 + Math.sin((y + 259) / 57) * 27, y, 5, 1, 15);
+          r(33 + Math.sin((y + 259) / 57) * 27, y, 5, 1, 340);
         }
 
         if (!winter && air.animals)
@@ -2573,7 +2602,16 @@ export function IslandView({
         if (!zoom) {
           understory(r, ctx, area, p, air, forest, moving);
           if (action?.id !== 'hunt')
-            fauna(r, ctx, p, air, wildlife.current, area, own('hunt'));
+            fauna(
+              r,
+              ctx,
+              p,
+              air,
+              wildlife.current,
+              area,
+              own('hunt'),
+              passable,
+            );
         }
         if (!cover)
           for (const cache of caches) {
@@ -2816,12 +2854,12 @@ export function IslandView({
         ctx.restore();
       }
       if (!map && !cover && own('rescue') && prefs.follow !== false && !busy) {
+        // The companion walks in the player's footsteps, so it only ever
+        // stands where the player could stand.
+        const mate = follower(p);
         ctx.save();
-        ctx.translate(
-          Math.round(p.x - face.current * 24),
-          Math.round(p.y + 3 - lift(p.x - face.current * 24, p.y + 3)),
-        );
-        ctx.scale(face.current * 0.78, 0.78);
+        ctx.translate(Math.round(mate.x), Math.round(mate.y));
+        ctx.scale((p.x >= mate.x ? 1 : -1) * actorScale, actorScale);
         actor(
           r,
           undefined,
@@ -2847,8 +2885,7 @@ export function IslandView({
           ...(air.animals ? wildlife.current : []),
           { x: 275 + Math.sin(time * 0.72) * 14, y: 244 },
         ];
-        if (own('rescue') && prefs.follow !== false)
-          subjects.push({ x: p.x - face.current * 24, y: p.y + 3 });
+        if (own('rescue') && prefs.follow !== false) subjects.push(follower(p));
         for (const a of forest) {
           if (
             !subjects.some(

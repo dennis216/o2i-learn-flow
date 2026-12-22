@@ -46,6 +46,9 @@ export function fauna(
   list: Critter[],
   area: Viewport,
   hasHunted: boolean,
+  // The same walkability the player uses: ground animals never step onto a
+  // rock face, a side wall, the falls or deep water.
+  canWalk: (from: Point, to: Point) => boolean = () => true,
 ) {
   const { t, season, weather } = a;
   if (!a.animals) return;
@@ -95,13 +98,20 @@ export function fauna(
     const y = y0 + Math.sin(t + x0) * 1.25 - run * (fox ? 6 : crab ? 0 : 3);
     const hop = Math.max(0, Math.sin(t * (run ? 11 : 4) + x0));
     const lift = bird ? run * 41 + hop * 2 : crab ? 0 : hop * (run ? 5 : 2);
-    critter.x = x;
-    critter.y = y;
+    const home = { x: x0, y: y0 };
+    if (bird || canWalk(home, { x, y })) {
+      critter.x = x;
+      critter.y = y;
+    } else if (!canWalk(home, critter)) {
+      critter.x = x0;
+      critter.y = y0;
+    }
+    const at = { x: critter.x, y: critter.y };
     c.globalAlpha = 0.25;
-    r(x - 4, y, 9, 2, 40);
+    r(at.x - 4, at.y, 9, 2, 40);
     c.globalAlpha = 1;
     c.save();
-    c.translate(Math.round(x), Math.round(y - lift));
+    c.translate(Math.round(at.x), Math.round(at.y - lift));
     c.scale(d, 1);
     if (bird) {
       const white = species === 'tern',
