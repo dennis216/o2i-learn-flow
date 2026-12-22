@@ -51,6 +51,7 @@ import IslandIntro from '@/components/IslandIntro';
 import IslandBag, { Sprite } from '@/components/IslandBag';
 import { FarmSprite, SeedShop, ShippingBin } from '@/components/IslandFarm';
 import {
+  catalogue,
   emptyFarm,
   give,
   harvest,
@@ -219,9 +220,8 @@ export default function Island({
   // What the player holds for the field: a tool, seeds, fertilizer or a scarecrow.
   const [hand, hold] = useState('');
   const farm = s.farm;
-  const farmTools = (['hoe', 'can', 'scythe'] as const).filter(
-    (k) => k === 'scythe' || has(s, k),
-  );
+  // Like any farmer, the player starts with a hoe, a watering can and a scythe.
+  const farmTools = ['hoe', 'can', 'scythe'] as const;
   const farmBelt = farm
     ? [
         ...farmTools,
@@ -273,18 +273,30 @@ export default function Island({
   }
   useEffect(() => {
     const v = latest.current;
-    if (has(v, 'house') && !v.farm)
+    // Once the game is under way, hand over the field with 15 seeds that
+    // grow this season (parsnips in winter, ready for spring).
+    if (!v.farm && (v.intro || v.done.length)) {
+      const first = catalogue(season.season)
+        .filter((k) => !k.regrow)
+        .sort((a, b) => a.seed - b.seed)[0];
       save({
         ...v,
         season: season.season,
         farm: {
-          ...give(emptyFarm(), 'seed:parsnip', 15),
+          ...give(emptyFarm(), 'seed:' + (first?.id ?? 'parsnip'), 15),
           season: season.season,
         },
       });
-    else if (v.season !== season.season) save({ ...v, season: season.season });
+      notice(
+        t(
+          'Your field is below the garden fence, right of the cabin. Pick a tool from the bar.',
+          '农田在家园右下方、菜园围栏下面。从底部工具栏拿锄头、喷壶和镰刀。',
+        ),
+      );
+    } else if (v.season !== season.season)
+      save({ ...v, season: season.season });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [season.season, s.done.length]);
+  }, [season.season, s.done.length, s.intro]);
   useEffect(() => {
     if (!farm?.paid && !farm?.crows) return;
     const parts = [];
