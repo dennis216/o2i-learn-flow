@@ -34,7 +34,7 @@ export const ART = [
   '#277548', // 224 pine body
   '#3a9255', // 225 pine lit
   '#62b46a', // 226 pine tip
-  '#2f6a22', // 227 cast shadow on grass
+  '#0b1f0a85', // 227 cast shadow (translucent)
   '#6e7270', // 228 stone dark
   '#a3a8a2', // 229 stone
   '#d4d8cf', // 230 stone light
@@ -148,13 +148,9 @@ class Sprite {
 
 const GRASS = [201, 202, 203, 204, 205, 206];
 
-/** Grass colour band at a point, with dithered, irregular transitions. */
+/** Grass colour band at a point: irregular patches with clean edges. */
 function grassBand(x: number, y: number) {
-  const f =
-    0.55 * noise(x, y, 26, 1) +
-    0.3 * noise(x, y, 11, 2) +
-    0.15 * noise(x, y, 5, 3) +
-    dither(x, y) * 0.1;
+  const f = 0.62 * noise(x, y, 30, 1) + 0.38 * noise(x, y, 13, 2);
   return f < 0.4 ? 1 : f < 0.52 ? 2 : f < 0.65 ? 3 : 4;
 }
 
@@ -168,19 +164,23 @@ export function grass(
 ) {
   for (let y = y0; y < y0 + hgt; y++)
     for (let x = x0; x < x0 + w; x++) r(x, y, 1, 1, GRASS[grassBand(x, y)]);
-  // Blades: short strokes one shade darker with a lit tip.
-  for (let y = y0 + 2; y < y0 + hgt; y++)
-    for (let x = x0; x < x0 + w; x++) {
-      const k = h2(x, y);
-      if (k > 0.075) continue;
-      const b = grassBand(x, y);
-      const tall = 2 + Math.floor(h2(y, x) * 2);
-      r(x, y - tall + 1, 1, tall, GRASS[b - 1]);
-      if (k < 0.03) r(x, y - tall, 1, 1, GRASS[Math.min(5, b + 1)]);
-      if (k < 0.012) {
-        r(x - 1, y - 1, 1, 2, GRASS[b - 1]);
-        r(x + 1, y - 1, 1, 2, GRASS[b - 1]);
-      }
+  // Tufts: three dark blades with a lit middle one, spaced apart.
+  for (let y = y0 + 5; y < y0 + hgt; y += 7)
+    for (let x = x0 + ((y * 3) % 9); x < x0 + w - 4; x += 9) {
+      if (h2(x, y) > 0.5) continue;
+      const u = x + Math.floor(h2(y, x) * 4),
+        v = y + Math.floor(h2(x + 5, y) * 3);
+      const b = grassBand(u, v);
+      const dark = GRASS[Math.max(0, b - 2)],
+        mid = GRASS[b - 1],
+        lit = GRASS[Math.min(5, b + 1)];
+      r(u, v - 2, 1, 3, dark);
+      r(u + 4, v - 2, 1, 3, dark);
+      r(u + 1, v - 1, 1, 2, mid);
+      r(u + 3, v - 1, 1, 2, mid);
+      r(u + 2, v - 4, 1, 5, mid);
+      r(u + 2, v - 4, 1, 2, lit);
+      r(u, v + 1, 5, 1, dark);
     }
   // Weed clumps, tiny flowers and pebbles.
   for (let y = y0 + 3; y < y0 + hgt - 2; y += 2)
@@ -224,7 +224,7 @@ export function dirt(
     for (let x = x0; x < x0 + w; x++) {
       if (!inside(x, y)) continue;
       const f = noise(x, y, 9, 5) * 0.7 + noise(x, y, 4, 6) * 0.3;
-      let c = f + dither(x, y) * 0.12 < 0.35 ? 208 : f > 0.68 ? 210 : 209;
+      let c = f < 0.35 ? 208 : f > 0.68 ? 210 : 209;
       // Grass above casts a shadow; the dirt's own rim is darker.
       if (!inside(x, y - 1) || !inside(x, y - 2)) c = 207;
       else if (!inside(x, y - 3)) c = 208;
@@ -268,7 +268,6 @@ export function tilled(r: Paint, x: number, y: number, wet = false, size = 16) {
       const row = j % 4;
       let c = row === 3 ? dk : row === 0 ? lt : body;
       if (edge) c = j === 0 ? dk : c === lt ? body : c;
-      if (h2(x + i, y + j) < 0.08) c = c === dk ? body : dk;
       r(x + i, y + j, 1, 1, c);
     }
 }
@@ -278,8 +277,6 @@ export function shadow(r: Paint, x: number, y: number, rx: number, ry: number) {
   for (let j = -ry; j <= ry; j++) {
     const d = rx * Math.sqrt(Math.max(0, 1 - (j * j) / (ry * ry)));
     for (let i = Math.round(-d); i <= Math.round(d); i++) {
-      const e = Math.abs(i) / Math.max(1, d);
-      if (e > 0.82 && dither(x + i, y + j) > 0) continue;
       r(x + i, y + j, 1, 1, 227);
     }
   }
@@ -319,8 +316,7 @@ function canopy(
         const l =
           (-(i * 0.55) - j * 0.85) / R +
           (-(u - cx) / rx) * 0.35 +
-          (-(v - cy) / ry) * 0.45 +
-          dither(x, y) * 0.35;
+          (-(v - cy) / ry) * 0.45;
         let c = l > 0.6 ? 216 : l > 0.05 ? 215 : l > -0.55 ? 214 : 213;
         // The lower rim of each cluster is shaded, so clusters read apart.
         if (d > edge - 2.2 && j > R * 0.05) c = d > edge - 1 ? 212 : 213;
@@ -376,7 +372,8 @@ function trunk(r: Paint, x: number, y: number, w: number, tall: number) {
 /** A broad-leaved tree with an irregular crown. */
 export function oak(r: Paint, x: number, y: number, size = 1, seed = 1) {
   const s = size;
-  shadow(r, x + 6, y + 1, Math.round(26 * s), Math.round(7 * s));
+  shadow(r, x + 12, y + 2, Math.round(30 * s), Math.round(9 * s));
+  shadow(r, x + 2, y, Math.round(9 * s), Math.round(3 * s));
   trunk(r, x, y, Math.round(9 * s), Math.round(34 * s));
   const sp = new Sprite();
   canopy(
@@ -399,7 +396,7 @@ export function bush(
   seed = 1,
   fruit = -1,
 ) {
-  shadow(r, x + 3, y + 1, Math.round(14 * size), Math.round(4 * size));
+  shadow(r, x + 6, y + 2, Math.round(16 * size), Math.round(5 * size));
   const sp = new Sprite();
   canopy(
     sp,
@@ -422,7 +419,8 @@ export function bush(
 /** A tall pine: ragged tiers of needles with dark undersides. */
 export function pine(r: Paint, x: number, y: number, size = 1, seed = 1) {
   const s = size;
-  shadow(r, x + 5, y + 1, Math.round(17 * s), Math.round(5 * s));
+  shadow(r, x + 10, y + 2, Math.round(21 * s), Math.round(7 * s));
+  shadow(r, x + 2, y, Math.round(6 * s), Math.round(2 * s));
   trunk(r, x, y, Math.round(6 * s), Math.round(16 * s));
   const sp = new Sprite();
   const tiers = 5;
@@ -436,7 +434,7 @@ export function pine(r: Paint, x: number, y: number, size = 1, seed = 1) {
       const jag = Math.round((h(row * 1.3 + seed) - 0.5) * 3);
       const d = Math.max(1, Math.round(half * Math.pow(f, 0.85)) + jag);
       for (let i = -d; i <= d; i++) {
-        let l = (-i / d) * 0.75 + (1 - f) * 0.35 + dither(x + i, row) * 0.3;
+        let l = (-i / d) * 0.75 + (1 - f) * 0.35;
         // Needle strokes slanting down and out from the middle.
         if ((Math.abs(i) - v * 0.7 + seed * 3 + 40) % 5 < 1) l -= 0.45;
         let c = l > 0.55 ? 225 : l > 0 ? 224 : 223;
@@ -513,9 +511,13 @@ export function crop(r: Paint, x: number, y: number, stage: number, seed = 1) {
  */
 export function farmhouse(r: Paint, x: number, y: number) {
   const W = 104;
-  // Shadow on the ground to the right and under the porch.
-  for (let j = -54; j < 16; j++)
-    r(x + W + 3, y + j, 7 - Math.max(0, j) / 3, 1, 227);
+  // The house casts its shadow down and to the right: a band along the
+  // right wall and a strip under the front, ragged where the eave ends.
+  for (let j = -60; j < 6; j++) r(x + W + 6, y + j, 14, 1, 227);
+  r(x + 8, y, W - 2, 6, 227);
+  r(x + W + 4, y + 6, 16, 4, 227);
+  for (let i = 0; i < 14; i++)
+    r(x + W + 6 + i, y - 61 - Math.floor(i / 2), 1, Math.floor(i / 2) + 1, 227);
   // Roof: a deep plane of shingle rows, slightly narrower at the ridge.
   const ridge = y - 82,
     eave = y - 34;
@@ -775,7 +777,7 @@ const FARMER_COLOURS: Record<string, number> = {
 
 /** The farmer, about two tiles tall, standing at (x, y). */
 export function farmer(r: Paint, x: number, y: number) {
-  shadow(r, x, y, 7, 2);
+  shadow(r, x + 3, y, 9, 3);
   FARMER.forEach((row, j) =>
     [...row].forEach((ch, i) => {
       const c = FARMER_COLOURS[ch];
@@ -804,7 +806,7 @@ export function fence(r: Paint, x: number, y: number, len: number) {
 
 /** A wooden mailbox on a post, its top and front visible. */
 export function mailbox(r: Paint, x: number, y: number) {
-  shadow(r, x + 2, y + 1, 5, 2);
+  shadow(r, x + 5, y + 1, 7, 3);
   r(x - 1, y - 12, 3, 12, 235);
   r(x - 1, y - 12, 1, 12, 237);
   r(x - 6, y - 20, 13, 9, 200);
@@ -818,7 +820,7 @@ export function mailbox(r: Paint, x: number, y: number) {
 
 /** A storage chest with iron bands. */
 export function chest(r: Paint, x: number, y: number) {
-  shadow(r, x + 1, y + 1, 9, 2);
+  shadow(r, x + 4, y + 1, 12, 3);
   r(x - 9, y - 13, 18, 14, 200);
   r(x - 8, y - 12, 16, 5, 237);
   r(x - 8, y - 12, 16, 1, 238);
@@ -834,7 +836,7 @@ export function chest(r: Paint, x: number, y: number) {
 
 /** A barrel: hoops, staves and a lit top. */
 export function barrel(r: Paint, x: number, y: number) {
-  shadow(r, x + 1, y + 1, 7, 2);
+  shadow(r, x + 4, y + 1, 10, 3);
   r(x - 7, y - 16, 14, 17, 200);
   r(x - 6, y - 15, 12, 4, 237);
   r(x - 5, y - 14, 10, 2, 235);
@@ -849,7 +851,7 @@ export function barrel(r: Paint, x: number, y: number) {
 
 /** A tree stump with rings, roots and a tuft of grass. */
 export function stump(r: Paint, x: number, y: number) {
-  shadow(r, x + 2, y + 1, 9, 3);
+  shadow(r, x + 5, y + 1, 12, 4);
   r(x - 8, y - 9, 16, 10, 218);
   r(x - 7, y - 5, 14, 5, 219);
   r(x - 7, y - 5, 4, 5, 220);
@@ -869,10 +871,10 @@ export function rock(r: Paint, x: number, y: number, size = 1) {
   for (let j = -R; j <= R * 0.7; j++)
     for (let i = -R * 1.3; i <= R * 1.3; i++) {
       if ((i * i) / (R * R * 1.7) + (j * j) / (R * R) > 1) continue;
-      const l = (-i * 0.6 - j) / R + dither(x + i, y + j) * 0.3;
+      const l = (-i * 0.6 - j) / R;
       sp.set(x + i, y - R * 0.7 + j, l > 0.6 ? 230 : l > -0.2 ? 229 : 228);
     }
-  shadow(r, x + 2, y + 1, Math.round(R * 1.4), 2);
+  shadow(r, x + 4, y + 1, Math.round(R * 1.6), 3);
   sp.outline(200, 228);
   sp.flush(r);
   r(x - 2, y - R, 2, 1, 214);
