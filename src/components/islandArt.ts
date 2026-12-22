@@ -8,8 +8,8 @@ import type { Paint } from './islandPixels';
 /** The art palette; painters add it to their colour list at index 200. */
 export const ART = [
   '#1e2a14', // 200 generic dark outline
-  '#2e6b1f', // 201 grass deep
-  '#3d8a25', // 202 grass dark
+  '#255c1a', // 201 grass deep
+  '#367d22', // 202 grass dark
   '#4fa02c', // 203 grass base
   '#64b534', // 204 grass light
   '#85cc45', // 205 grass lighter
@@ -19,12 +19,12 @@ export const ART = [
   '#dc9640', // 209 dirt base
   '#eeb25a', // 210 dirt light
   '#f6cc7c', // 211 dirt highlight
-  '#173f1f', // 212 leaf outline
-  '#1f5a26', // 213 leaf deep
-  '#2d7a2e', // 214 leaf body
-  '#3f9636', // 215 leaf mid
-  '#5fb240', // 216 leaf lit
-  '#8fcf55', // 217 leaf tip
+  '#0f2e16', // 212 leaf outline
+  '#174a1f', // 213 leaf deep
+  '#22652a', // 214 leaf body
+  '#348533', // 215 leaf mid
+  '#55a63b', // 216 leaf lit
+  '#86c94e', // 217 leaf tip
   '#3e2412', // 218 bark dark
   '#6b3f1f', // 219 bark
   '#965b2e', // 220 bark light
@@ -155,7 +155,7 @@ function grassBand(x: number, y: number) {
     0.3 * noise(x, y, 11, 2) +
     0.15 * noise(x, y, 5, 3) +
     dither(x, y) * 0.1;
-  return f < 0.36 ? 1 : f < 0.5 ? 2 : f < 0.64 ? 3 : 4;
+  return f < 0.4 ? 1 : f < 0.52 ? 2 : f < 0.65 ? 3 : 4;
 }
 
 /** Textured grass: patchy shades, blades, weeds, flowers and pebbles. */
@@ -359,6 +359,18 @@ function trunk(r: Paint, x: number, y: number, w: number, tall: number) {
     }
   }
   r(x - Math.floor(w / 2) - 5, y, w + 10, 1, 218);
+  // A knot, bark ridges and roots spreading over the grass.
+  const kx = x - 1,
+    ky = y - Math.round(tall * 0.55);
+  r(kx, ky, 3, 3, 218);
+  r(kx + 1, ky + 1, 1, 1, 220);
+  for (let j = 2; j < tall - 4; j += 4)
+    r(x + Math.floor(w / 2) - 2, y - tall + j, 1, 2, 218);
+  for (const d of [-1, 1]) {
+    const bx = x + d * (Math.floor(w / 2) + 2);
+    r(bx - (d < 0 ? 4 : 0), y - 2, 5, 3, 218);
+    r(bx - (d < 0 ? 3 : 0), y - 2, 3, 1, d < 0 ? 221 : 220);
+  }
 }
 
 /** A broad-leaved tree with an irregular crown. */
@@ -450,29 +462,46 @@ export function pine(r: Paint, x: number, y: number, size = 1, seed = 1) {
 
 /** A leafy crop in a tile: low leaves at first, a full head when ripe. */
 export function crop(r: Paint, x: number, y: number, stage: number, seed = 1) {
-  const sp = new Sprite();
-  const leaves = stage < 1 ? 2 : stage < 2 ? 4 : 6;
-  const reach = stage < 1 ? 3 : stage < 2 ? 5 : 7;
-  for (let k = 0; k < leaves; k++) {
-    const a = -Math.PI / 2 + (k / leaves) * Math.PI * 2 + h(seed + k) * 0.6;
-    const lx = x + Math.cos(a) * reach * 0.8,
-      ly = y - reach + Math.sin(a) * reach * 0.55;
-    const R = stage < 1 ? 2 : 3 + (stage > 1 ? 1 : 0);
-    for (let j = -R; j <= R; j++)
-      for (let i = -R; i <= R; i++) {
-        if (i * i + j * j * 1.6 > R * R) continue;
-        const l = (-i - j) / R + dither(lx + i, ly + j) * 0.4;
-        sp.set(lx + i, ly + j, l > 0.6 ? 265 : l > -0.4 ? 264 : 263);
+  const leaves = stage < 1 ? 2 : stage < 2 ? 4 : 5;
+  const len = stage < 1 ? 4 : stage < 2 ? 6 : 7;
+  // Back leaves first so the front ones overlap them.
+  const order = [...Array(leaves).keys()].map((k) => {
+    const a =
+      -Math.PI / 2 +
+      (k - (leaves - 1) / 2) * (stage < 1 ? 1.1 : 0.75) +
+      (h(seed + k) - 0.5) * 0.3;
+    return a;
+  });
+  order.sort((a, b) => Math.sin(a) - Math.sin(b));
+  for (const a of order) {
+    const sp = new Sprite();
+    const ca = Math.cos(a),
+      sa = Math.sin(a) * 0.8;
+    for (let t = 0; t <= len; t++) {
+      const wdt = Math.sin((t / len) * Math.PI) * (stage < 1 ? 1.6 : 2.6);
+      const cx = x + ca * t,
+        cy = y - 2 + sa * t;
+      for (let w = -wdt; w <= wdt; w += 0.5) {
+        const px = cx - sa * w,
+          py = cy + ca * w;
+        sp.set(px, py, w < 0 ? 265 : 264);
       }
+      if (t > 0 && t < len) sp.set(cx, cy, 263);
+    }
+    sp.outline(266, 263);
+    sp.flush(r);
   }
-  if (stage >= 2)
+  if (stage >= 2) {
+    const sp = new Sprite();
     for (let j = -3; j <= 3; j++)
-      for (let i = -3; i <= 3; i++)
-        if (i * i + j * j <= 9)
-          sp.set(x + i, y - reach - 1 + j, i + j < -1 ? 265 : 264);
-  for (let j = 0; j < reach; j++) sp.set(x, y - j, 263);
-  sp.outline(266, 263);
-  sp.flush(r);
+      for (let i = -4; i <= 4; i++)
+        if (i * i * 0.6 + j * j <= 9)
+          sp.set(x + i, y - 5 + j, i + j < -2 ? 265 : i + j > 2 ? 263 : 264);
+    sp.set(x - 1, y - 7, 265);
+    sp.set(x, y - 6, 263);
+    sp.outline(266, 263);
+    sp.flush(r);
+  }
 }
 
 // ---------------------------------------------------------------- buildings
@@ -495,22 +524,66 @@ export function farmhouse(r: Paint, x: number, y: number) {
     const inset = Math.round((1 - f) * 4);
     r(x - 6 + inset, v, W + 12 - inset * 2, 1, 231);
   }
-  for (let v = ridge + 1, row = 0; v < eave - 1; v += 5, row++) {
+  for (let v = ridge + 1, row = 0; v < eave - 1; v += 4, row++) {
     const f = (v - ridge) / (eave - ridge);
     const inset = Math.round((1 - f) * 4);
     const l = x - 5 + inset,
       wd = W + 10 - inset * 2;
-    for (let u = l - (row % 2) * 4; u < l + wd; u += 8) {
+    const [dark, body, lit] =
+      f < 0.35 ? [231, 232, 233] : f < 0.7 ? [231, 233, 234] : [232, 233, 234];
+    for (let u = l - (row % 2) * 3; u < l + wd; u += 6) {
       const a = Math.max(u, l),
-        b = Math.min(u + 8, l + wd);
+        b = Math.min(u + 6, l + wd);
       if (b - a < 2) continue;
-      const tone = h(u * 3.1 + row * 7.7) < 0.3 ? 232 : 233;
-      r(a, v, b - a, 4, tone);
-      r(a, v, Math.min(3, b - a), 1, f > 0.3 ? 234 : 233);
-      r(a, v + 4, b - a, 1, 231);
-      r(a, v, 1, 4, 231);
+      const worn = h(u * 3.1 + row * 7.7);
+      r(a, v, b - a, 4, worn < 0.18 ? dark : body);
+      // Rounded lower corners and a lit upper-left edge.
+      r(a, v + 3, 1, 1, dark);
+      r(b - 1, v + 3, 1, 1, dark);
+      r(a + 1, v, Math.min(3, b - a - 1), 1, lit);
+      r(a + 1, v + 1, 1, 1, lit);
+      r(b - 1, v, 1, 3, dark);
+      if (worn > 0.9) r(a + 2, v + 2, 2, 1, 214);
     }
+    r(l, v + 4, wd, 1, 231);
   }
+  // A front gable over the door: a board face with a round window under
+  // its own short roof slopes.
+  const gx = x + 54,
+    gw = 36,
+    gtop = ridge + 8,
+    mid = gx + gw / 2;
+  for (let v = gtop; v < eave + 2; v++) {
+    const f = (v - gtop) / (eave + 2 - gtop),
+      d = Math.round((gw / 2 + 4) * f);
+    r(mid - d - 2, v, d * 2 + 4, 1, 200);
+    // Slopes: five pixels of shingle on each side.
+    r(mid - d - 1, v, 6, 1, (v - gtop) % 4 === 3 ? 231 : 233);
+    r(mid + d - 4, v, 6, 1, (v - gtop) % 4 === 3 ? 231 : 232);
+    r(mid - d - 1, v, 1, 1, 234);
+    // Board face between them.
+    if (d > 6)
+      for (let u = mid - d + 5; u < mid + d - 4; u++)
+        r(u, v, 1, 1, (u - mid + 40) % 4 === 0 ? 235 : u < mid ? 238 : 237);
+  }
+  r(mid - 1, gtop - 2, 3, 3, 235);
+  // Round window.
+  const wy0 = gtop + 22;
+  for (let j = -5; j <= 5; j++)
+    for (let i = -5; i <= 5; i++) {
+      const d = Math.hypot(i, j);
+      if (d > 5.4) continue;
+      r(
+        mid + i,
+        wy0 + j,
+        1,
+        1,
+        d > 4.2 ? 235 : i === 0 || j === 0 ? 236 : i + j < -1 ? 249 : 248,
+      );
+    }
+  // Eave trim under the gable.
+  r(mid - gw / 2 - 4, eave - 1, gw + 8, 2, 236);
+  r(mid - gw / 2 - 4, eave - 1, gw + 8, 1, 238);
   // Ridge cap and barge boards.
   r(x - 2, ridge - 2, W + 4, 3, 235);
   r(x - 2, ridge - 2, W + 4, 1, 237);
@@ -550,6 +623,20 @@ export function farmhouse(r: Paint, x: number, y: number) {
     r(u, eave + 3, 2, y - eave - 3, 238);
     r(u + 5, eave + 3, 1, y - eave - 3, 235);
   }
+  // Round log ends stacked at both corners.
+  for (const u of [x - 3, x + W - 3])
+    for (let v = eave + 6; v < y - 4; v += 5) {
+      r(u, v, 6, 5, 235);
+      r(u + 1, v, 4, 5, 236);
+      r(u, v + 1, 6, 3, 236);
+      r(u + 1, v + 1, 4, 3, 238);
+      r(u + 2, v + 2, 2, 1, 237);
+    }
+  // Lantern beside the door.
+  r(x + 82, eave + 12, 1, 3, 235);
+  r(x + 80, eave + 15, 5, 7, 200);
+  r(x + 81, eave + 16, 3, 5, 245);
+  r(x + 81, eave + 16, 1, 2, 244);
   // Stone footing.
   for (let u = x; u < x + W; u += 6) {
     r(u, y - 3, 6, 3, 228);
@@ -585,14 +672,18 @@ export function farmhouse(r: Paint, x: number, y: number) {
   r(dx + 4, eave + 11, 8, 5, 248);
   r(dx + 4, eave + 11, 3, 2, 249);
   r(dx + 12, y - 20, 2, 2, 245);
-  // Woodpile against the left wall.
-  for (let k = 0; k < 3; k++)
-    for (let i = 0; i < 3 - (k === 2 ? 1 : 0); i++) {
-      const u = x - 14 + i * 5 + (k % 2) * 2,
-        v = y - 6 - k * 5;
-      r(u, v, 5, 5, 235);
-      r(u + 1, v + 1, 3, 3, 238);
-      r(u + 2, v + 2, 1, 1, 236);
+  // Woodpile against the left wall: round log ends with growth rings.
+  r(x - 17, y - 22, 18, 3, 235);
+  r(x - 17, y - 22, 18, 1, 237);
+  for (let k = 0; k < 4; k++)
+    for (let i = 0; i < 4 - (k === 3 ? 1 : 0); i++) {
+      const u = x - 16 + i * 4 + (k % 2) * 2,
+        v = y - 5 - k * 4;
+      r(u, v, 4, 4, 235);
+      r(u + 1, v, 2, 4, 236);
+      r(u, v + 1, 4, 2, 236);
+      r(u + 1, v + 1, 2, 2, 238);
+      r(u + 1, v + 1, 1, 1, 237);
     }
   // Porch deck seen from above, with an edge face and two steps.
   const px = x + 34,
@@ -609,6 +700,21 @@ export function farmhouse(r: Paint, x: number, y: number) {
     r(u, y - 1, 3, 15, 236);
     r(u, y - 1, 1, 15, 238);
   }
+  // Porch railing posts and a top rail on both sides of the steps.
+  for (const [a, b] of [
+    [px, dx - 3],
+    [dx + 18, px + pw],
+  ]) {
+    r(a, y - 7, b - a, 3, 235);
+    r(a, y - 7, b - a, 1, 238);
+    for (let u = a; u < b - 1; u += 6) {
+      r(u, y - 7, 3, 10, 235);
+      r(u, y - 7, 2, 9, 237);
+    }
+  }
+  // Doormat.
+  r(dx + 1, y + 1, 14, 5, 256);
+  r(dx + 2, y + 2, 12, 3, 255);
   r(dx - 2, y + 14, 20, 3, 237);
   r(dx - 2, y + 17, 20, 1, 235);
   r(dx - 4, y + 18, 24, 3, 236);
@@ -692,4 +798,101 @@ export function fence(r: Paint, x: number, y: number, len: number) {
     r(u, y - 13, 2, 13, 237);
     r(u + 1, y + 1, 7, 2, 227);
   }
+}
+
+// ---------------------------------------------------------------- props
+
+/** A wooden mailbox on a post, its top and front visible. */
+export function mailbox(r: Paint, x: number, y: number) {
+  shadow(r, x + 2, y + 1, 5, 2);
+  r(x - 1, y - 12, 3, 12, 235);
+  r(x - 1, y - 12, 1, 12, 237);
+  r(x - 6, y - 20, 13, 9, 200);
+  r(x - 5, y - 19, 11, 3, 237);
+  r(x - 5, y - 16, 11, 4, 236);
+  r(x - 5, y - 19, 4, 1, 238);
+  r(x + 2, y - 15, 3, 2, 235);
+  r(x + 6, y - 24, 1, 6, 200);
+  r(x + 7, y - 24, 3, 3, 255);
+}
+
+/** A storage chest with iron bands. */
+export function chest(r: Paint, x: number, y: number) {
+  shadow(r, x + 1, y + 1, 9, 2);
+  r(x - 9, y - 13, 18, 14, 200);
+  r(x - 8, y - 12, 16, 5, 237);
+  r(x - 8, y - 12, 16, 1, 238);
+  r(x - 8, y - 7, 16, 7, 236);
+  r(x - 8, y - 7, 16, 1, 235);
+  for (const u of [x - 6, x + 4]) {
+    r(u, y - 12, 2, 12, 228);
+    r(u, y - 12, 1, 12, 230);
+  }
+  r(x - 1, y - 8, 3, 3, 245);
+  r(x, y - 7, 1, 1, 235);
+}
+
+/** A barrel: hoops, staves and a lit top. */
+export function barrel(r: Paint, x: number, y: number) {
+  shadow(r, x + 1, y + 1, 7, 2);
+  r(x - 7, y - 16, 14, 17, 200);
+  r(x - 6, y - 15, 12, 4, 237);
+  r(x - 5, y - 14, 10, 2, 235);
+  for (let u = x - 6; u < x + 6; u++)
+    r(u, y - 11, 1, 11, u < x - 3 ? 238 : u < x + 2 ? 237 : 236);
+  for (let u = x - 6; u < x + 6; u += 3) r(u, y - 11, 1, 11, 235);
+  for (const v of [y - 9, y - 3]) {
+    r(x - 6, v, 12, 2, 228);
+    r(x - 6, v, 4, 1, 230);
+  }
+}
+
+/** A tree stump with rings, roots and a tuft of grass. */
+export function stump(r: Paint, x: number, y: number) {
+  shadow(r, x + 2, y + 1, 9, 3);
+  r(x - 8, y - 9, 16, 10, 218);
+  r(x - 7, y - 5, 14, 5, 219);
+  r(x - 7, y - 5, 4, 5, 220);
+  r(x - 7, y - 9, 14, 4, 221);
+  r(x - 5, y - 8, 10, 2, 238);
+  r(x - 3, y - 8, 6, 2, 237);
+  r(x - 1, y - 8, 2, 1, 236);
+  r(x - 10, y - 2, 4, 3, 218);
+  r(x + 6, y - 2, 4, 3, 218);
+  r(x - 10, y - 2, 3, 1, 220);
+}
+
+/** A grey boulder, lit on its top left. */
+export function rock(r: Paint, x: number, y: number, size = 1) {
+  const sp = new Sprite(),
+    R = 6 * size;
+  for (let j = -R; j <= R * 0.7; j++)
+    for (let i = -R * 1.3; i <= R * 1.3; i++) {
+      if ((i * i) / (R * R * 1.7) + (j * j) / (R * R) > 1) continue;
+      const l = (-i * 0.6 - j) / R + dither(x + i, y + j) * 0.3;
+      sp.set(x + i, y - R * 0.7 + j, l > 0.6 ? 230 : l > -0.2 ? 229 : 228);
+    }
+  shadow(r, x + 2, y + 1, Math.round(R * 1.4), 2);
+  sp.outline(200, 228);
+  sp.flush(r);
+  r(x - 2, y - R, 2, 1, 214);
+}
+
+/** A clay pot of flowers. */
+export function pot(r: Paint, x: number, y: number, flower = 246) {
+  r(x - 4, y - 7, 9, 8, 200);
+  r(x - 3, y - 6, 7, 6, 233);
+  r(x - 3, y - 6, 2, 6, 234);
+  r(x - 4, y - 7, 9, 2, 232);
+  for (const [i, j] of [
+    [-3, -10],
+    [0, -12],
+    [3, -10],
+    [-1, -9],
+    [2, -9],
+  ]) {
+    r(x + i, y + j, 2, 2, flower);
+    r(x + i, y + j, 1, 1, 244);
+  }
+  r(x - 2, y - 8, 5, 2, 214);
 }
