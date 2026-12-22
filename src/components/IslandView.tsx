@@ -75,9 +75,17 @@ import {
   binSpot,
 } from '@/lib/islandFarm';
 import { soil, plant, scarecrow, shippingBin, seedStand } from './islandCrops';
-import { meadow, dirt, roadside } from './islandGround';
+import {
+  dirt,
+  roadside,
+  lawn,
+  dirtEdges,
+  DIRT,
+  DIRT_LIGHT,
+} from './islandGround';
 import { paintLakes } from './islandWater';
-import { treeKind, treeSprites } from './islandTrees';
+import { TREE_BOX, treeKind, treeSprites } from './islandTrees';
+import { ART } from './islandArt';
 import { forageToday } from '@/lib/islandForage';
 import {
   zoneOf,
@@ -182,18 +190,27 @@ export function IslandView({
     prefs = s.style || {};
   const [ratio, aspect] = useState(16 / 9);
   const [lens, adjust] = useState(1);
+  const [boxWidth, measure] = useState(0);
+  // About a quarter wider than before, so more of the world is in view.
   const frameWidth =
-    ratio < 1
+    1.25 *
+    (ratio < 1
       ? Math.min(216, 250 * ratio)
       : Math.min(
           400,
           (innerHeight < 520 ? 130 : innerWidth <= 1100 ? 176 : 190) * ratio,
-        );
+        ));
+  const wanted = frameWidth * [0.84, 1, 1.25][prefs.view ?? 1] * lens;
+  // Pick a canvas width that the screen shows at a whole-number scale, so
+  // every world pixel becomes the same square block of screen pixels.
+  const device = boxWidth * (window.devicePixelRatio || 1);
   const view = cover
     ? 460
     : zoom
       ? mapSize(s)
-      : Math.round(frameWidth * [0.84, 1, 1.25][prefs.view ?? 1] * lens);
+      : device
+        ? Math.round(device / Math.max(1, Math.round(device / wanted)))
+        : Math.round(wanted);
   const useCount = useRef(useKey);
   const touches = useRef(new Map<number, Pt>());
   const pinch = useRef(0);
@@ -205,6 +222,7 @@ export function IslandView({
     const observe = new ResizeObserver(() => {
       if (parent.clientHeight)
         aspect(clamp(parent.clientWidth / parent.clientHeight, 0.38, 2.55));
+      measure(parent.clientWidth);
     });
     observe.observe(parent);
     function wheel(e: WheelEvent) {
@@ -274,6 +292,7 @@ export function IslandView({
       ctx = el.getContext('2d'),
       style = getComputedStyle(el);
     const pal = style.getPropertyValue('--island-colors').trim().split(/\s+/);
+    ART.forEach((colour, i) => (pal[200 + i] = colour));
     const own = (id: string) => cover || has(s, id);
     const map = s.map,
       sky = weather(s.day, s.climate),
@@ -415,8 +434,8 @@ export function IslandView({
       };
     const mist = mistCache.current.layer;
     const canopy = document.createElement('canvas');
-    canopy.width = 72;
-    canopy.height = 82;
+    canopy.width = TREE_BOX.w;
+    canopy.height = TREE_BOX.h;
     const leaves = canopy.getContext('2d');
     const sprite = document.createElement('canvas');
     sprite.width = 160;
@@ -484,18 +503,18 @@ export function IslandView({
         return;
       forest.push({ x: u, y: v, i });
     }
-    function crown(x: number, y: number, i: number) {
+    function crown(x: number, y: number, i: number, flat = false) {
       const load = winter ? coverAt(s, 3, zoneOf(x, y)) : 0;
-      oval(x, y + 1, 14, 3, 6);
       c.drawImage(
         treeSprite(
           treeKind(i),
           i,
           season.season,
           winter ? Math.max(0.34, Math.min(1, load / 10)) : 0,
+          flat,
         ),
-        Math.round(x) - 36,
-        Math.round(y) - 74,
+        Math.round(x) - TREE_BOX.x,
+        Math.round(y) - TREE_BOX.y,
       );
     }
     function rock(x: number, y: number, d: number) {
@@ -582,8 +601,8 @@ export function IslandView({
             b = y + (v - y) * d + (bend * (u - x)) / length;
           if (Math.abs(a - home.x) < 54 && b < home.y + 4 && b > home.y - 118)
             continue;
-          oval(a, b, 6, 4, 9);
-          oval(a, b, 5, 3, 10);
+          oval(a, b, 6, 4, DIRT);
+          oval(a, b, 5, 3, DIRT_LIGHT);
           if (i % 7 === 0) r(a - 4, b - 3, 2, 1, 3);
         }
       };
@@ -611,15 +630,19 @@ export function IslandView({
           r(x, top + offset + dy, 1, 20 - dy, n);
       }
       // Textured grass first, so everything else sits on top of it.
-      meadow(
+      lawn(
+        bg,
         r,
+        pal,
         (x, y) => {
           const [u, v] = edges(y);
-          if (x < u + 20 || x > v - 20 || y > bottom - 20) return false;
-          return y > top + northShore(x, left, right) + 20;
+          if (x < u + 15 || x > v - 15 || y > bottom - 15) return false;
+          return y > top + northShore(x, left, right) + 15;
         },
         [left, top, right, bottom],
         season.season,
+        bg.getTransform().e,
+        bg.getTransform().f,
       );
       paintLakes(r, oval, season.season, winter);
       // Woods grow in stands with open meadow between them, not evenly.
@@ -822,6 +845,14 @@ export function IslandView({
         (Math.abs(x - home.x) < 54 && y < home.y + 4 && y > home.y - 118) ||
         inField(x, y, 4);
       dirt(r, oval, road, skipHome);
+      dirtEdges(
+        bg,
+        pal,
+        [left, top, right, bottom],
+        season.season,
+        bg.getTransform().e,
+        bg.getTransform().f,
+      );
       roadside(r, road, skipHome);
       for (const j of [123, -190]) {
         const x = 36 + Math.sin((j + 259) / 57) * 27;
@@ -1181,7 +1212,7 @@ export function IslandView({
       if (own('north')) trail(266, -847, 113, -478);
       if (own('west')) trail(-902, 173, -555, 62);
       if (own('east')) trail(1427, 147, 1052, 80);
-      terrain(r, spots, own);
+      terrain(r, spots, own, season.season);
       sceneryDetails(r, 0, own);
       landscape(
         r,
@@ -2597,9 +2628,9 @@ export function IslandView({
           const eave = home.y - 1 + FARM.eave + 3;
           r(home.x - FARM.half, eave, FARM.half * 2 - 4, 2, 16);
           r(home.x - FARM.half, eave, FARM.half * 2 - 4, 1, 18);
-          r(home.x + 41, eave + 1, 2, home.y - eave - 6, 16);
-          r(home.x + 41, eave + 1, 1, home.y - eave - 6, 17);
-          r(home.x + 39, home.y - 6, 5, 2, 16);
+          r(home.x + FARM.half - 6, eave + 1, 2, home.y - eave - 6, 16);
+          r(home.x + FARM.half - 6, eave + 1, 1, home.y - eave - 6, 17);
+          r(home.x + FARM.half - 8, home.y - 6, 5, 2, 16);
         }
         if (own('trap')) {
           r(340, 254, 10, 8, 2);
@@ -2777,24 +2808,31 @@ export function IslandView({
         for (const a of forest) {
           if (
             !subjects.some(
-              (q) => q.y < a.y && a.y - q.y < 52 && Math.abs(a.x - q.x) < 29,
+              (q) => q.y < a.y && a.y - q.y < 72 && Math.abs(a.x - q.x) < 34,
             ) ||
             // Someone standing in front of this tree must stay in front of it.
-            (p.y >= a.y && p.y - a.y < 44 && Math.abs(a.x - p.x) < 26)
+            (p.y >= a.y && p.y - a.y < 44 && Math.abs(a.x - p.x) < 30)
           )
             continue;
-          if (Math.abs(a.x - p.x) < 28 && p.y < a.y && a.y - p.y < 53) {
+          if (Math.abs(a.x - p.x) < 32 && p.y < a.y && a.y - p.y < 72) {
             // Composite the whole crown once. Repeated translucent bands hide the sprite.
             leaves.setTransform(1, 0, 0, 1, 0, 0);
-            leaves.clearRect(0, 0, 72, 82);
-            leaves.translate(36 - Math.round(a.x), 68 - Math.round(a.y));
+            leaves.clearRect(0, 0, TREE_BOX.w, TREE_BOX.h);
+            leaves.translate(
+              TREE_BOX.x - Math.round(a.x),
+              TREE_BOX.y - Math.round(a.y),
+            );
             c = leaves;
-            crown(a.x, a.y, a.i);
+            crown(a.x, a.y, a.i, true);
             c = ctx;
             ctx.globalAlpha = 0.62;
-            ctx.drawImage(canopy, Math.round(a.x) - 36, Math.round(a.y) - 68);
+            ctx.drawImage(
+              canopy,
+              Math.round(a.x) - TREE_BOX.x,
+              Math.round(a.y) - TREE_BOX.y,
+            );
             ctx.globalAlpha = 1;
-          } else crown(a.x, a.y, a.i);
+          } else crown(a.x, a.y, a.i, true);
         }
         // Landmarks stay solid in front, and turn see-through over someone behind.
         for (const l of landmarks) {
@@ -2899,8 +2937,11 @@ export function IslandView({
             if (own('light')) lamps.push({ x: 154, y: 19 });
             if (own('house'))
               lamps.push(
-                { x: home.x + FARM.window.x, y: home.y - 32 },
-                { x: home.x + FARM.gableWindow.x, y: home.y - 80 },
+                { x: home.x + FARM.window.x, y: home.y + FARM.window.y },
+                {
+                  x: home.x + FARM.gableWindow.x,
+                  y: home.y + FARM.gableWindow.y,
+                },
               );
             if (own('path') || own('house'))
               for (let j = 0; j < 4; j++)

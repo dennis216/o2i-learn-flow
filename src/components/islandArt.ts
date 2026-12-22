@@ -34,7 +34,7 @@ export const ART = [
   '#277548', // 224 pine body
   '#3a9255', // 225 pine lit
   '#62b46a', // 226 pine tip
-  '#0b1f0a85', // 227 cast shadow (translucent)
+  '#0e2a0c66', // 227 cast shadow (translucent)
   '#6e7270', // 228 stone dark
   '#a3a8a2', // 229 stone
   '#d4d8cf', // 230 stone light
@@ -77,6 +77,73 @@ export const ART = [
   '#a8402c', // 267 door
   '#d45a3a', // 268 door light
   '#24521a', // 269 grass outline (overhang shadow)
+  // 270.. leaf ramps by season: outline, deep, body, mid, lit, tip.
+  '#163d1a',
+  '#1f5524',
+  '#2e7a2b',
+  '#47a03a',
+  '#73c24a',
+  '#a6dc6a', // 270 spring
+  '#3a1a0c',
+  '#7a3412',
+  '#b5541b',
+  '#dc7f2a',
+  '#f0a83e',
+  '#f8cf72', // 276 autumn
+  '#33100e',
+  '#6e1d18',
+  '#a32d22',
+  '#cc4a2e',
+  '#e8743d',
+  '#f5a35f', // 282 maple red
+  '#4a1f33',
+  '#94456a',
+  '#c86e93',
+  '#e596b2',
+  '#f5bfd0',
+  '#fde3ea', // 288 blossom
+  '#3b2a0c',
+  '#6e5016',
+  '#a37a22',
+  '#cfa333',
+  '#e8c75a',
+  '#f6e195', // 294 golden
+  '#7f97a6',
+  '#b8cbd6',
+  '#e6f0f5',
+  '#ffffff', // 300 snow
+  // 304.. ground grass by season: deep, dark, base, light, lighter, tip.
+  '#3d6e2c',
+  '#4b8434',
+  '#5c9a3d',
+  '#6fad48',
+  '#88c05a',
+  '#a8d478',
+  '#355f28',
+  '#427530',
+  '#518a38',
+  '#619c42',
+  '#7bb053',
+  '#9cc670',
+  '#6b5a1e',
+  '#83702a',
+  '#9c8634',
+  '#b39a40',
+  '#c8b055',
+  '#dcc674',
+  '#8fa9b8',
+  '#b3c7d2',
+  '#d0dfe6',
+  '#e3eef2',
+  '#f1f7f9',
+  '#ffffff',
+  // 328.. cliff rock: outline, deep, dark, body, light, lit.
+  '#3a2c26',
+  '#56423a',
+  '#715a4b',
+  '#8c7260',
+  '#a88c74',
+  '#c4a98c',
 ];
 
 const h = (n: number) =>
@@ -300,7 +367,19 @@ export function tilled(r: Paint, x: number, y: number, wet = false, size = 16) {
 }
 
 /** A cast shadow: a ragged ellipse of darker grass. */
+let castShadows = true;
+/** Paint without cast shadows, for redrawing a sprite over itself. */
+export function withoutShadows<T>(paint: () => T): T {
+  castShadows = false;
+  try {
+    return paint();
+  } finally {
+    castShadows = true;
+  }
+}
+
 export function shadow(r: Paint, x: number, y: number, rx: number, ry: number) {
+  if (!castShadows) return;
   for (let j = -ry; j <= ry; j++) {
     const d = rx * Math.sqrt(Math.max(0, 1 - (j * j) / (ry * ry)));
     for (let i = Math.round(-d); i <= Math.round(d); i++) {
@@ -936,4 +1015,122 @@ export function pot(r: Paint, x: number, y: number, flower = 246) {
     r(x + i, y + j, 1, 1, 244);
   }
   r(x - 2, y - 8, 5, 2, 214);
+}
+
+// ---------------------------------------------------------------- seasons
+
+/** Paint through a colour map, e.g. to turn summer leaves autumn red. */
+export const recolour =
+  (r: Paint, map: Record<number, number>): Paint =>
+  (x, y, w, hh, n) =>
+    r(x, y, w, hh, map[n] ?? n);
+
+const LEAF = [212, 213, 214, 215, 216, 217];
+const ramp = (start: number) =>
+  Object.fromEntries(LEAF.map((n, i) => [n, start + i]));
+export const LEAVES = {
+  spring: ramp(270),
+  summer: {} as Record<number, number>,
+  autumn: ramp(276),
+  red: ramp(282),
+  blossom: ramp(288),
+  golden: ramp(294),
+};
+
+/** A bare winter tree: a trunk forking into branches, snow along the tops. */
+export function bare(r: Paint, x: number, y: number, seed = 1, snow = 0) {
+  shadow(r, x + 10, y + 2, 20, 6);
+  trunk(r, x, y, 8, 22);
+  const branch = (
+    bx: number,
+    by: number,
+    a: number,
+    len: number,
+    w: number,
+  ) => {
+    let u = bx,
+      v = by;
+    for (let k = 0; k < len; k++) {
+      u += Math.cos(a);
+      v += Math.sin(a);
+      r(u - w / 2 - 1, v, w + 2, 1, 218);
+      r(u - w / 2, v, w, 1, k < len / 2 ? 220 : 219);
+      if (snow > 0 && Math.sin(a) < -0.3) r(u - w / 2, v - 1, w, 1, 303);
+      if (len > 8 && k === Math.floor(len * 0.6)) {
+        const side = h(seed + bx + k) > 0.5 ? 1 : -1;
+        branch(u, v, a + side * 0.7, Math.floor(len * 0.5), Math.max(1, w - 1));
+      }
+    }
+  };
+  const arms = [-2.2, -1.85, -1.55, -1.25, -0.95];
+  arms.forEach((a, k) =>
+    branch(
+      x,
+      y - 20,
+      a + (h(seed + k) - 0.5) * 0.3,
+      16 + Math.floor(h(seed * 3 + k) * 10),
+      3,
+    ),
+  );
+  if (snow > 0.5) for (let i = -10; i <= 10; i += 3) r(x + i, y + 2, 3, 1, 302);
+}
+
+/** Snow resting on a pine's tiers: lit caps along the upper left. */
+function pineSnow(r: Paint, x: number, y: number, size: number, snow: number) {
+  for (let t = 0; t < 5; t++) {
+    const base = y - Math.round((12 + t * 13) * size),
+      half = Math.round((23 - t * 3.6) * size);
+    const caps = Math.round(half * snow);
+    for (let i = -caps; i < caps * 0.6; i += 2) {
+      const v = base - 2 - Math.round((1 - Math.abs(i) / half) * 3);
+      r(x + i, v, 3, 2, i < 0 ? 303 : 302);
+      r(x + i, v + 2, 3, 1, 301);
+    }
+  }
+}
+
+export type Kind = 'oak' | 'maple' | 'blossom' | 'fruit' | 'pine';
+
+/**
+ * One tree for the world, its foot at (0, 0): six variants of each kind in
+ * size and crown shape, coloured for the season, with snow in winter.
+ */
+export function worldTree(
+  r: Paint,
+  kind: Kind,
+  variant: number,
+  season: number,
+  snow: number,
+) {
+  const size = 0.82 + h(variant * 7.3 + kind.length) * 0.22,
+    seed = variant * 17 + kind.length * 5 + 3;
+  if (kind === 'pine') {
+    pine(r, 0, 0, size * 1.05, seed);
+    if (season === 3 && snow > 0) pineSnow(r, 0, 0, size * 1.05, snow);
+    return;
+  }
+  if (season === 3) return bare(r, 0, 0, seed, snow);
+  const map =
+    kind === 'blossom' && season === 0
+      ? LEAVES.blossom
+      : kind === 'maple' && season === 2
+        ? LEAVES.red
+        : season === 2
+          ? LEAVES.autumn
+          : season === 0
+            ? LEAVES.spring
+            : kind === 'maple'
+              ? LEAVES.golden
+              : LEAVES.summer;
+  oak(recolour(r, map), 0, 0, size, seed);
+  if (kind === 'fruit' && season !== 0) {
+    const colour = season === 1 ? 255 : 245;
+    for (let k = 0; k < 7; k++) {
+      const u = Math.round((h(seed + k) - 0.5) * 36 * size),
+        v = -Math.round((26 + h(seed * 3 + k) * 26) * size);
+      r(u - 1, v - 1, 4, 4, 256);
+      r(u, v, 2, 2, colour);
+      r(u, v, 1, 1, 244);
+    }
+  }
 }

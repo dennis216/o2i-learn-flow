@@ -72,28 +72,19 @@ export function landscape(
 ) {
   const x = home.x,
     y = home.y;
-  for (let j = -42; j <= 42; j++) {
-    const h = Math.floor(Math.sqrt(1 - (j * j) / 1764) * 16);
-    r(x + j, y - h, 1, 2 * h, 7);
-    r(x + j, y - h + 3, 1, Math.max(0, 2 * h - 6), 10);
+  // A worn dirt yard in front of the porch.
+  for (let j = -50; j <= 50; j++) {
+    const h = Math.floor(Math.sqrt(1 - (j * j) / 2500) * 14);
+    r(x + j, y + 30 - h, 1, 2 * h, 68);
   }
-  // Stepping stones and a picket fence lead off the porch steps, which sit
-  // under the farmhouse door.
-  const s = x + 13;
-  for (let j = 0; j < 9; j++) {
-    r(s - 4 + (j % 2), y + 7 + j * 5, 9, 4, 2);
-    r(s - 3 + (j % 2), y + 7 + j * 5, 7, 3, 9);
-  }
-  for (const d of [-1, 1]) {
-    for (let k = 0; k < 4; k++) {
-      const a = s + d * (16 + k * 8);
-      r(a, y + 3, 3, 9, 1);
-      r(a, y + 3, 2, 7, 3);
-      r(a, y + 2, 3, 2, 9);
-      r(a - 3, y + 7, 8, 2, 2);
-    }
-    r(s + d * 25, y + 11, 4, 3, 5);
-    r(s + d * 25, y + 10, 2, 2, 25);
+  // Stepping stones lead off the porch steps, which sit under the door.
+  const s = x + 18;
+  for (let j = 0; j < 6; j++) {
+    const u = s - 5 + (j % 2) * 2,
+      v = y + 40 + j * 6;
+    r(u, v + 1, 10, 4, 228);
+    r(u, v, 10, 4, 229);
+    r(u + 1, v, 5, 1, 230);
   }
   if (!built) {
     for (const dx of [-31, 30]) {

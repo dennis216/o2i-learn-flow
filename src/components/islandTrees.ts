@@ -5,6 +5,8 @@
 // small sprite and reused, so a forest costs one image copy per tree.
 type Paint = (x: number, y: number, w: number, h: number, n: number) => void;
 
+import { worldTree, withoutShadows } from './islandArt.ts';
+
 export type TreeKind = 'oak' | 'maple' | 'blossom' | 'fruit' | 'pine';
 
 export const treeKind = (i: number): TreeKind =>
@@ -274,27 +276,40 @@ export function paintTree(
 }
 
 /** Sprites for each tree, rebuilt when the season's palette changes. */
+/** Tree sprites are this big, with the foot this far in from the corner. */
+export const TREE_BOX = { w: 112, h: 104, x: 50, y: 92 };
+
 export function treeSprites(pal: string[]) {
   const cache = new Map<string, HTMLCanvasElement>();
-  return (kind: TreeKind, variant: number, season: number, snow: number) => {
+  return (
+    kind: TreeKind,
+    variant: number,
+    season: number,
+    snow: number,
+    flat = false,
+  ) => {
     const level = season === 3 ? Math.min(3, Math.round(snow * 3)) : 0;
-    const key = `${kind}|${variant % 6}|${season}|${level}`;
+    const key = `${kind}|${variant % 6}|${season}|${level}|${flat}`;
     let sprite = cache.get(key);
     if (!sprite) {
       sprite = document.createElement('canvas');
-      sprite.width = 72;
-      sprite.height = 80;
+      sprite.width = TREE_BOX.w;
+      sprite.height = TREE_BOX.h;
       const g = sprite.getContext('2d')!;
       const paint: Paint = (x, y, w, h, n) => {
         g.fillStyle = pal[n];
         g.fillRect(
-          Math.round(x) + 36,
-          Math.round(y) + 74,
+          Math.round(x) + TREE_BOX.x,
+          Math.round(y) + TREE_BOX.y,
           Math.round(w),
           Math.round(h),
         );
       };
-      paintTree(paint, kind, variant % 6, season, level / 3);
+      if (flat)
+        withoutShadows(() =>
+          worldTree(paint, kind, variant % 6, season, level / 3),
+        );
+      else worldTree(paint, kind, variant % 6, season, level / 3);
       cache.set(key, sprite);
     }
     return sprite;

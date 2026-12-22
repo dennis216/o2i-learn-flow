@@ -717,8 +717,8 @@ body:has(.isle-cinema){overflow:hidden}
 }
 .isle-game,.isle-start{
  --isle-type:'Inter','Noto Sans SC','Microsoft YaHei',system-ui,sans-serif;
- --isle-season-0:#205445 #248061 #65ab5f #9ccd76 #bfe88e #39a58c;
- --isle-season-1:#21453e #1b6753 #48944b #89bf56 #abd562 #268678;
+ --isle-season-0:#3d6e2c #4b8434 #5c9a3d #6fad48 #88c05a #39a58c;
+ --isle-season-1:#355f28 #427530 #518a38 #619c42 #7bb053 #268678;
  --isle-season-2:#663d35 #a84b26 #d27b32 #d3a546 #e3c16c #b76725;
  --isle-season-3:#214856 #306375 #63979d #bed7de #e3f2f2 #327997;
  /* Ground only: grass tuft, grass tip, dirt, dirt light, dirt dark, meadow patch. */

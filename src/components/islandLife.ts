@@ -248,65 +248,47 @@ export function yard(
   }
   c.globalAlpha = 1;
   if (winter) {
-    const d = Math.min(5, Math.floor(snow * 0.1));
-    // Snow along both roof slopes, the ridge, the eave and the chimney cap.
-    const span = FARM.eave - FARM.peak;
-    for (let v = 0; v < span; v += 1) {
-      const outer = Math.round(11 + 36 * (v / span));
-      const g = Math.max(0, Math.round(34 * ((v / span - 0.1) / 0.9)));
-      if (v % 4 === 0 || v < d) {
-        const row = y + FARM.peak + v;
-        const cx = x - 2;
-        if (g <= 0) r(cx - outer, row, outer * 2, 1, 35);
-        else {
-          r(cx - outer, row, outer - g - 3, 1, v % 8 ? 34 : 35);
-          r(cx + g + 3, row, outer - g - 3, 1, v % 8 ? 34 : 33);
-        }
-      }
+    // Snow lies along each row of shingles, thicker toward the ridge.
+    const deep = Math.min(1, snow / 30);
+    for (let v = FARM.peak; v < FARM.eave - 1; v += 4) {
+      const f = (v - FARM.peak) / (FARM.eave - FARM.peak),
+        inset = Math.round((1 - f) * 4);
+      const l = x - FARM.half + 1 + inset,
+        w = FARM.half * 2 - 2 - inset * 2;
+      r(l, y + v, w, 2, 35);
+      if (deep > 0.4 || f < 0.5) r(l, y + v + 2, w, 1, 34);
     }
-    for (let i = -12; i <= 12; i++)
-      r(x - 2 + i, y + FARM.peak - 4, 1, 2 + Math.floor(n(i + 12) * 2), 35);
-    for (let i = -FARM.half; i <= FARM.half; i++) {
-      r(x - 2 + i, y + FARM.eave - 1 - (n(i + 40) > 0.6 ? 1 : 0), 1, 2, 35);
-      if (i % 7 === 0)
-        r(x - 2 + i, y + FARM.eave + 3, 1, 2 + Math.floor(n(i) * 3), 34);
-    }
+    for (let i = -FARM.half; i <= FARM.half; i += 3)
+      r(x + i, y + FARM.eave - 1 + (n(i + 40) > 0.6 ? 1 : 0), 3, 2, 35);
     r(smoke.x - 7, smoke.y - 1, 15, 3, 35);
-    r(x - 52, y - 53, 20, 2, 35);
   }
   // Windows: sky reflections by day, warm light after dusk.
   const lit = minute >= daylight(minute, season).dusk - 25;
-  for (const [wx, wy, w, h] of [
-    [FARM.window.x, FARM.window.y + 2, 10, 8],
-    [FARM.gableWindow.x, FARM.gableWindow.y + 2, 12, 8],
-  ]) {
-    const u = x + wx - w / 2,
-      v = y + wy;
+  for (const win of [FARM.window, FARM.gableWindow]) {
+    const u = x + win.x - win.w / 2,
+      v = y + win.y;
     if (lit) {
-      r(u, v, w, h, 47);
-      r(u, v + h / 2, w, h / 2, 12);
-      r(x + wx, v, 1, h, 2);
-      r(u, v + h / 2 - 1, w, 1, 2);
-    } else {
-      r(u + 1, v + 1, 2, 1, 35);
-      r(u + w - 3, v + h - 2, 2, 1, 32);
+      r(u, v, win.w, win.h, 47);
+      r(u, v + win.h / 2, win.w, win.h / 2, 12);
+      r(x + win.x, v, 1, win.h, 2);
+      r(u, v + Math.floor(win.h / 2) - 1, win.w, 1, 2);
     }
   }
-  // Flowers in the window box.
-  for (let i = 0; i < 4; i++)
+  // Flowers nodding in the window box.
+  for (let i = 0; i < 5; i++)
     r(
-      x + FARM.window.x - 6 + i * 4,
-      y + FARM.window.y + 11 + Math.sin(t + i) * 0.6,
+      x + FARM.window.x - 9 + i * 4,
+      y + FARM.window.y + 12 + Math.sin(t + i) * 0.6,
       2,
       2,
       winter ? 35 : [25, 12, 20, 34][season],
     );
   // The door stands open when someone is on the porch.
   if (near) {
-    const d = x + FARM.door;
-    r(d - 6, y + FARM.doorTop + 1, 13, 28, 40);
-    r(d - 6, y + FARM.doorTop + 1, 2, 27, 46);
-    r(d - 6, y - 11, 12, 1, 45);
+    const d = x + FARM.door - FARM.doorWidth / 2;
+    r(d, y + FARM.doorTop, FARM.doorWidth, FARM.doorHeight, 40);
+    r(d, y + FARM.doorTop, 3, FARM.doorHeight, 46);
+    r(d + 3, y + FARM.doorTop + FARM.doorHeight - 1, FARM.doorWidth - 3, 1, 45);
   }
 }
 export function firelight(r: Paint, c: Context, a: Air) {

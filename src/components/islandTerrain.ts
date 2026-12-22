@@ -1,76 +1,99 @@
-import { hills, elevation, stairs, brink } from '../lib/islandSeasons.ts';
+import { hills, stairs, brink } from '../lib/islandSeasons.ts';
+import { lawnBand } from './islandGround.ts';
 import type { Paint } from './islandPixels';
 import { outposts } from '@/lib/islandAtlas';
 import type { Spot } from '@/lib/island';
+
+const hash = (x: number, y: number) => {
+  const h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return h - Math.floor(h);
+};
+const ROCK = {
+  out: 328,
+  deep: 329,
+  dark: 330,
+  body: 331,
+  light: 332,
+  lit: 333,
+};
+const SHADOW = 227;
 
 export function terrain(
   r: Paint,
   spots: Record<string, Spot>,
   own: (id: string) => boolean,
+  season = 1,
 ) {
-  // Layered contours have a taller shaded rock face on the downhill side.
-  for (const [x, y, w, h] of hills) {
+  const grass = (k: number) => 304 + season * 6 + k;
+  // Each plateau: a grassy top that continues the meadow, an uneven rock
+  // face below its lip with vertical cracks, lit on the left and shaded on
+  // the right, an overhang shadow under the lip and a contact shadow where
+  // the face meets the ground. The lip follows brink(), so walking and the
+  // stairs match the picture.
+  for (const [k, [x, y, w]] of hills.entries()) {
     for (let i = -w; i <= w; i++) {
-      const u = i / w,
-        f = Math.sqrt(1 - u * u),
-        v = Math.round(y + Math.sin(i / 17) * 4 + Math.cos(i / 9) * 2),
-        height = Math.round(h * f);
-      r(x + i, v - height, 1, height * 2, 1);
-      r(x + i, v - height, 1, height * 2 - 2, 2);
-      r(
-        x + i,
-        v - height,
-        1,
-        height * 2 - 5,
-        Math.sin(i * 0.25) > 0.78 ? 2 : 3,
-      );
-      r(x + i, v - height, 1, height * 1.56, 27);
-      r(x + i, v - height, 1, height * 1.28, 4);
-      r(x + i, v - height, 1, height * 1.18, 6);
-      r(x + i, v - height + 1, 1, height, 7);
-      r(x + i, v - height + 2, 1, height * 0.82, 8);
-      if (i % 9 === 0) r(x + i, v - 5, 3, 2, 7);
-      if (i % 11 === 0 && height > 15) r(x + i, v + height * 0.5, 3, 2, 9);
-    }
-    // An ascending footpath, a rock-lined crest, and a pair of trail posts.
-    for (let k = -w; k <= w; k++) {
-      const u = x + k,
-        b = y + Math.sin(k * 0.09) * h * 0.13;
-      const v = b - elevation(u, b);
-      r(u, v - 2, 1, 6, 9);
-      r(u, v - 2, 1, 4, 10);
-      if (k % 9 === 0) r(u, v + 1, 2, 1, 3);
-      if (k % 14 === 0) {
-        r(u - 1, v + 6, 4, 2, 6);
-        r(u, v + 5, 2, 1, 7);
+      const u = x + i,
+        { lip, foot } = brink(k, u),
+        top = Math.round(foot - ((foot - lip) / 0.82) * 2);
+      const l = Math.round(lip),
+        f = Math.round(foot + (hash(i, k) - 0.5) * 2);
+      const side = i / w;
+      // Top: the meadow's shades, one step lighter, a darker contour line.
+      for (let v = top; v < l; v++) {
+        const band = lawnBand(u, v);
+        r(u, v, 1, 1, grass(Math.min(5, band + (v - top < 2 ? 0 : 1))));
+      }
+      r(u, top, 1, 1, grass(0));
+      // Face.
+      const lean = side < -0.35 ? 1 : side > 0.35 ? -1 : 0;
+      for (let v = l; v <= f; v++) {
+        const depth = (v - l) / Math.max(1, f - l);
+        let c = lean > 0 ? ROCK.light : lean < 0 ? ROCK.dark : ROCK.body;
+        if (depth > 0.75) c = lean > 0 ? ROCK.body : ROCK.dark;
+        // Vertical cracks and the odd ledge.
+        if ((i + k * 7 + 400) % 7 === 0 && hash(i, v >> 2) > 0.3) c = ROCK.deep;
+        else if ((i + k * 7 + 400) % 7 === 1 && depth < 0.8)
+          c = lean < 0 ? ROCK.body : ROCK.lit;
+        if (hash(i >> 2, v) < 0.04) c = ROCK.lit;
+        r(u, v, 1, 1, c);
+      }
+      // Under the lip the overhang throws a shadow; a lit edge on the lip.
+      r(u, l, 1, 2, ROCK.deep);
+      r(u, l - 1, 1, 1, grass(5));
+      if (hash(i, k + 3) < 0.35)
+        r(u, l, 1, 1 + Math.floor(hash(k, i) * 3), grass(2));
+      // The foot: a dark line and a soft contact shadow on the ground.
+      r(u, f, 1, 1, ROCK.out);
+      r(u, f + 1, 1, 3, SHADOW);
+      if (hash(i * 3, k) < 0.04) {
+        r(u, f - 1, 3, 2, 229);
+        r(u, f - 1, 2, 1, 230);
       }
     }
+    // Ends of the face taper into the ground instead of floating.
     for (const d of [-1, 1]) {
-      const u = x + d * w * 0.64,
-        v = y + 5 - elevation(u, y + 5);
-      r(u - 1, v - 11, 3, 12, 2);
-      r(u - 1, v - 11, 2, 10, 3);
-      r(u - 3, v - 9, 7, 3, 15);
-      r(u - 3, v - 8, 7, 1, 20);
+      const u = x + d * w,
+        { foot } = brink(k, u - d * 2);
+      r(u - (d < 0 ? 3 : 0), Math.round(foot) - 2, 4, 3, SHADOW);
     }
   }
-  // Stone steps cut into each front face: the only way on or off a plateau.
+  // Stone steps set into each face: treads lit on top, risers in shade,
+  // rock cheeks either side, and a worn patch of dirt at the bottom.
   for (const [k, st] of stairs.entries()) {
     const { lip, foot } = brink(k, st.x),
       top = Math.round(lip) - 3,
       base = Math.round(foot) + 2;
-    r(st.x - 9, top, 19, base - top + 1, 1);
-    for (let y = top; y < base; y += 4) {
-      r(st.x - 7, y, 15, 4, 16);
-      r(st.x - 7, y, 15, 2, 18);
-      r(st.x - 7, y + 2, 15, 1, 17);
-      r(st.x - 6, y, 2, 1, 15);
+    r(st.x - 9, top, 19, base - top + 2, ROCK.out);
+    for (let v = top; v < base; v += 4) {
+      r(st.x - 7, v, 15, 2, 230);
+      r(st.x - 7, v, 4, 1, 230);
+      r(st.x - 7, v + 2, 15, 2, 228);
+      r(st.x - 7, v + 3, 15, 1, ROCK.deep);
     }
-    r(st.x - 9, top, 2, base - top, 2);
-    r(st.x + 8, top, 2, base - top, 2);
-    r(st.x - 9, top, 2, 1, 3);
-    r(st.x + 8, top, 2, 1, 3);
-    r(st.x - 10, base, 21, 2, 9);
+    r(st.x - 9, top, 2, base - top, ROCK.light);
+    r(st.x + 8, top, 2, base - top, ROCK.dark);
+    r(st.x - 8, base + 1, 17, 3, 68);
+    r(st.x - 8, base + 1, 17, 1, 70);
   }
   for (const [i, k] of outposts.entries()) {
     const { x, y } = spots[k],

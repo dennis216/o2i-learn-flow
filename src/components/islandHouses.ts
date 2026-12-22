@@ -1,6 +1,7 @@
 // Island houses in a three-quarter view: big tiled roofs seen from above
 // with a shaded side slope, board walls with corner posts, deep window and
 // door frames, stone foundations and a soft shadow on the ground.
+import { farmhouse as obliqueFarmhouse } from './islandArt.ts';
 import type { Paint } from './islandPixels';
 
 const grain = (i: number) => ((i * 7919) % 97) / 97;
@@ -290,12 +291,13 @@ export function cabin(
   flag = false,
 ) {
   if (kind === 'home') {
-    farmhouse(r, x, y, colour);
+    void colour;
+    obliqueFarmhouse(r, x - 52, y);
     if (flag) {
-      r(x - 44, y - 92, 2, 40, 1);
-      r(x - 42, y - 92, 16, 10, 1);
-      r(x - 42, y - 91, 15, 8, 11);
-      r(x - 42, y - 91, 15, 2, 14);
+      r(x - 50, y - 110, 2, 30, 1);
+      r(x - 48, y - 110, 16, 10, 1);
+      r(x - 48, y - 109, 15, 8, 11);
+      r(x - 48, y - 109, 15, 2, 14);
     }
     return;
   }
@@ -591,14 +593,18 @@ export function farmhouse(r: Paint, x: number, y: number, colour = 19) {
  * smoke, lit windows, snow and holiday trim line up with the sprite.
  */
 export const FARM = {
-  door: 13,
-  doorTop: -39,
-  window: { x: -15, y: -44 },
-  gableWindow: { x: -2, y: -84 },
-  chimney: { x: 24, y: -118 },
-  peak: -106,
-  eave: -56,
-  half: 48,
-  left: -52,
-  right: 47,
+  // Relative to the house's centre and the foot of its front wall.
+  door: 18,
+  doorTop: -26,
+  doorWidth: 16,
+  doorHeight: 23,
+  window: { x: -26, y: -25, w: 20, h: 15 },
+  gableWindow: { x: 20, y: -56, w: 8, h: 8 },
+  chimney: { x: 28, y: -101 },
+  peak: -82,
+  eave: -34,
+  half: 58,
+  left: -58,
+  right: 58,
+  porch: 35,
 };
