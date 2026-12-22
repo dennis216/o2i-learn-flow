@@ -44,7 +44,7 @@ const h = (n: number) =>
   Math.abs(Math.sin(n * 12.9898 + 78.233) * 43758.5453) % 1;
 const h2 = (x: number, y: number) => h(x * 0.73 + y * 157.31);
 
-/** Lush grass: a bright base, soft lighter and darker patches, tufts. */
+/** Clean grass: a flat base, a few big soft patches, crisp tufts. */
 export function grass(
   r: Paint,
   x0: number,
@@ -53,49 +53,46 @@ export function grass(
   hgt: number,
 ) {
   r(x0, y0, w, hgt, G.base);
-  for (let y = y0; y < y0 + hgt; y += 2)
-    for (let x = x0; x < x0 + w; x += 2) {
+  // Big lighter meadow patches with a clean edge.
+  for (let y = y0; y < y0 + hgt; y += 4)
+    for (let x = x0; x < x0 + w; x += 4) {
       const f =
-        Math.sin(x * 0.045 + Math.sin(y * 0.03) * 2) +
-        Math.sin(y * 0.05 + x * 0.012) +
-        (h2(x, y) - 0.5) * 0.6;
-      if (f > 0.85) r(x, y, 2, 2, G.light);
-      else if (f < -1) r(x, y, 2, 2, G.dark);
+        Math.sin(x * 0.03 + Math.sin(y * 0.025) * 2) +
+        Math.sin(y * 0.04 + x * 0.01);
+      if (f > 0.9) r(x, y, 4, 4, G.light);
+      else if (f < -1.15) r(x, y, 4, 4, G.dark);
     }
-  for (let y = y0 + 2; y < y0 + hgt; y += 3)
-    for (let x = x0 + ((y * 7) % 5); x < x0 + w; x += 5) {
-      const k = h2(x, y);
-      if (k > 0.3) continue;
-      const u = x + Math.floor(h2(y, x) * 5) - 2;
-      r(u, y, 1, 3, G.deep);
-      r(u + 2, y, 1, 3, G.deep);
-      r(u + 1, y - 1, 1, 4, G.dark);
-      r(u + 1, y - 1, 1, 1, G.tip);
-      if (k < 0.12) r(u, y, 1, 1, G.light);
+  // Crisp tufts on a loose grid: a dark V with a lit centre blade.
+  for (let y = y0 + 6; y < y0 + hgt; y += 11)
+    for (let x = x0 + ((y * 5) % 13); x < x0 + w; x += 13) {
+      if (h2(x, y) > 0.55) continue;
+      const u = x + Math.floor(h2(y, x) * 6),
+        v = y + Math.floor(h2(x + 3, y) * 5);
+      r(u, v, 1, 3, G.deep);
+      r(u + 4, v, 1, 3, G.deep);
+      r(u + 1, v + 1, 1, 3, G.deep);
+      r(u + 3, v + 1, 1, 3, G.deep);
+      r(u + 2, v - 1, 1, 5, G.dark);
+      r(u + 2, v - 1, 1, 1, G.tip);
     }
 }
 
-/** Open dirt: warm orange with a dark rim, ruts, pebbles and grass edges. */
+/** Open dirt: flat warm orange, a dark rim, a few clean pebbles. */
 export function dirt(r: Paint, x: number, y: number, w: number, hgt: number) {
-  r(x - 1, y - 1, w + 2, hgt + 2, D.rim);
+  r(x - 2, y - 1, w + 4, hgt + 3, D.rim);
   r(x, y, w, hgt, D.base);
-  r(x, y, w, 2, D.dark);
-  for (let i = 0; i < (w * hgt) / 16; i++) {
-    const u = x + Math.floor(h(i + x) * w),
-      v = y + 2 + Math.floor(h(i * 3 + y) * (hgt - 2));
-    r(u, v, 2, 1, h(i) > 0.55 ? D.dark : D.light);
-  }
-  for (let i = 0; i < (w * hgt) / 140; i++) {
-    const u = x + 2 + Math.floor(h(i * 7 + y) * (w - 5)),
-      v = y + 3 + Math.floor(h(i * 5 + x) * (hgt - 6));
-    r(u, v, 3, 2, STONE[0]);
-    r(u, v, 2, 1, STONE[1]);
-    r(u, v + 2, 3, 1, D.dark);
-  }
-  for (let u = x; u < x + w; u += 3) {
-    if (h(u) > 0.45) r(u, y - 1, 2, 2 + Math.floor(h(u * 3) * 2), G.dark);
-    if (h(u + 9) > 0.5)
-      r(u, y + hgt - 2, 2, 2 + Math.floor(h(u * 5) * 2), G.dark);
+  r(x, y, w, 3, D.dark);
+  for (let i = 0; i < (w * hgt) / 260; i++) {
+    const u = x + 3 + Math.floor(h(i * 7 + y) * (w - 8)),
+      v = y + 5 + Math.floor(h(i * 5 + x) * (hgt - 9));
+    if (h(i * 11) > 0.5) {
+      r(u, v, 4, 3, D.rim);
+      r(u, v, 4, 2, STONE[0]);
+      r(u, v, 2, 1, STONE[1]);
+    } else {
+      r(u, v, 3, 1, D.light);
+      r(u + 1, v + 1, 3, 1, D.dark);
+    }
   }
 }
 
@@ -107,35 +104,28 @@ export function shadow(r: Paint, x: number, y: number, rx: number, ry: number) {
   }
 }
 
-/** One round lobe of leaves: outline, deep shade, body and lit clusters. */
+/** One round lobe of leaves in clean bands: outline, shade, body, light. */
 function lobe(r: Paint, cx: number, cy: number, rad: number, seed: number) {
-  for (let j = -rad - 1; j <= rad + 1; j++) {
-    const d = Math.round(Math.sqrt(Math.max(0, (rad + 1) ** 2 - j * j)));
-    r(cx - d, cy + j, d * 2 + 1, 1, O);
-  }
-  for (let j = -rad; j <= rad; j++) {
-    const d = Math.round(Math.sqrt(Math.max(0, rad * rad - j * j)));
-    for (let i = -d; i <= d; i++) {
-      const l = (-i - j * 1.3) / rad + (h2(cx + i, cy + j + seed) - 0.5) * 0.5;
-      r(
-        cx + i,
-        cy + j,
-        1,
-        1,
-        l > 0.95 ? L.lit : l > 0.15 ? L.mid : l > -0.75 ? L.body : L.deep,
-      );
+  const disc = (ox: number, oy: number, rr: number, c: number) => {
+    for (let j = -rr; j <= rr; j++) {
+      const d = Math.round(Math.sqrt(Math.max(0, rr * rr - j * j)));
+      r(cx + ox - d, cy + oy + j, d * 2 + 1, 1, c);
     }
-  }
-  for (let k = 0; k < rad * 1.8; k++) {
-    const a = h(seed + k) * Math.PI * 2,
-      d = rad * (0.25 + 0.6 * h(seed * 3 + k));
+  };
+  disc(0, 0, rad + 1, O);
+  disc(0, 0, rad, L.deep);
+  disc(-1, -1, rad - 1, L.body);
+  disc(-2, -2, Math.round(rad * 0.7), L.mid);
+  disc(-3, -4, Math.round(rad * 0.35), L.lit);
+  // A few distinct leaf clusters: a lit cap with a shadow under it.
+  for (let k = 0; k < 3; k++) {
+    const a = Math.PI * (1.05 + h(seed + k) * 0.9),
+      d = rad * 0.55;
     const u = Math.round(cx + Math.cos(a) * d),
       v = Math.round(cy + Math.sin(a) * d);
-    const sunny = -Math.cos(a) - Math.sin(a) * 1.3 > 0;
-    r(u - 1, v, 3, 1, sunny ? L.tip : L.mid);
-    r(u - 2, v + 1, 1, 1, sunny ? L.lit : L.body);
-    r(u + 2, v + 1, 1, 1, sunny ? L.lit : L.body);
-    r(u - 1, v + 1, 3, 1, sunny ? L.mid : L.deep);
+    r(u - 2, v, 5, 1, L.tip);
+    r(u - 3, v + 1, 7, 1, L.lit);
+    r(u - 2, v + 2, 5, 1, L.body);
   }
 }
 
@@ -180,9 +170,10 @@ export function oak(r: Paint, x: number, y: number, size = 1, seed = 1) {
     );
 }
 
-/** A tall pine: tiers of drooping boughs, each with a dark underside. */
+/** A tall pine: clean tiers, lit on the left, dark on the right. */
 export function pine(r: Paint, x: number, y: number, size = 1, seed = 1) {
   const s = size;
+  void seed;
   shadow(r, x + 4, y + 1, Math.round(15 * s), Math.round(4 * s));
   const tt = Math.round(14 * s);
   r(x - 3, y - tt, 7, tt + 1, O);
@@ -194,36 +185,19 @@ export function pine(r: Paint, x: number, y: number, size = 1, seed = 1) {
       half = Math.round((20 - t * 3) * s),
       tall = Math.round(17 * s);
     for (let v = 0; v < tall; v++) {
-      const f = v / tall,
-        d = Math.round(half * f) + 1,
+      const d = Math.round((half * v) / tall) + 1,
         row = base - tall + v;
       r(x - d - 1, row, d * 2 + 3, 1, O);
-      for (let i = -d; i <= d; i++) {
-        const l =
-          -i / Math.max(1, d) +
-          (1 - f) * 0.7 +
-          (h2(x + i, row + seed) - 0.5) * 0.5;
-        r(
-          x + i,
-          row,
-          1,
-          1,
-          v > tall - 3 ? P.deep : l > 0.85 ? P.lit : l > -0.1 ? P.body : P.deep,
-        );
-      }
+      r(x - d, row, d * 2 + 1, 1, P.body);
+      r(x - d, row, Math.ceil(d * 0.6), 1, P.lit);
+      r(x + Math.floor(d * 0.45), row, Math.ceil(d * 0.55) + 1, 1, P.deep);
     }
-    for (let i = -half; i <= half; i += 4) {
-      r(x + i, base, 2, 2, O);
-      r(x + i, base - 1, 2, 1, P.deep);
+    // Drooping scalloped hem, dark underneath.
+    for (let i = -half; i <= half - 2; i += 5) {
+      r(x + i, base - 2, 4, 2, i < 0 ? P.body : P.deep);
+      r(x + i, base, 4, 1, O);
     }
-    for (let k = 0; k < 5; k++)
-      r(
-        x - half / 2 + Math.floor(h(seed + t * 9 + k) * half * 0.7),
-        base - tall / 2 + k * 2,
-        3,
-        1,
-        k % 2 ? P.tip : P.lit,
-      );
+    r(x - Math.round(half * 0.6), base - Math.round(tall * 0.55), 3, 1, P.tip);
   }
 }
 
