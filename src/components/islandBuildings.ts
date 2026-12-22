@@ -1,3 +1,4 @@
+import { DEPTH, disc, hash, revolve } from './islandSolid.ts';
 // Detailed village buildings: shingled roofs, planked walls with grain,
 // framed windows, stone footings and soft shadows.
 type Paint = (x: number, y: number, w: number, h: number, n: number) => void;
@@ -175,6 +176,12 @@ export function kiln(r: Paint, x: number, y: number, t: number, lit: boolean) {
 }
 
 /** A stone well with a shingled hood, crank and bucket. */
+/**
+ * The courtyard well in the island's oblique projection: a round stone
+ * shaft whose coped rim and dark water show from above, two timber posts,
+ * a windlass with rope and bucket, and a small roof whose front slope is
+ * seen from above. (x, y) is the centre of the shaft on the ground.
+ */
 export function well(
   r: Paint,
   x: number,
@@ -182,42 +189,106 @@ export function well(
   bucket: boolean,
   t: number,
 ) {
-  r(x - 15, y - 1, 30, 4, 5);
-  // Round stone wall.
-  r(x - 13, y - 12, 26, 13, 1);
-  r(x - 12, y - 11, 24, 11, 17);
-  for (let j = 0; j < 3; j++)
-    for (let i = 0; i < 4; i++) {
-      const u = x - 12 + i * 6 + (j % 2) * 3,
-        v = y - 11 + j * 4;
-      r(u, v, 5, 3, (i + j) % 2 ? 18 : 17);
-      r(u, v, 5, 1, 15);
-    }
-  r(x - 13, y - 14, 26, 3, 16);
-  r(x - 11, y - 14, 22, 1, 0);
-  r(x - 10, y - 13, 20, 1, 11);
-  // Posts, crank and rope.
-  for (const u of [x - 12, x + 10]) {
-    r(u, y - 33, 3, 21, 1);
-    r(u + 1, y - 32, 1, 19, 3);
+  const R = 11,
+    H = 10,
+    STONE = [352, 353, 354, 355, 356],
+    WOOD = [369, 370, 371, 237, 238],
+    ROOF = [342, 343, 344, 345, 346];
+  // Shadow to the lower right and a contact ring.
+  for (let k = 0; k < 14; k += 2)
+    r(
+      x - R + 5 + k,
+      Math.round(y + R * DEPTH - 1 + k * 0.3),
+      R * 2 - k,
+      2,
+      227,
+    );
+  // Shaft: fieldstone courses following the curve.
+  revolve(
+    r,
+    x,
+    y,
+    0,
+    H,
+    () => R,
+    (u, z, l, phi) => {
+      const row = Math.floor(z / 3.4),
+        f = phi / 0.42 + (row % 2) * 0.5;
+      if (z % 3.4 < 0.8 || Math.abs(f - Math.round(f)) < 0.09) return STONE[1];
+      if (z < 2.5 && hash(Math.floor(f), 3) < 0.4) return l > 1 ? 216 : 215;
+      return STONE[
+        Math.max(
+          1,
+          Math.min(4, l + 1 - (hash(Math.floor(f), row) < 0.2 ? 1 : 0)),
+        )
+      ];
+    },
+    STONE[0],
+  );
+  // Coping ring and the water below it.
+  disc(r, x, y, H, R, (u, v) => {
+    const d = Math.hypot(u + 0.5, (v + 0.5) / DEPTH);
+    if (d > R - 3.2)
+      return Math.floor(Math.atan2(v, u) * 2.6) % 2 ? STONE[3] : STONE[4];
+    if (d > R - 4.2) return STONE[0];
+    // Looking down the shaft: the far wall lit, then dark water.
+    if (v < -1) return STONE[1];
+    return v === 0 && u > -3 && u < 1 ? 340 : 339;
+  });
+  // Back post, windlass, front post.
+  const top = H + 26,
+    beam = H + 18;
+  for (const s of [-1, 1]) {
+    const u = x + s * (R - 1) - (s > 0 ? 2 : 0);
+    r(u - 1, y - top, 4, top - H + 2, WOOD[0]);
+    r(u, y - top, 2, top - H + 1, s < 0 ? WOOD[3] : WOOD[1]);
+    r(u, y - top, 1, top - H + 1, s < 0 ? WOOD[4] : WOOD[2]);
   }
-  r(x - 10, y - 26, 20, 2, 2);
-  r(x + 12, y - 27, 5, 2, 1);
-  r(x + 15, y - 27, 2, 5, 18);
-  const sway = Math.round(Math.sin(t * 1.3));
-  r(x, y - 24, 1, 6, 15);
+  // The windlass: a log with lit top and dark underside, and a crank.
+  r(x - R + 2, y - beam - 2, R * 2 - 4, 4, WOOD[0]);
+  r(x - R + 2, y - beam - 1, R * 2 - 4, 1, WOOD[3]);
+  r(x - R + 2, y - beam, R * 2 - 4, 1, WOOD[2]);
+  r(x + R + 1, y - beam - 1, 3, 1, 357);
+  r(x + R + 3, y - beam - 1, 1, 4, 357);
+  r(x + R + 2, y - beam + 3, 3, 1, WOOD[2]);
+  // Rope and bucket over the water.
+  const sway = Math.round(Math.sin(t * 1.3) * 0.6);
+  r(x + sway, y - beam + 2, 1, 8, 238);
   if (bucket) {
-    r(x - 3 + sway, y - 19, 7, 6, 1);
-    r(x - 2 + sway, y - 18, 5, 4, 27);
-    r(x - 2 + sway, y - 18, 5, 1, 18);
+    const by = y - beam + 10;
+    r(x - 3 + sway, by, 7, 6, WOOD[0]);
+    r(x - 2 + sway, by + 1, 5, 4, WOOD[2]);
+    r(x - 2 + sway, by + 1, 2, 4, WOOD[3]);
+    r(x - 3 + sway, by + 2, 7, 1, 358);
+    r(x - 2 + sway, by, 5, 1, 339);
   }
-  // Little gable roof.
-  for (let j = 0; j < 6; j++) {
-    const half = 6 + j * 2.4;
-    r(x - half - 1, y - 43 + j * 2, half * 2 + 2, 3, 1);
-    r(x - half, y - 43 + j * 2, half * 2, 2, j % 2 ? 19 : 20);
+  // Roof: the ridge runs across; the front slope is seen from above, the
+  // fascia gives it thickness, and it shades the posts below.
+  const ridge = y - top - 9,
+    eave = y - top + 2;
+  // Shingle rows: staggered rounded tabs, each with a shaded lower lip;
+  // lit toward the upper left, darker toward the eave.
+  for (let v = ridge; v < eave; v++) {
+    const k = v - ridge,
+      row = Math.floor(k / 3),
+      lip = k % 3 === 2;
+    for (let u = x - R - 5; u < x + R + 5; u++) {
+      const tab = (u - x + 40 + (row % 2) * 2) % 4,
+        lit = u < x - 3 + row;
+      let n = lit ? ROOF[3] : ROOF[2];
+      if (lip) n = tab === 0 ? ROOF[0] : ROOF[1];
+      else if (tab === 0 && k % 3 === 1) n = ROOF[1];
+      if (row === 0 && !lip && lit) n = ROOF[4];
+      r(u, v, 1, 1, n);
+    }
   }
-  r(x - 2, y - 45, 4, 2, 1);
+  r(x - R - 5, ridge - 2, R * 2 + 10, 2, ROOF[0]);
+  r(x - R - 4, ridge - 2, R * 2 + 6, 1, ROOF[4]);
+  r(x - R - 6, ridge - 1, 1, eave - ridge + 1, ROOF[0]);
+  r(x + R + 5, ridge - 1, 1, eave - ridge + 1, ROOF[0]);
+  r(x - R - 6, eave, R * 2 + 12, 2, WOOD[0]);
+  r(x - R - 5, eave, R * 2 + 10, 1, WOOD[2]);
+  r(x - R + 1, eave + 2, R * 2 - 2, 2, 227);
 }
 
 /** The camp: a striped canvas tent, log benches and a pot on a tripod. */

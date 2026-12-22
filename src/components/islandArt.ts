@@ -153,6 +153,43 @@ export const ART = [
   '#285a6c',
   '#c4e2d8',
   '#e6f2ea',
+  // 342.. weathered brick red: outline, dark, body, light, lit.
+  '#3e1d1a',
+  '#6a2e27',
+  '#8e4234',
+  '#ad5a43',
+  '#c47657',
+  // 347.. warm whitewash: outline, dark, body, light, lit.
+  '#5d5248',
+  '#a49684',
+  '#cfc3ad',
+  '#e6dcc6',
+  '#f3ecdb',
+  // 352.. dressed grey-brown stone: outline, dark, body, light, lit.
+  '#3b3530',
+  '#5e5650',
+  '#7f766c',
+  '#a0968a',
+  '#bdb3a5',
+  // 357.. iron: outline, dark, body, light.
+  '#24272a',
+  '#3c4348',
+  '#5a6469',
+  '#7d898c',
+  // 361.. lantern glass: dark, body, sheen; lamp glow, lamp core.
+  '#2e4a52',
+  '#5d8590',
+  '#9cc2c4',
+  '#ffd98a',
+  '#fff6d8',
+  // 366.. copper patina: dark, body, light.
+  '#2f4d45',
+  '#4f7465',
+  '#739a83',
+  // 369.. weathered timber: dark, body, light.
+  '#3a2616',
+  '#5b3d24',
+  '#7d5633',
 ];
 
 const h = (n: number) =>

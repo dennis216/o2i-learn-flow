@@ -1,3 +1,4 @@
+import { roofSnow } from './islandSnow.ts';
 import { FARM } from './islandHouses.ts';
 import { actorScale } from './islandWalker.ts';
 import type { Paint } from './islandPixels';
@@ -269,45 +270,21 @@ export function facade(
   const smoke = { x: x + FARM.chimney.x, y: y + FARM.chimney.y };
   if (winter) {
     const deep = Math.min(1, snow / 30);
-    if (FARM.roof === 'front') {
-      // A steep gable seen from the front: snow lies along the top of each
-      // side plane and on the veranda roof.
-      const apex = y + FARM.peak,
-        eave = y + FARM.eave,
-        mid = x,
-        reach = FARM.half + 6,
-        thick = 2 + Math.round(deep * 3);
-      for (let u = mid - reach; u <= mid + reach; u++) {
-        const top = Math.round(
-          apex - 22 + (Math.abs(u - mid) / reach) * (eave - apex),
-        );
-        r(u, top, 1, thick, 35);
-        r(u, top + thick, 1, 1, 34);
-        if (n(u * 1.7) > 0.55) r(u, top + thick + 4, 1, 1, 35);
-      }
-      for (let i = -FARM.half - 4; i <= FARM.half + 4; i += 3)
-        r(
-          x + i,
-          y - 41 + (n(i + 40) > 0.6 ? 1 : 0),
-          3,
-          2 + (deep > 0.4 ? 1 : 0),
-          35,
-        );
-    } else {
-      // Snow lies along each row of shingles, thicker toward the ridge.
-      const hip = FARM.roof === 'hip';
-      for (let v = FARM.peak; v < FARM.eave - 1; v += 4) {
-        const f = (v - FARM.peak) / (FARM.eave - FARM.peak),
-          inset = hip ? Math.round((1 - f) * 30) : Math.round((1 - f) * 4);
-        const l = x - FARM.half + 1 + inset,
-          w = FARM.half * 2 - 2 - inset * 2;
-        r(l, y + v, w, 2, 35);
-        if (deep > 0.4 || f < 0.5) r(l, y + v + 2, w, 1, 34);
-      }
-      for (let i = -FARM.half; i <= FARM.half; i += 3)
-        r(x + i, y + FARM.eave - 1 + (n(i + 40) > 0.6 ? 1 : 0), 3, 2, 35);
+    roofSnow(r, x, y, FARM, deep);
+    if (FARM.roof === 'front')
+      // The veranda roof takes a lumpy line of its own.
+      for (let i = -FARM.half - 4; i <= FARM.half + 4; i++)
+        if (n(i * 0.9 + 40) > 0.3) {
+          const h = n(i * 0.4 + 9) > 0.6 ? 3 : 2;
+          r(x + i, y - 42, 1, h, 35);
+          r(x + i, y - 42 + h, 1, 1, 34);
+        }
+    // A cap on the chimney, lumpy and shaded underneath.
+    for (let i = -6; i <= 6; i++) {
+      const h = 2 + (n(i + 70) > 0.55 ? 1 : 0) - (Math.abs(i) > 5 ? 1 : 0);
+      r(smoke.x + i, smoke.y + 1 - h, 1, h, 35);
+      r(smoke.x + i, smoke.y + 1, 1, 1, 34);
     }
-    r(smoke.x - 7, smoke.y - 1, 15, 3, 35);
   }
   // Windows: sky reflections by day, warm light after dusk.
   const lit = minute >= daylight(minute, season).dusk - 25;

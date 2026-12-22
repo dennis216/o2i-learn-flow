@@ -63,6 +63,8 @@ export function northShore(x: number, left: number, right: number) {
     ),
   );
 }
+const FARM_PORCH_SHADE = 25;
+
 export function landscape(
   r: Paint,
   home: Point,
@@ -73,19 +75,56 @@ export function landscape(
 ) {
   const x = home.x,
     y = home.y;
-  // A worn dirt yard in front of the porch.
-  for (let j = -50; j <= 50; j++) {
-    const h = Math.floor(Math.sqrt(1 - (j * j) / 2500) * 14);
-    r(x + j, y + 30 - h, 1, 2 * h, 68);
-  }
-  // Stepping stones lead off the porch steps, which sit under the door.
+  // A dooryard worn by feet rather than a painted oval: bare earth is
+  // densest at the foot of the steps and thins out into the turf in a
+  // ragged, speckled edge; a trodden path leads off toward the road with a
+  // few uneven flagstones set in it.
+  const speck = (u: number, v: number) => {
+    const h = Math.sin(u * 91.7 + v * 47.3) * 43758.5;
+    return h - Math.floor(h);
+  };
   const s = x + 18;
+  for (let v = y + 4; v < y + 86; v++)
+    for (let u = x - 46; u < x + 60; u++) {
+      // Wear: a blob under the steps, plus a wandering path.
+      const pathX = s + 3 * Math.sin((v - y) / 13) + (v - y - 30) * 0.08,
+        pathW = 7 - Math.min(2, (v - y) / 40),
+        onPath = Math.max(0, 1 - Math.abs(u - pathX) / pathW),
+        blob = Math.max(
+          0,
+          1 -
+            Math.hypot((u - s) / 28, (v - y - 44) / 11) -
+            0.18 * Math.sin(u / 5 + v / 7),
+        ),
+        wear = Math.max(onPath * (v > y + 40 ? 1 : 0), blob * 1.25);
+      if (wear <= 0) continue;
+      const k = speck(u, v);
+      if (wear > 0.55 + k * 0.25) r(u, v, 1, 1, k < 0.15 ? 69 : 68);
+      else if (wear > 0.25 + k * 0.5) r(u, v, 1, 1, k < 0.5 ? 69 : 70);
+    }
+  // Shadow under the porch's front edge.
+  for (let u = x - 26; u < x + 52; u++)
+    if (Math.abs(u - s) > 9) {
+      r(u, y + FARM_PORCH_SHADE, 1, 1, 227);
+      if (speck(u, 3) > 0.4) r(u, y + FARM_PORCH_SHADE + 1, 1, 1, 227);
+    }
+  // Flagstones, each its own size, sunk into the path.
   for (let j = 0; j < 6; j++) {
-    const u = s - 5 + (j % 2) * 2,
-      v = y + 40 + j * 6;
-    r(u, v + 1, 10, 4, 228);
-    r(u, v, 10, 4, 229);
-    r(u + 1, v, 5, 1, 230);
+    const k = speck(j, 7),
+      w = 6 + Math.round(k * 4),
+      h = 3 + (k > 0.5 ? 1 : 0),
+      v = y + 50 + j * 7 + Math.round(k * 2),
+      u = Math.round(
+        s +
+          3 * Math.sin((v - y) / 13) +
+          (v - y - 30) * 0.08 -
+          w / 2 +
+          (k - 0.5) * 3,
+      );
+    r(u, v + 1, w, h, 228);
+    r(u + 1, v, w - 1, h, 229);
+    r(u + 1, v, Math.ceil(w / 2), 1, 230);
+    r(u + w - 1, v + h, 1, 1, 227);
   }
   if (!built) {
     for (const dx of [-31, 30]) {

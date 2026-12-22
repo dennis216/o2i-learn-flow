@@ -50,6 +50,29 @@ import {
 import { remaining } from '@/lib/island';
 import { cavern } from './islandCave';
 import {
+  LIGHT_SPEC,
+  TOWER,
+  lighthouse,
+  lighthouseDesign,
+  lighthouseGround,
+  lighthouseFootprint,
+  lighthouseLight,
+  terraceWall,
+} from './islandLighthouse';
+import { behind, cutaway } from './islandOcclusion';
+import { boulder } from './islandSolid';
+import { well as sceneWell } from './islandBuildings';
+import { greenhouse as artGreenhouse } from './islandArt';
+
+/** Development only: draw the projection test plaza (localStorage). */
+const SCENE = (() => {
+  try {
+    return !!import.meta.env.DEV && localStorage.getItem('isle-scene') === '1';
+  } catch {
+    return false;
+  }
+})();
+import {
   shiftOf,
   startRegion,
   riverX,
@@ -272,6 +295,7 @@ export function IslandView({
   const picked = useRef(new Set<number>());
   const found = useRef(new Set<string>());
   const veilRef = useRef<HTMLCanvasElement | null>(null);
+  const cutFade = useRef<Record<string, number>>({});
   const terrainCache = useRef<{
     key: string;
     base: HTMLCanvasElement;
@@ -412,8 +436,8 @@ export function IslandView({
     const owl = !cover && !s.guideGone && s.day <= 2 ? owlerFrames() : null;
     const home = spots.home;
     // The farmhouse's walls stand on this ground; nobody walks through them.
-    setFootprints(
-      !map && own('house')
+    setFootprints([
+      ...(!map && own('house')
         ? [
             {
               x0: home.x - 54,
@@ -422,8 +446,11 @@ export function IslandView({
               y1: home.y - 1,
             },
           ]
-        : [],
-    );
+        : []),
+      ...(!map && own('tower')
+        ? lighthouseFootprint(TOWER.x, TOWER.y, lighthouseDesign, own('wall'))
+        : []),
+    ]);
     if (!map && ride !== rideNo.current) {
       rideNo.current = ride;
       const to = p.x > 0 ? spots.returnCable : spots.winch;
@@ -590,11 +617,9 @@ export function IslandView({
         Math.round(y) - TREE_BOX.y,
       );
     }
+    // Loose rocks share the cliff's stone: sunk in the turf, lit top left.
     function rock(x: number, y: number, d: number) {
-      oval(x, y, d + 2, 4, 4);
-      oval(x, y - 4, d, 7, 16);
-      oval(x - 2, y - 6, d - 2, 5, 17);
-      r(x - d + 3, y - 10, d, 2, 18);
+      boulder(r, x, y, d + 1, Math.round(d * 1.2) + 3, x * 0.37 + y);
     }
     // Scenery that belongs to a place slides with it in the spread-out layout.
     function at(id: string, draw: () => void) {
@@ -1180,50 +1205,16 @@ export function IslandView({
         if (own('coop')) hut(466, 224, 'coop');
       });
       if (own('tower')) {
-        // A tapered, banded lighthouse on a rock footing.
-        const lx = 154,
-          base = 69;
-        oval(lx, base + 2, 21, 6, 16);
-        oval(lx, base + 1, 18, 5, 17);
-        for (let y = 30; y <= base; y++) {
-          const half = Math.round(7 + ((y - 30) / (base - 30)) * 5),
-            red = Math.floor((y - 30) / 10) % 2 === 1;
-          r(lx - half - 1, y, half * 2 + 3, 1, 1);
-          r(lx - half, y, half * 2 + 1, 1, red ? 20 : 15);
-          r(
-            lx + Math.round(half * 0.35),
-            y,
-            Math.ceil(half * 0.65) + 1,
-            1,
-            red ? 19 : 26,
-          );
-          r(lx - half + 1, y, 1, 1, red ? 21 : 35);
-        }
-        r(lx - 4, base - 10, 8, 10, 1);
-        r(lx - 3, base - 9, 6, 9, 62);
-        r(lx + 1, base - 5, 1, 1, 12);
-        for (const y of [35, 55]) {
-          r(lx - 2, y, 4, 5, 1);
-          r(lx - 1, y + 1, 2, 3, 39);
-        }
-        if (own('stairs'))
-          for (let k = 0; k < 3; k++)
-            r(lx - 6 + k, base + 1 + k * 2, 12 - k * 2, 2, 18);
-        if (own('optic')) {
-          r(lx - 11, 28, 23, 3, 1);
-          r(lx - 10, 28, 21, 1, 18);
-          r(lx - 10, 23, 21, 1, 1);
-          for (let k = 0; k < 6; k++) r(lx - 10 + k * 4, 23, 1, 5, 1);
-          r(lx - 6, 15, 13, 13, 1);
-          r(lx - 5, 16, 11, 11, own('light') ? 46 : 32);
-          r(lx - 5, 16, 2, 11, own('light') ? 15 : 33);
-          r(lx - 2, 18, 5, 6, own('light') ? 12 : 37);
-          r(lx, 16, 1, 11, 1);
-          for (let k = 0; k < 5; k++)
-            r(lx - 7 + k, 14 - k, 15 - 2 * k, 1, k ? 20 : 19);
-          r(lx - 1, 7, 3, 3, 1);
-          r(lx, 6, 1, 2, 12);
-        } else r(lx - 9, 27, 19, 3, 1);
+        // The lighthouse on its rocky knoll; the terrace wall when built.
+        const parts = {
+          stairs: own('stairs'),
+          optic: own('optic'),
+          lit: own('light'),
+          wall: own('wall'),
+        };
+        lighthouseGround(r, TOWER.x, TOWER.y, lighthouseDesign, parts);
+        lighthouse(r, TOWER.x, TOWER.y, lighthouseDesign, parts);
+        if (parts.wall) terraceWall(r, TOWER.x, TOWER.y, lighthouseDesign);
       }
       if (own('north')) {
         bg.save();
@@ -1320,8 +1311,48 @@ export function IslandView({
         shiftOf('carpentry'),
       );
       if (own('house')) hut(home.x, home.y - 1, 'home');
+      // Development only: a projection test plaza below the west stairs,
+      // every kind of structure side by side in one camera.
+      if (SCENE)
+        for (let k = forest.length - 1; k >= 0; k--)
+          if (
+            forest[k].x > -750 &&
+            forest[k].x < -410 &&
+            forest[k].y > -335 &&
+            forest[k].y < -150
+          )
+            forest.splice(k, 1);
+      // The lighthouse knoll stays open, so the tower stands clear.
+      if (own('tower'))
+        for (let k = forest.length - 1; k >= 0; k--)
+          if (
+            Math.hypot(forest[k].x - TOWER.x, (forest[k].y - TOWER.y) * 1.5) <
+            76
+          )
+            forest.splice(k, 1);
       forest.sort((a, b) => a.y - b.y);
       for (const a of forest) crown(a.x, a.y, a.i);
+      if (SCENE) {
+        const parts = { stairs: true, optic: true, lit: true, wall: false };
+        const items: [number, () => void][] = [
+          [
+            -282,
+            () => {
+              lighthouseGround(r, -660, -282, 'A', parts);
+              lighthouse(r, -660, -282, 'A', parts);
+            },
+          ],
+          [-268, () => cabin(r, -500, -268, 'home')],
+          [-236, () => sceneWell(r, -612, -236, true, 0)],
+          [-196, () => artGreenhouse(r, -668, -196, false)],
+          [-214, () => crown(-430, -214, 1)],
+          [-300, () => crown(-725, -300, 3)],
+          [-186, () => rock(-560, -186, 7)],
+          [-206, () => rock(-602, -206, 5)],
+        ];
+        items.sort((a, b) => a[0] - b[0]);
+        for (const [, draw] of items) draw();
+      }
       for (const [x, y] of [
         [-78, 185],
         [-212, 183],
@@ -2719,16 +2750,6 @@ export function IslandView({
                 i % 2 ? 25 : 12,
               );
           });
-        // A low dry-stone wall curves round the front of the lighthouse.
-        if (own('wall'))
-          for (let i = 0; i < 15; i++) {
-            const a = Math.PI * (0.05 + (i / 14) * 0.9),
-              x = Math.round(154 + Math.cos(a) * 34),
-              y = Math.round(70 + Math.sin(a) * 13);
-            r(x - 3, y - 6, 7, 7, 1);
-            r(x - 2, y - 5, 5, 5, i % 2 ? 17 : 18);
-            r(x - 2, y - 5, 5, 1, 15);
-          }
         if (own('pump')) {
           r(141, 195, 5, 15, 16);
           r(137, 193, 15, 4, 17);
@@ -2792,12 +2813,6 @@ export function IslandView({
             r(u - 2, v + bob, 2, 2, 15);
             r(u + 1, v + bob, 2, 2, 12);
           }
-        if (own('light')) {
-          ctx.globalAlpha = 0.25;
-          for (let j = 0; j < 85; j++)
-            r(154 + j, 19 + j * Math.sin(time) * 0.6, 2, 3 + j * 0.35, 12);
-          ctx.globalAlpha = 1;
-        }
         if (own('festival'))
           for (let j = 0; j < 24; j++)
             r(128 + j * 11, 87 + Math.sin(j) * 5, 5, 7, j % 2 ? 20 : 12);
@@ -2929,18 +2944,62 @@ export function IslandView({
         oval(wx, wy, 4, 4, 2);
         r(wx - 2, wy + 2, 5, 3, 24);
       }
-      // Someone behind the farmhouse is hidden by it: the house is redrawn
-      // over them at 62%, sorted by the foot of its front wall, so they still
-      // show through faintly (the same rule as trees).
-      if (
-        !map &&
-        own('house') &&
-        p.y < home.y - 1 &&
-        p.y > home.y + FARM.peak - 30 &&
-        Math.abs(p.x - home.x) < 76
-      ) {
-        // House and snow go onto a scratch layer first, which is then laid
-        // over the scene once, so the snow is not faded twice.
+      // Buildings stay fully opaque over whoever walks behind them; only a
+      // small window round each hidden walker thins out, fading in.
+      const walkers = [p];
+      if (!map && !cover && own('rescue') && prefs.follow !== false && !busy)
+        walkers.push(follower(p));
+      const towerParts = {
+        stairs: own('stairs'),
+        optic: own('optic'),
+        lit: own('light'),
+        wall: own('wall'),
+      };
+      const occluders: {
+        id: string;
+        box: { x0: number; x1: number; top: number; foot: number };
+        draw: () => void;
+        after?: () => void;
+      }[] = [];
+      if (!map && own('house'))
+        occluders.push({
+          id: 'home',
+          box: {
+            x0: home.x - 70,
+            x1: home.x + 70,
+            top: home.y + FARM.peak - 30,
+            foot: home.y - 1,
+          },
+          draw: () => {
+            hut(home.x, home.y - 1, 'home');
+            facade(r, home, air, snow.age, false);
+          },
+          after: () => {
+            houseOrnaments();
+            if (own('wreath')) wreath();
+          },
+        });
+      if (!map && own('tower'))
+        occluders.push({
+          id: 'lighthouse',
+          box: {
+            x0: TOWER.x - 26,
+            x1: TOWER.x + 26,
+            top: TOWER.y - 124,
+            foot: TOWER.y,
+          },
+          draw: () =>
+            lighthouse(r, TOWER.x, TOWER.y, lighthouseDesign, towerParts),
+        });
+      for (const o of occluders) {
+        const hidden = behind(walkers, o.box);
+        const was = cutFade.current[o.id] ?? 0;
+        cutFade.current[o.id] = hidden.length ? Math.min(1, was + dt * 5) : 0;
+        // Animals behind a building are simply hidden by it; only people
+        // get a window cut for them.
+        const animals =
+          air.animals && behind(wildlife.current, o.box).length > 0;
+        if (!hidden.length && !animals) continue;
         const veil = veilRef.current ?? document.createElement('canvas');
         veilRef.current = veil;
         if (
@@ -2955,16 +3014,14 @@ export function IslandView({
         vc.clearRect(0, 0, veil.width, veil.height);
         vc.setTransform(ctx.getTransform());
         c = vc;
-        hut(home.x, home.y - 1, 'home');
-        facade(r, home, air, snow.age, false);
+        o.draw();
         c = ctx;
+        cutaway(vc, hidden, cutFade.current[o.id], actorScale);
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.globalAlpha = 0.62;
         ctx.drawImage(veil, 0, 0);
         ctx.restore();
-        houseOrnaments();
-        if (own('wreath')) wreath();
+        o.after?.();
       }
       for (const d of decor)
         if (d.y > p.y) stamp(r, d.id, d.x, d.y - lift(d.x, d.y), 2);
@@ -2997,13 +3054,18 @@ export function IslandView({
             c = leaves;
             crown(a.x, a.y, a.i, true);
             c = ctx;
-            ctx.globalAlpha = 0.62;
+            // The crown stays solid; only a window round the walker opens.
+            const id = `tree${Math.round(a.x)},${Math.round(a.y)}`;
+            cutFade.current[id] = Math.min(
+              1,
+              (cutFade.current[id] ?? 0) + dt * 5,
+            );
+            cutaway(leaves, walkers, cutFade.current[id], actorScale);
             ctx.drawImage(
               canopy,
               Math.round(a.x) - TREE_BOX.x,
               Math.round(a.y) - TREE_BOX.y,
             );
-            ctx.globalAlpha = 1;
           } else crown(a.x, a.y, a.i, true);
         }
         // Landmarks stay solid in front, and turn see-through over someone behind.
@@ -3027,9 +3089,13 @@ export function IslandView({
             minutes >= daylight(minutes, season.season).dusk - 25,
           );
           c = ctx;
-          ctx.globalAlpha = 0.62;
+          const id = `mark${l.x},${l.y}`;
+          cutFade.current[id] = Math.min(
+            1,
+            (cutFade.current[id] ?? 0) + dt * 5,
+          );
+          cutaway(marker, walkers, cutFade.current[id], actorScale);
           ctx.drawImage(mark, l.x - 100, l.y - 132);
-          ctx.globalAlpha = 1;
         }
       }
       if (!map && !busy && !zoom && fxOn)
@@ -3106,7 +3172,11 @@ export function IslandView({
                 x: 240 + shiftOf('camp')[0],
                 y: 169 + shiftOf('camp')[1],
               });
-            if (own('light')) lamps.push({ x: 154, y: 19 });
+            if (own('light'))
+              lamps.push({
+                x: TOWER.x,
+                y: TOWER.y - LIGHT_SPEC[lighthouseDesign].lamp,
+              });
             if (own('house'))
               lamps.push(
                 { x: home.x + FARM.window.x, y: home.y + FARM.window.y },
@@ -3133,6 +3203,17 @@ export function IslandView({
             own('lantern') && !sea && !zoom,
           );
         }
+        // The lighthouse lamp after dark, over the night shade.
+        if (!map && own('light') && own('optic'))
+          lighthouseLight(
+            r,
+            ctx,
+            TOWER.x,
+            TOWER.y,
+            lighthouseDesign,
+            time,
+            daylight(minutes, season.season).dark,
+          );
         if (!map && season.season !== 1 && fxOn && !zoom) {
           for (let j = 0; j < (winter ? 85 + sky * 36 : 42); j++) {
             const x =

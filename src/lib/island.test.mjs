@@ -1,4 +1,16 @@
 import test from 'node:test';
+import { ART } from '../components/islandArt.ts';
+import {
+  LIGHT_SPEC,
+  lighthouse,
+  lighthouseFootprint,
+  lighthouseGround,
+  terraceWall,
+} from '../components/islandLighthouse.ts';
+import { roofSnow } from '../components/islandSnow.ts';
+import { DEPTH } from '../components/islandSolid.ts';
+import { well } from '../components/islandBuildings.ts';
+
 import assert from 'node:assert/strict';
 import {
   world,
@@ -157,11 +169,17 @@ test('Bottle persists once and a locked island activity spends nothing', () => {
   const dog = { ...after, done: [...after.done, 'kennel'], bag: { stick: 1 } };
   assert.deepEqual(complete(dog, by('fetch')).bag, { stick: 2, rock: 1 });
 });
+// The game palette: the 66 base colours from index.css, the seasonal
+// ground ramp after them (66–70), then the art ramps from 200 on.
+const validColour = (n) =>
+  Number.isInteger(n) &&
+  ((n >= 0 && n < 71) || (n >= 200 && n < 200 + ART.length));
+
 test('Every action changes the character pose and uses valid palette indices', () => {
   let pixels = [];
   const paint = (...args) => {
     assert.ok(args.every(Number.isFinite));
-    assert.ok(args[4] >= 0 && args[4] < 31);
+    assert.ok(validColour(args[4]), `colour ${args[4]}`);
     pixels.push(args);
   };
   for (const j of jobs) {
@@ -1247,4 +1265,109 @@ test('the night runs the farm and pays into the coin purse', () => {
   const n = timed(s, 1440);
   assert.equal(n.bag.gold, 1 + 3 * F.price('parsnip'));
   assert.deepEqual(n.farm.bin, {});
+});
+
+test('Lighthouses and the well paint only palette colours, at the right place', () => {
+  for (const design of ['A', 'B', 'C']) {
+    for (const parts of [
+      { stairs: false, optic: false, lit: false, wall: false },
+      { stairs: true, optic: true, lit: true, wall: true },
+    ]) {
+      let left = Infinity,
+        right = -Infinity,
+        top = Infinity,
+        bottom = -Infinity;
+      const paint = (x, y, w, h, n) => {
+        assert.ok([x, y, w, h].every(Number.isFinite));
+        assert.ok(validColour(n), `${design} colour ${n}`);
+        left = Math.min(left, x);
+        right = Math.max(right, x + w);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y + h);
+      };
+      lighthouseGround(paint, 0, 0, design, parts);
+      lighthouse(paint, 0, 0, design, parts);
+      if (parts.wall) terraceWall(paint, 0, 0, design);
+      const S = LIGHT_SPEC[design];
+      // Centred on its footing, no taller than its lamp and roof, and its
+      // flagstone path runs no further than the knoll.
+      assert.ok(Math.abs(left + right) < 16, `${design} centred`);
+      assert.ok(top > -(S.lamp + 40) && bottom < 72, `${design} height`);
+    }
+  }
+  const paint = (x, y, w, h, n) => assert.ok(validColour(n), `well ${n}`);
+  well(paint, 0, 0, true, 0.5);
+});
+
+test('The lighthouse footprint is its drawn footing: a 2:1 ellipse', () => {
+  for (const design of ['A', 'B', 'C']) {
+    const S = LIGHT_SPEC[design];
+    const solid = (x, y) =>
+      lighthouseFootprint(0, 0, design, false).some(
+        (f) => x >= f.x0 && x < f.x1 && y >= f.y0 && y < f.y1,
+      );
+    assert.ok(solid(0, 0));
+    assert.ok(solid(S.plinth - 3, 0) && solid(-(S.plinth - 3), 0));
+    // Half as deep as it is wide.
+    assert.ok(solid(0, -(S.plinth - 3) * DEPTH + 1));
+    assert.ok(!solid(0, -(S.plinth + 2) * DEPTH - 1));
+    assert.ok(!solid(S.plinth + 2, 0));
+    // With the terrace wall built, the front gap stays open for the path.
+    const walled = lighthouseFootprint(0, 0, design, true);
+    const R = S.plinth + 13;
+    const at = (x, y) =>
+      walled.some((f) => x >= f.x0 && x < f.x1 && y >= f.y0 && y < f.y1);
+    assert.ok(!at(0, R * DEPTH), `${design} front gap`);
+    assert.ok(at(R, 0) && at(-R, 0), `${design} wall sides`);
+  }
+});
+
+test('Roof snow lies in drifts on the roof only, never in plain stripes', () => {
+  const shapes = [
+    {
+      roof: 'gable',
+      peak: -82,
+      eave: -34,
+      half: 58,
+      chimney: { x: 28, y: -101 },
+      gableWindow: { x: 20, y: -56 },
+    },
+    {
+      roof: 'hip',
+      peak: -76,
+      eave: -40,
+      half: 58,
+      chimney: { x: -58, y: -93 },
+      gableWindow: { x: -21, y: -57 },
+    },
+    {
+      roof: 'front',
+      peak: -114,
+      eave: -72,
+      half: 58,
+      chimney: { x: 27, y: -118 },
+      gableWindow: { x: 0, y: -96 },
+    },
+  ];
+  for (const s of shapes) {
+    const rows = new Map();
+    roofSnow(
+      (x, y, w, h, n) => {
+        assert.ok(validColour(n) || n === 34 || n === 35);
+        assert.ok(x >= -s.half - 8 && x + w <= s.half + 9, `${s.roof} inside`);
+        assert.ok(y >= Math.min(s.peak - 24, s.chimney.y) && y < s.eave + 8);
+        if (h === 1 && n === 35) rows.set(y, (rows.get(y) ?? 0) + w);
+      },
+      0,
+      0,
+      s,
+      0.8,
+    );
+    // Drifts: rows differ in how much snow they hold, and none is a full
+    // unbroken stripe across the roof.
+    const widths = [...rows.values()];
+    assert.ok(widths.length > 6, s.roof);
+    assert.ok(new Set(widths).size > widths.length / 3, `${s.roof} varied`);
+    assert.ok(Math.max(...widths) < s.half * 2, `${s.roof} not a stripe`);
+  }
 });
