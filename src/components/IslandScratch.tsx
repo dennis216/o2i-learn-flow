@@ -184,10 +184,10 @@ export default function IslandScratch({
               min="320"
               max="960"
               step="20"
-              value={size.quizWidth ?? 440}
+              value={size.quizWidth ?? 760}
               onChange={(e) => resize({ quizWidth: +e.target.value })}
             />
-            {size.quizWidth ?? 440}
+            {size.quizWidth ?? 760}
           </label>
           <label>
             {t('Panel height', '题框高度')}
@@ -196,17 +196,17 @@ export default function IslandScratch({
               min="340"
               max="1000"
               step="20"
-              value={size.quizHeight ?? 640}
+              value={size.quizHeight ?? 820}
               onChange={(e) => resize({ quizHeight: +e.target.value })}
             />
-            {size.quizHeight ?? 640}
+            {size.quizHeight ?? 820}
           </label>
           <button
             className="underline text-sm"
             onClick={() =>
               resize({
-                quizWidth: 440,
-                quizHeight: 640,
+                quizWidth: 760,
+                quizHeight: 820,
                 padWidth: undefined,
                 padHeight: undefined,
               })
@@ -229,7 +229,7 @@ export default function IslandScratch({
                 height: size.padHeight
                   ? 'min(92dvh,' + size.padHeight + 'px)'
                   : undefined,
-                '--quiz': (size.quizWidth ?? 440) + 'px',
+                '--quiz': (size.quizWidth ?? 760) + 'px',
               } as React.CSSProperties
             }
             aria-label={t('Scratchpad', '草稿纸')}

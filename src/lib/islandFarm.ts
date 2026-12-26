@@ -824,9 +824,10 @@ export const STAND = {
   y: FIELD.y + 22,
 };
 /** The shipping bin sits in the yard to the front right of the porch,
- * clear of the house's side wall. */
-export const binSpot = (home: { x: number; y: number }) => ({
-  x: home.x + 80,
+ * clear of the house's side wall: `right` is the house's own right edge
+ * (the drawn house's, so a wider house moves it out). */
+export const binSpot = (home: { x: number; y: number }, right = 64) => ({
+  x: home.x + Math.max(80, right + 18),
   y: home.y + 10,
 });
 

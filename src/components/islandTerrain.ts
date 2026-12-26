@@ -531,11 +531,27 @@ export function ornaments(
         r(x + 2 + i, y - 37 + Math.round(j * 1.4) + wave(i), 1, 1, 15);
       }
   } else if (holiday === 'snow') {
+    // A fir in three tiers: each a cone lit from the front-left, darker
+    // round its far side, with ragged branch tips along its lower edge and
+    // snow lying on its upper face, thinning toward the shaded side.
     r(x - 2, y - 8, 5, 9, 2);
+    r(x + 1, y - 8, 2, 9, 1);
     for (let j = 0; j < 3; j++)
       for (let i = 0; i < 13; i++) {
-        const w = i * (0.55 + 0.13 * j);
-        r(x - w, y - 34 + j * 9 + i, w * 2 + 1, 2, i < 4 ? 15 : 5);
+        const w = Math.round(i * (0.55 + 0.13 * j)),
+          row = y - 34 + j * 9 + i;
+        for (let u = -w; u <= w; u++) {
+          const f = w ? u / w : 0;
+          // Ragged tips: the lowest row only every other pixel.
+          if (i === 12 && (u + j) % 2 !== 0) continue;
+          let c = f < -0.45 ? 6 : f > 0.35 ? 4 : 5;
+          if (i === 12 || Math.abs(f) > 0.92) c = 4;
+          if ((u * 7 + i * 3 + j) % 11 === 0 && f < 0.3) c = 6;
+          // Snow on the upper face, thinner on the right.
+          if (i < 3 + (f < 0 ? 1 : 0) && !(i === 2 && (u + j) % 3 === 0))
+            c = f > 0.4 ? 32 : 15;
+          r(x + u, row, 1, i === 12 ? 1 : 2, c);
+        }
       }
     for (let j = 0; j < 12; j++)
       r(
@@ -547,9 +563,15 @@ export function ornaments(
       );
     r(x - 3, y - 35, 7, 2, 12);
     r(x - 1, y - 37, 3, 6, 12);
+    // Presents: boxes with a lit lid, a shaded side and a ribbon.
     for (let j = 0; j < 3; j++) {
-      r(x + j * 8 - 14, y - 4, 7, 6, j % 2 ? 24 : 19);
-      r(x + j * 8 - 12, y - 4, 2, 6, 12);
+      const bx = x + j * 8 - 14,
+        c = j % 2 ? 24 : 19;
+      r(bx, y - 5, 7, 6, c);
+      r(bx, y - 6, 7, 2, j % 2 ? 25 : 20);
+      r(bx + 6, y - 5, 1, 6, 1);
+      r(bx + 2, y - 6, 2, 7, 12);
+      r(bx, y + 1, 8, 1, 38);
     }
   } else if (holiday === 'pumpkin') {
     r(x - 6, y - 9, 13, 9, 20);

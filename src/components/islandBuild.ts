@@ -9,15 +9,14 @@
 // follow the surface. Light comes from the upper left: tops brightest,
 // fronts lit, right-hand sides in shade.
 
-import { DEPTH } from './islandSolid.ts';
+import { DEPTH, SKEW } from './islandSolid.ts';
+
+export { SKEW };
 
 type Paint = (x: number, y: number, w: number, h: number, n: number) => void;
 export type V = [number, number];
 /** Material: s, t are world units along the face; fu, fv are 0..1. -1 skips. */
 export type Mat = (s: number, t: number, fu: number, fv: number) => number;
-
-/** Screen x shift per unit of depth: the right side of a box shows. */
-export const SKEW = 0.5;
 
 /** Screen point of a local point about an origin on the ground. */
 export const at = (
@@ -148,9 +147,12 @@ export function castShadow(
   points: [number, number, number][],
   colour = 227,
 ) {
-  const pts = points.map(([x, d, z]) =>
-    at(ox, oy, x + z * 0.32, d - z * 0.16, 0),
-  );
+  // The island's sun (islandLife.ts sunAt) stands a little in front, so
+  // shadows fall back; props are drawn once, so theirs is the noon one.
+  const pts = points.map(([x, d, z]): V => {
+    const [X, Y] = at(ox, oy, x, d, 0);
+    return [X + z * 0.12, Y - z * 0.35];
+  });
   pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
   const cross = (o: V, a: V, b: V) =>
     (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
@@ -175,6 +177,17 @@ export function castShadow(
   }
   const hull = lower.slice(0, -1).concat(upper.slice(0, -1));
   fillPolygon(r, hull, colour);
+  // Contact: a soft line along the front foot, where the thing sits on the
+  // ground, so it never looks pasted on.
+  const feet = points.filter((q) => q[2] === 0);
+  if (feet.length >= 2) {
+    const fx = feet.map(([x, d]) => at(ox, oy, x, d, 0));
+    const xa = Math.min(...fx.map((q) => q[0])),
+      xb = Math.max(...fx.map((q) => q[0])),
+      yb = Math.max(...fx.map((q) => q[1]));
+    if (xb - xa >= 2)
+      r(Math.round(xa), Math.round(yb), Math.round(xb - xa), 1, colour);
+  }
 }
 
 /** Even-odd scanline fill of a polygon, each pixel once. */

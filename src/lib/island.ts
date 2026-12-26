@@ -37,9 +37,35 @@ export type IslandStyle = {
   follow?: boolean;
   hints?: boolean;
   zoomFx?: boolean;
+  /** false: draw the buildings in the classic art. */
+  /** See-through when walking behind things (islandOcclusion.ts). Kept
+   * flat: saves allow only plain values in style. */
+  /** The farmhouse yard art sample (islandYard.ts); off by default. */
+  yardSample?: 'off' | 'A' | 'B' | 'C' | 'S';
+  /** Sample S (development only): road layout, paving, colour test. */
+  yardLayout?: 'A' | 'B';
+  yardPaving?: 'stone' | 'brick' | 'gravel';
+  colorScheme?: 'off' | 'A' | 'B' | 'C' | 'B2';
+  /** The ground sample's round: 6.2 (the default) or 6.1 kept to compare. */
+  yardRev?: '6.1' | '6.2';
+  occOn?: boolean;
+  occMode?: 'dither' | 'fade' | 'dither-outline';
+  occDot?: number;
+  occRadius?: number;
+  occMax?: number;
+  occEdge?: number;
+  occIn?: number;
+  occOut?: number;
+  occPets?: boolean;
+  /** Which farmhouse scheme stands (A cross-gable, B gable-front, C stone and timber). */
+  houseScheme?: 'A' | 'B' | 'C' | 'D' | 'kit';
+  kitHouses?: boolean;
 };
 export type IslandSave = {
   record?: Record<string, { seen: number; right: number }>;
+  /** Per course.unit.level: questions moved past after a wrong answer, so
+   * the retry is a different question of the same unit and level. */
+  skip?: Record<string, number>;
   climate?: number;
   cabinSite?: number;
   forage?: { day: number; got: number[] };

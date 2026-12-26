@@ -1,8 +1,11 @@
 import type { Paint } from './islandPixels';
 import type { IslandStyle } from '../lib/island';
 
-// A 24px standing pose occupies about 19 world pixels beside a 50px pine.
-export const actorScale = 0.8;
+// People are drawn at their own pixel size (24px standing), never resampled:
+// at 0.8 nearest-neighbour shrinking dropped one row and column in five,
+// so their pixels came out uneven beside the buildings and trees. A 24px
+// person stands just under a 27px farmhouse door.
+export const actorScale = 1;
 export type Facing = 'up' | 'down' | 'side';
 export type Pose = {
   face: Facing;

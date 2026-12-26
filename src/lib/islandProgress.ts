@@ -44,6 +44,18 @@ export function loadIsland(text: string): IslandSave {
       Math.abs(x.playerPos.y) > 1100)
   )
     throw Error();
+  // Older saves have no skip count; a damaged one restarts at zero.
+  if (
+    x.skip != null &&
+    (!obj(x.skip) ||
+      !Object.entries(x.skip).every(
+        ([k, n]) =>
+          /^[0-2]\.\d{1,2}\.[0-2]$/.test(k) &&
+          Number.isInteger(n) &&
+          numeric(n as number),
+      ))
+  )
+    delete x.skip;
   if (
     x.minutes != null &&
     (!Number.isInteger(x.minutes) || x.minutes < 0 || x.minutes >= 1440)

@@ -64,6 +64,95 @@ export function northShore(x: number, left: number, right: number) {
     ),
   );
 }
+/**
+ * A walk of irregular flagstones laid flush with the ground along a
+ * polyline: stones are the cells of a jittered grid (so every one has its
+ * own shape and size), joints are dirt with a little moss, and each stone is
+ * shaded softly from the upper left. Flat: no step edges.
+ */
+export function flagstoneWalk(
+  r: Paint,
+  points: number[][],
+  width: number,
+  seed = 0,
+) {
+  const h = (a: number, b: number) => {
+    const v = Math.sin(a * 127.1 + b * 311.7 + seed * 17.3) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const CW = 9,
+    CH = 6;
+  const site = (i: number, j: number): [number, number] => [
+    (i + 0.2 + h(i, j) * 0.6) * CW,
+    (j + 0.2 + h(j + 9, i) * 0.6) * CH,
+  ];
+  const xs = points.map((q) => q[0]),
+    ys = points.map((q) => q[1]);
+  const x0 = Math.floor(Math.min(...xs) - width),
+    x1 = Math.ceil(Math.max(...xs) + width),
+    y0 = Math.floor(Math.min(...ys) - 2),
+    y1 = Math.ceil(Math.max(...ys) + 2);
+  // Distance from a point to the polyline.
+  const along = (u: number, v: number) => {
+    let best = 1e9;
+    for (let k = 0; k + 1 < points.length; k++) {
+      const [ax, ay] = points[k],
+        [bx, by] = points[k + 1],
+        dx = bx - ax,
+        dy = by - ay,
+        t = Math.max(
+          0,
+          Math.min(1, ((u - ax) * dx + (v - ay) * dy) / (dx * dx + dy * dy)),
+        ),
+        d = Math.hypot(u - ax - dx * t, v - ay - dy * t);
+      if (d < best) best = d;
+    }
+    return best;
+  };
+  for (let v = y0; v <= y1; v++)
+    for (let u = x0; u <= x1; u++) {
+      if (along(u, v) > width / 2 + 5) continue;
+      const gi = Math.floor(u / CW),
+        gj = Math.floor(v / CH);
+      let d1 = 1e9,
+        d2 = 1e9,
+        id = 0,
+        cx = 0,
+        cy = 0;
+      for (let j = gj - 1; j <= gj + 1; j++)
+        for (let i = gi - 1; i <= gi + 1; i++) {
+          const [sx, sy] = site(i, j),
+            d = Math.hypot((u - sx) / CW, (v - sy) / CH);
+          if (d < d1) {
+            d2 = d1;
+            d1 = d;
+            id = i * 131 + j;
+            cx = sx;
+            cy = sy;
+          } else if (d < d2) d2 = d;
+        }
+      // Whole stones only: a stone is laid if its middle is on the walk, so
+      // the edge is the stones' own outline, never a ragged cut.
+      if (along(cx, cy) > width / 2 - 1) continue;
+      const k = h(id, 3);
+      if (d2 - d1 < 0.12) {
+        // Joint: dirt, sometimes moss.
+        r(u, v, 1, 1, h(u, v) > 0.85 ? 214 : 68);
+        continue;
+      }
+      // Soft light from the upper left across each stone.
+      const lit = (cx - u) / CW + (cy - v) / CH,
+        base = k > 0.66 ? 230 : k > 0.25 ? 229 : 228;
+      const n =
+        lit > 0.35 && d2 - d1 > 0.3
+          ? Math.min(230, base + 1)
+          : lit < -0.45
+            ? Math.max(228, base - 1)
+            : base;
+      r(u, v, 1, 1, n);
+    }
+}
+
 export function landscape(
   r: Paint,
   home: Point,
@@ -71,6 +160,7 @@ export function landscape(
   woodshop: boolean,
   linked: boolean,
   shop: [number, number] = [0, 0],
+  dooryard = true,
 ) {
   const x = home.x,
     y = home.y;
@@ -84,42 +174,37 @@ export function landscape(
   };
   const s = x + FARM.steps.x,
     sy = y + FARM.steps.y;
-  for (let v = y + 4; v < y + 86; v++)
-    for (let u = x - 46; u < x + 60; u++) {
-      // Wear: a blob under the steps, plus a wandering path.
-      const pathX = s + 3 * Math.sin((v - sy) / 13) + (v - sy) * 0.08,
-        pathW = 7 - Math.min(2, (v - y) / 40),
-        onPath = Math.max(0, 1 - Math.abs(u - pathX) / pathW),
-        blob = Math.max(
-          0,
-          1 -
-            Math.hypot((u - s) / 26, (v - sy - 8) / 10) -
-            0.18 * Math.sin(u / 5 + v / 7),
-        ),
-        wear = Math.max(onPath * (v > sy + 4 ? 1 : 0), blob * 1.25);
-      if (wear <= 0) continue;
-      const k = speck(u, v);
-      if (wear > 0.55 + k * 0.25) r(u, v, 1, 1, k < 0.15 ? 69 : 68);
-      else if (wear > 0.25 + k * 0.5) r(u, v, 1, 1, k < 0.5 ? 69 : 70);
-    }
-  // Flagstones, each its own size, sunk into the path.
-  for (let j = 0; j < 6; j++) {
-    const k = speck(j, 7),
-      w = 6 + Math.round(k * 4),
-      h = 3 + (k > 0.5 ? 1 : 0),
-      v = sy + 14 + j * 7 + Math.round(k * 2),
-      u = Math.round(
-        s +
-          3 * Math.sin((v - y) / 13) +
-          (v - y - 30) * 0.08 -
-          w / 2 +
-          (k - 0.5) * 3,
-      );
-    r(u, v + 1, w, h, 228);
-    r(u + 1, v, w - 1, h, 229);
-    r(u + 1, v, Math.ceil(w / 2), 1, 230);
-    r(u + w - 1, v + h, 1, 1, 227);
-  }
+  // (The yard art sample draws its own dooryard.)
+  if (dooryard)
+    for (let v = y + 4; v < y + 86; v++)
+      for (let u = x - 46; u < x + 60; u++) {
+        // Wear: a blob under the steps, plus a wandering path.
+        const pathX = s + 3 * Math.sin((v - sy) / 13) + (v - sy) * 0.08,
+          pathW = 7 - Math.min(2, (v - y) / 40),
+          onPath = Math.max(0, 1 - Math.abs(u - pathX) / pathW),
+          blob = Math.max(
+            0,
+            1 -
+              Math.hypot((u - s) / 26, (v - sy - 8) / 10) -
+              0.18 * Math.sin(u / 5 + v / 7),
+          ),
+          wear = Math.max(onPath * (v > sy + 4 ? 1 : 0), blob * 1.25);
+        if (wear <= 0) continue;
+        const k = speck(u, v);
+        if (wear > 0.55 + k * 0.25) r(u, v, 1, 1, k < 0.15 ? 69 : 68);
+        else if (wear > 0.25 + k * 0.5) r(u, v, 1, 1, k < 0.5 ? 69 : 70);
+      }
+  // A short flagstone walk from the steps into the trodden path.
+  if (dooryard)
+    flagstoneWalk(
+      r,
+      Array.from({ length: 6 }, (_, k) => [
+        s + 3 * Math.sin((k * 8) / 13) + k * 0.6,
+        sy + 4 + k * 8,
+      ]),
+      11,
+      3,
+    );
   if (!built) {
     for (const dx of [-31, 30]) {
       r(x + dx, y - 21, 3, 23, 1);

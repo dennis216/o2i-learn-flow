@@ -563,8 +563,10 @@ test('Standing and walking stay below half a mature pine in every outfit and dir
           wearHat,
         );
         const height = Math.round((bottom - top) * actorScale);
+        // Drawn 1:1 (no resampling), a person is about as tall as the
+        // farmhouse door (25) and still under half a mature pine (~93).
         assert.ok(
-          height >= 18 && height <= 21,
+          height >= 22 && height <= 25,
           JSON.stringify({ face, step, wearHat, height }),
         );
       }
@@ -1294,7 +1296,8 @@ test('Lighthouses and the well paint only palette colours, at the right place', 
       // Centred on its footing, no taller than its lamp and roof, and its
       // flagstone path runs no further than the knoll.
       assert.ok(Math.abs(left + right) < 16, `${design} centred`);
-      assert.ok(top > -(S.lamp + 40) && bottom < 72, `${design} height`);
+      // The steeper default view draws the knoll deeper on screen.
+      assert.ok(top > -(S.lamp + 40) && bottom < 80, `${design} height`);
     }
   }
   const paint = (x, y, w, h, n) => assert.ok(validColour(n), `well ${n}`);

@@ -1,4 +1,12 @@
-import { greenhouseSolid, greenhouseSolids } from './islandGreenhouse.ts';
+import { greenhouseSolid } from './islandGreenhouse.ts';
+
+/** The greenhouse is drawn as a volume (islandHouseArt) when the view sets
+ * this; the old flat solid stays as the fallback. */
+type LandmarkArt = (x: number, y: number, winter: boolean) => void;
+let glassArt: LandmarkArt | null = null;
+export function setGreenhouseArt(a: LandmarkArt | null) {
+  glassArt = a;
+}
 import type { Paint } from './islandPixels';
 
 // Landmarks give the spread-out island places worth walking to. They are
@@ -36,10 +44,13 @@ export const landmarks: Landmark[] = [
     id: 'greenhouse',
     x: 572,
     y: -64,
-    tall: 58,
-    half: 52,
+    tall: 76,
+    half: 30,
     clear: 52,
-    solid: greenhouseSolids,
+    // The volume greenhouse's walls, 48 wide and 32 deep behind its front
+    // foot (centre offset and half sizes, like every landmark's solid),
+    // widened by half a body so a walker's shoulder stops at the glass.
+    solid: [[0, -16, 29, 16]],
     name: ['Glass greenhouse', '玻璃温室'],
     line: [
       'Warm inside all year: tomatoes even in winter.',
@@ -236,7 +247,8 @@ export function landmark(
       r(x - 13 + j * 2, y - 22, 1, 11, 9);
     }
   } else if (l.id === 'greenhouse') {
-    greenhouseSolid(r, x, y, season === 3);
+    if (glassArt) glassArt(x, y, season === 3);
+    else greenhouseSolid(r, x, y, season === 3);
   } else if (l.id === 'oak') {
     // A broad old oak with a rope swing on its lowest branch.
     oval(x, y + 1, 30, 7, 5);

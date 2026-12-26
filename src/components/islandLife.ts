@@ -30,6 +30,17 @@ export function daylight(minute: number, season: number) {
     dusk,
   };
 }
+/**
+ * The island's one sun, for everything that throws a shadow: per unit of
+ * height a shadow runs `sx` across and `sy` down the screen. The sun rises
+ * in the east (morning shadows run west), stands a little in front of the
+ * viewer, so shadows fall back, and lit faces are the ones the player sees.
+ */
+export const SHADOW_BACK = -0.35;
+export function sunAt(minute: number, season: number) {
+  const { shadow } = daylight(minute, season);
+  return { sx: -shadow, sy: SHADOW_BACK, lean: shadow };
+}
 export function lantern(
   c: Context,
   pal: string[],
@@ -103,6 +114,7 @@ export function shadows(
   v: Viewport,
   trees: Forest,
   a: Air,
+  crown?: (tree: Forest[number], lean: number, alpha: number) => void,
 ) {
   const { shadow, dark } = daylight(a.minute, a.season);
   if (dark >= 1) return;
@@ -111,7 +123,7 @@ export function shadows(
     for (let i = 0; i <= size; i += 2) {
       const d = i / size,
         w = Math.ceil(size * 0.29 * (1 - d * d));
-      r(x - w - i * shadow, y + i * 0.3, 2 * w + 1, 2, 38);
+      r(x - w - i * shadow, y + i * SHADOW_BACK, 2 * w + 1, 2, 38);
     }
   };
   for (const tree of trees)
@@ -121,7 +133,8 @@ export function shadows(
       tree.y > v.y - 12 &&
       tree.y < v.y + v.h + 18
     )
-      project(tree.x, tree.y, 30);
+      if (crown) crown(tree, shadow, (1 - dark) * (a.weather ? 0.12 : 0.22));
+      else project(tree.x, tree.y, 30);
   project(p.x, p.y - elevation(p.x, p.y), 15 * actorScale);
   c.globalAlpha = 1;
 }
@@ -270,7 +283,8 @@ export function facade(
   const smoke = { x: x + FARM.chimney.x, y: y + FARM.chimney.y };
   if (winter) {
     const deep = Math.min(1, snow / 30);
-    roofSnow(r, x, y, FARM, deep);
+    // Kit roofs carry their own snow (islandKitHouses.ts kitSnow).
+    if (FARM.roof !== 'kit') roofSnow(r, x, y, FARM, deep);
     if (FARM.roof === 'front')
       // The veranda roof takes a lumpy line of its own.
       for (let i = -FARM.half - 4; i <= FARM.half + 4; i++)

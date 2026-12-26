@@ -35,6 +35,7 @@ import {
   courseUnits,
   type Selection,
   type IslandCard,
+  skipKey,
 } from '@/lib/islandBank';
 import PixelOwl from '@/components/PixelOwl';
 import {
@@ -66,6 +67,7 @@ import {
   type Outcome,
 } from '@/lib/islandFarm';
 import IslandLandmark from '@/components/IslandLandmark';
+import { ROOM_SPOTS } from '@/components/islandRoom';
 import { duration } from '@/components/islandPixels';
 import IslandChallenge from '@/components/IslandChallenge';
 import {
@@ -187,8 +189,16 @@ export default function Island({
         ]),
       ),
       home: s.cabinSite ? base.spots.building : base.spots.home,
+      // The new interior puts each indoor spot in front of its furniture.
+      ...(s.style?.kitHouses !== false
+        ? Object.fromEntries(
+            Object.entries(ROOM_SPOTS)
+              .filter(([k]) => base.spots[k]?.map === 1)
+              .map(([k, q]) => [k, { ...base.spots[k], ...q }]),
+          )
+        : {}),
     }),
-    [base, t, s.cabinSite],
+    [base, t, s.cabinSite, s.style?.kitHouses],
   );
   const [saveName, nameSave] = useState(s.fileName ?? '');
   const [stored, confirmSave] = useState('');
@@ -370,6 +380,7 @@ export default function Island({
           s.units?.[subject] ?? [1, 2, 3, 4],
           difficulty,
           Math.floor(s.seed / pool.length),
+          s.skip,
         ));
   const route = chapters(t);
   const mission = route.find(([id]) => !has(s, id));
@@ -826,8 +837,8 @@ export default function Island({
       style={
         q
           ? {
-              width: 'min(96%, ' + (s.style?.quizWidth ?? 440) + 'px)',
-              height: 'min(94dvh, ' + (s.style?.quizHeight ?? 640) + 'px)',
+              width: 'min(96%, ' + (s.style?.quizWidth ?? 760) + 'px)',
+              height: 'min(94dvh, ' + (s.style?.quizHeight ?? 820) + 'px)',
               maxHeight: '94dvh',
             }
           : undefined
@@ -852,7 +863,13 @@ export default function Island({
             <IslandTrials job={task} win={() => finish(task)} />
           ) : q ? (
             <IslandChallenge
-              key={card?.id ?? s.seed}
+              key={
+                (card?.id ?? s.seed) +
+                '-' +
+                (card
+                  ? (s.skip?.[skipKey(subject, card.unit, difficulty)] ?? 0)
+                  : 0)
+              }
               card={card}
               size={s.style || {}}
               resize={(change) =>
@@ -872,6 +889,20 @@ export default function Island({
               course={subject}
               level={difficulty}
               job={task}
+              // A task needs a fresh question after a miss: the explanation
+              // has shown the answer to the one just missed, which stays in
+              // the review notebook.
+              another={
+                training || reviewing
+                  ? undefined
+                  : () => {
+                      const k = skipKey(subject, card.unit, difficulty);
+                      save({
+                        ...s,
+                        skip: { ...s.skip, [k]: (s.skip?.[k] ?? 0) + 1 },
+                      });
+                    }
+              }
               finish={(resolved) => {
                 if (!training && !reviewing) solved.current = resolved;
                 if (training) {

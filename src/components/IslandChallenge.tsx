@@ -8,42 +8,8 @@ import IslandScratch, { ResizeGrip } from './IslandScratch';
 import type { Job, IslandStyle } from '@/lib/island';
 import type { IslandCard } from '@/lib/islandBank';
 import { cue } from './islandAudio';
+import { typeset, stemTex } from '@/lib/islandTex';
 
-function typeset(source: string) {
-  if (/\\[([]|\$/.test(source)) return source;
-  // Some of the published multiple choice distractors use Unicode math.
-  const supers = '⁰¹²³⁴⁵⁶⁷⁸⁹⁻ˣʸᵉᵇ',
-    subs = '₀₁₂₃₄₅₆₇₈₉ₐ';
-  const tex = source
-    .replace(
-      /[⁰¹²³⁴⁵⁶⁷⁸⁹⁻ˣʸᵉᵇ]+/gu,
-      (s) =>
-        '^{' +
-        [...s].map((c) => '0123456789-xyeb'[supers.indexOf(c)]).join('') +
-        '}',
-    )
-    .replace(
-      /[₀₁₂₃₄₅₆₇₈₉ₐ]+/gu,
-      (s) =>
-        '_{' + [...s].map((c) => '0123456789a'[subs.indexOf(c)]).join('') + '}',
-    )
-    .replace(/\^\(([^()]*)\)/g, '^{$1}')
-    .replace(/√\(([^()]+)\)/g, '\\sqrt{$1}')
-    .replace(/√(\d+|[a-z])/g, '\\sqrt{$1}')
-    .replace(/∄/g, '\\nexists ')
-    .replace(/%/g, '\\%')
-    .replace(/−/g, '-')
-    .replace(/°/g, '^{\\circ}')
-    .replace(/·/g, '\\cdot ')
-    .replace(/\b(arctan|sin|cos|log|ln|det|min|max)(?![a-z])/gi, '\\$1 ');
-  return (
-    '\\(' +
-    tex.replace(/[\u3400-\u9fff]+|[A-Za-z]{3,}(?: [A-Za-z]+)*/gu, (w, i) =>
-      tex[i - 1] === '\\' ? w : '\\text{' + w + '}',
-    ) +
-    '\\)'
-  );
-}
 function MathLine({
   text,
   choice = false,
@@ -75,7 +41,7 @@ function MathLine({
     });
     return () => observer.disconnect();
   }, [text]);
-  text = choice ? typeset(text) : text;
+  text = choice ? typeset(text) : stemTex(text);
 
   return (
     <div ref={ref} className="isle-equation">
@@ -116,6 +82,7 @@ export default function IslandChallenge({
   card: slot,
   finish,
   miss,
+  another,
 }: {
   course: number;
   level: number;
@@ -126,6 +93,8 @@ export default function IslandChallenge({
   card: IslandCard;
   finish: (q: IslandCard) => void;
   miss: (q: IslandCard) => void;
+  /** After a miss, deal a different question of the same unit and level. */
+  another?: () => void;
 }) {
   const { t } = useLanguage();
   const [picked, choose] = useState<number | null>(null);
@@ -273,10 +242,18 @@ export default function IslandChallenge({
   return (
     <div className="space-y-3">
       <ResizeGrip resize={resize} />
-      <small>
-        {subjects(t)[course]} · {t('Unit', '单元')} {card.unit} ·{' '}
-        {levels(t)[card.level ?? level]}
-      </small>
+      <div className="isle-study-bar">
+        <span className="brand">O2I {t('Study', '学习台')}</span>
+        <span className="chip">{subjects(t)[course]}</span>
+        <span className="chip">
+          {t('Unit', '单元')} {card.unit}
+        </span>
+        <span className="chip">{levels(t)[card.level ?? level]}</span>
+        {card.skill && <span className="chip">{card.skill}</span>}
+        <span className="goal">
+          {t('Solve 1 question to finish', '答对 1 题完成任务')}
+        </span>
+      </div>
       <IslandScratch size={size} resize={resize} draftKey={draftKey} />
       <div className="isle-parchment" data-letter={job.id === 'bottle'}>
         <small>
@@ -303,7 +280,7 @@ export default function IslandChallenge({
         {rule && <MathLine text={'\\(' + rule + '\\)'} />}
         {!rule && <p>{verifyStep(card.formulaKey || card.skill || '', t)}</p>}
       </details>
-      <div className="grid gap-2" ref={options}>
+      <div className="grid gap-2 isle-quiz-options" ref={options}>
         {card.choices.map((value, i) => (
           <button
             key={i}
@@ -380,17 +357,30 @@ export default function IslandChallenge({
           </h4>
           <p>{verifyStep(card.formulaKey || card.skill || '', t)}</p>
           <MathLine text={card.choices[card.correct]} choice />
+          {!good && another && (
+            <p className="isle-study-note">
+              {t(
+                'This question is saved to your review notebook. The task continues with a new question from the same unit.',
+                '这道题已记入错题本，之后可以在学习台重做。任务换一道同单元、同难度的新题继续。',
+              )}
+            </p>
+          )}
           <button
             className="isle-confirm"
             onClick={() => {
               if (good) finish(card);
+              else if (another) another();
               else {
                 choose(null);
                 mark(null);
               }
             }}
           >
-            {good ? job.name + ' ✓' : t('Try this question again', '重做本题')}
+            {good
+              ? job.name + ' ✓'
+              : another
+                ? t('Try a similar question', '换一道同类题再试')
+                : t('Try this question again', '重做本题')}
           </button>
         </div>
       )}

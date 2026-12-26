@@ -5,7 +5,7 @@
 // small sprite and reused, so a forest costs one image copy per tree.
 type Paint = (x: number, y: number, w: number, h: number, n: number) => void;
 
-import { worldTree, withoutShadows } from './islandArt.ts';
+import { contactShadowsOnly, worldTree, withoutShadows } from './islandArt.ts';
 
 export type TreeKind = 'oak' | 'maple' | 'blossom' | 'fruit' | 'pine';
 
@@ -309,7 +309,10 @@ export function treeSprites(pal: string[]) {
         withoutShadows(() =>
           worldTree(paint, kind, variant % 6, season, level / 3),
         );
-      else worldTree(paint, kind, variant % 6, season, level / 3);
+      else
+        contactShadowsOnly(() =>
+          worldTree(paint, kind, variant % 6, season, level / 3),
+        );
       cache.set(key, sprite);
     }
     return sprite;

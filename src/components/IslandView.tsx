@@ -11,6 +11,7 @@ import { visitors, fauna, understory } from './islandVisitors';
 import { footSound, enableIslandSound, cue } from './islandAudio';
 import {
   daylight,
+  SHADOW_BACK,
   lantern,
   light,
   pond,
@@ -46,6 +47,7 @@ import {
   falls,
   owlerFrames,
   owlFlight,
+  flagstoneWalk,
 } from './islandLandscape';
 import { remaining } from '@/lib/island';
 import { cavern } from './islandCave';
@@ -59,7 +61,7 @@ import {
   lighthouseLight,
   terraceWall,
 } from './islandLighthouse';
-import { behind, cutaway } from './islandOcclusion';
+import { behind, occlude, occlusionPrefs } from './islandOcclusion';
 import { boulder } from './islandSolid';
 import { farmFootprintA } from './islandFarmhouse';
 import { farmFootprintB, farmFootprintC } from './islandFarmhouseBC';
@@ -85,9 +87,47 @@ import {
   lakeDepth,
   roadMask,
 } from '@/lib/islandLayout';
-import { landmarks, landmark, landmarkAt } from './islandLandmarks';
+import {
+  landmarks,
+  landmark,
+  landmarkAt,
+  setGreenhouseArt,
+} from './islandLandmarks';
 import { kiln, camp, noticeBoard } from './islandBuildings';
 import { cabin, FARM, houseDesign, type CabinKind } from './islandHouses';
+import {
+  castShadow,
+  drawKit,
+  drawKitBody,
+  drawKitFront,
+  setKitSun,
+  kitFoot,
+  kitSprite,
+  setKitSnow,
+  type KitSprite,
+} from './islandKitHouses';
+import { homeTier, type KitBuilding } from './islandKitDesigns';
+import {
+  barnSprite,
+  greenhouseSprite,
+  houseSprite,
+  sunStep,
+} from './islandHouseArt';
+import { makeYard } from './islandYard';
+import { makeMeadow } from './islandMeadow';
+import { makeMeadow as makeMeadow61 } from './islandMeadow61';
+import { applyScheme, schemeFor } from './islandColor';
+import { setLook } from '@/viewlab/art/palette';
+import {
+  paintRoom,
+  roomOccluders,
+  roomPieces,
+  roomSolids,
+  ROOM_FISH,
+  ROOM_HOLIDAY,
+  ROOM,
+  ROOM_WALK,
+} from './islandRoom';
 import {
   FIELD,
   inField,
@@ -187,6 +227,23 @@ type Props = {
   farmOpen?: (what: 'shop' | 'bin') => void;
 };
 const mapSize = (s: IslandSave) => (s.map ? 1024 : 3240);
+// The classic farmhouse's anchors, put back when the classic art is chosen.
+const FARM_CLASSIC = { ...FARM };
+/** Hang lit windows, smoke, snow and trim on whichever farmhouse stands. */
+function anchorFarm(sp: KitSprite | null) {
+  Object.assign(
+    FARM,
+    sp
+      ? { ...sp.anchors, roof: 'kit', mask: sp.mask, box: false }
+      : FARM_CLASSIC,
+  );
+}
+// Where the other kit buildings stand (before the farm's spread-out shift).
+const KIT_AT: Record<'coop' | 'lookout' | 'harbor', [number, number]> = {
+  coop: [466, 224],
+  lookout: [603 + 824, 142],
+  harbor: [309, 369],
+};
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (n: number, l: number, h: number) => Math.min(h, Math.max(l, n));
 const rand = (i: number) => Math.abs(Math.sin(i * 134.85 + 3) * 7643) % 1;
@@ -296,7 +353,40 @@ export function IslandView({
   );
   const picked = useRef(new Set<number>());
   const found = useRef(new Set<string>());
+  const shadeRef = useRef<HTMLCanvasElement | null>(null);
   const veilRef = useRef<HTMLCanvasElement | null>(null);
+  /** People drawn this frame: a copy of each finished sprite and where it
+   * went, so a building redrawn over them can keep those in front on top
+   * and outline those behind. */
+  const shownRef = useRef<
+    { x: number; y: number; m: DOMMatrix; img: HTMLCanvasElement }[]
+  >([]);
+  const shownPool = useRef<HTMLCanvasElement[]>([]);
+  /** Tree crowns as shadow silhouettes, by kind and season. */
+  const crownShade = useRef(new Map<string, HTMLCanvasElement>());
+  const ringRef = useRef<HTMLCanvasElement | null>(null);
+  /** A one-pixel pale ring round a sprite's silhouette. */
+  function outlineOf(img: HTMLCanvasElement) {
+    const ring = ringRef.current ?? document.createElement('canvas');
+    ringRef.current = ring;
+    ring.width = img.width;
+    ring.height = img.height;
+    const g = ring.getContext('2d')!;
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ])
+      g.drawImage(img, dx, dy);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = '#f4ead2';
+    g.fillRect(0, 0, ring.width, ring.height);
+    g.globalCompositeOperation = 'destination-out';
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = 'source-over';
+    return ring;
+  }
   const cutFade = useRef<Record<string, number>>({});
   const terrainCache = useRef<{
     key: string;
@@ -340,10 +430,87 @@ export function IslandView({
     pal[14] = '#b4ddd5';
     pal[49] = '#2c6274';
     const own = (id: string) => cover || has(s, id);
+    // A colour test on the farm-ground sample (development only): the
+    // buildings take its named colours before they are drawn.
+    const scheme =
+      prefs.yardSample === 'S'
+        ? schemeFor(prefs.colorScheme, season.season)
+        : null;
+    setLook(
+      scheme ? 'cs-' + prefs.colorScheme : '',
+      scheme?.art ?? {},
+      scheme?.seam ?? 1,
+      scheme?.slope ?? 1,
+    );
+    // New hand-pixel buildings unless the classic art is chosen in settings.
+    const kitOn = prefs.kitHouses !== false;
+    const kitOf = (kind: CabinKind): KitBuilding | null =>
+      kitOn ? (kind === 'home' ? homeTier(own) : kind) : null;
+    // The farmhouse: drawn as real volumes in one of three schemes (the
+    // design panel picks it), at the tier the player has built to.
+    const houseTier = ({ home1: 1, home2: 2, home3: 3 } as const)[
+      homeTier(own) as 'home1' | 'home2' | 'home3'
+    ];
+    const homeKit =
+      own('house') && kitOn
+        ? prefs.houseScheme === 'kit'
+          ? kitSprite(homeTier(own)) // the previous round's farmhouse
+          : houseSprite(prefs.houseScheme ?? 'A', houseTier)
+        : null;
+    // Light the house for the other hours of the day while the page is idle,
+    // so the sun moving on never stalls a frame.
+    if (homeKit?.lit) {
+      const warm = homeKit;
+      const idle =
+        (window as unknown as { requestIdleCallback?: (f: () => void) => void })
+          .requestIdleCallback ?? ((f: () => void) => setTimeout(f, 400));
+      for (const l of [0.7, 0, -0.7])
+        idle(() => {
+          const v = warm.lit!(l);
+          if (season.season === 3) v.winter?.();
+        });
+    }
+    anchorFarm(homeKit);
+    // The farmhouse interior: furniture pieces, what blocks the way.
+    const roomSet =
+      s.map === 1 && kitOn
+        ? roomPieces({ own, rug: pal[prefs.rug ?? 20] ?? '#b14834' })
+        : null;
+    const roomBlock = roomSet ? roomSolids(roomSet) : [];
+    const inFurniture = (x: number, y: number) =>
+      roomBlock.some((b) => x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1);
+    // The barn is drawn as volumes too; the lookout and the harbour hut
+    // keep their kit art for now.
+    const kitArt = (k: 'coop' | 'lookout' | 'harbor') =>
+      k === 'coop' && prefs.houseScheme !== 'kit' ? barnSprite() : kitSprite(k);
+    const kitPlace = (kind: 'coop' | 'lookout' | 'harbor') => {
+      const [x, y] = KIT_AT[kind],
+        [dx, dy] = kind === 'coop' ? shiftOf('farm') : [0, 0];
+      return { x: x + dx, y: y + dy };
+    };
     const map = s.map,
       sky = weather(s.day, s.climate),
       sea = map === 2;
-    const lift = (x: number, y: number) => (map ? 0 : elevation(x, y));
+    // Standing on the porch floor or its steps raises a walker by its height.
+    const porchFloors =
+      homeKit && spots.home
+        ? homeKit.floors.map((f) => ({
+            x0: spots.home.x + f.r[0],
+            y0: spots.home.y - 1 + f.r[1],
+            x1: spots.home.x + f.r[2],
+            y1: spots.home.y - 1 + f.r[3],
+            h: f.h,
+          }))
+        : [];
+    const porchLift = (x: number, y: number) => {
+      let h = 0;
+      for (const f of porchFloors)
+        if (x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1)
+          h = Math.max(h, f.h);
+      return h;
+    };
+    const lift = (x: number, y: number) =>
+      map ? 0 : elevation(x, y) + porchLift(x, y);
     // A point 22 px back along the player's recent footsteps.
     function follower(q: { x: number; y: number }) {
       const t = trail.current,
@@ -423,6 +590,7 @@ export function IslandView({
         .split(/\s+/);
       // Ground-only shades live past the shared palette.
       ground.forEach((g, i) => (pal[66 + i] = g));
+      if (scheme) applyScheme(pal, scheme);
     }
     const entering = lastMap.current !== map;
     if (entering || action || ride !== rideNo.current) jump.current = null;
@@ -439,7 +607,15 @@ export function IslandView({
     const home = spots.home;
     // The farmhouse's walls stand on this ground; nobody walks through them.
     setFootprints([
-      ...(!map && own('house')
+      ...(!map && homeKit ? kitFoot(homeKit, home.x, home.y - 1) : []),
+      ...(!map && kitOn
+        ? (['coop', 'lookout', 'harbor'] as const).flatMap((k) => {
+            if (!own(k)) return [];
+            const at = kitPlace(k);
+            return kitFoot(kitArt(k), at.x, at.y);
+          })
+        : []),
+      ...(!map && own('house') && !homeKit
         ? (houseDesign === 'B'
             ? farmFootprintB
             : houseDesign === 'C'
@@ -489,6 +665,8 @@ export function IslandView({
         Math.min(east ? r : startRegion.east, r) - 3,
       ];
     };
+    // Winter roofs carry a settled cover of snow along their courses.
+    setKitSnow(winter && map === 0 ? 0.6 : 0);
     // Keep terrain and fog when only a dialog or the player position changed.
     const terrainKey = JSON.stringify([
       map,
@@ -501,6 +679,13 @@ export function IslandView({
       home.x,
       prefs.roof,
       prefs.rug,
+      kitOn,
+      prefs.houseScheme,
+      prefs.yardSample,
+      prefs.yardLayout,
+      prefs.yardPaving,
+      prefs.colorScheme,
+      prefs.yardRev,
       winter ? s.drift : null,
     ]);
     const cached =
@@ -541,6 +726,10 @@ export function IslandView({
     pixels.translate(64, 92);
     const bg = base.getContext('2d');
     let c = bg;
+    // The greenhouse landmark is a volume; it paints wherever r paints.
+    setGreenhouseArt((x, y, winter) =>
+      drawKit(c, greenhouseSprite(winter), x, y),
+    );
     function r(x: number, y: number, w: number, h: number, n: number) {
       c.fillStyle = pal[n];
       c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
@@ -552,6 +741,20 @@ export function IslandView({
       }
     }
     const forest: { x: number; y: number; i: number }[] = cached?.forest ?? [];
+    let yardArt: {
+      inside: (x: number, y: number) => boolean;
+      ground: (c: CanvasRenderingContext2D, ox: number, oy: number) => void;
+      details: (
+        r: (x: number, y: number, w: number, h: number, n: number) => void,
+      ) => void;
+      trees?: (
+        list: Pt[],
+        c: CanvasRenderingContext2D,
+        ox: number,
+        oy: number,
+        r: (x: number, y: number, w: number, h: number, n: number) => void,
+      ) => void;
+    } | null = null;
     const treeSprite = treeSprites(pal);
     const road = roadPoints(spots),
       onRoad = roadMask(road);
@@ -584,7 +787,7 @@ export function IslandView({
         (
           [
             ['coop', 466 + shiftOf('farm')[0], 224 + shiftOf('farm')[1]],
-            ['lookout', 603, 142],
+            ['lookout', kitOn ? 603 + 824 : 603, 142],
             ['harbor', 309, 369],
           ] as const
         ).some(
@@ -629,6 +832,30 @@ export function IslandView({
       bg.restore();
     }
     function hut(x: number, y: number, kind: CabinKind) {
+      const kit = kitOf(kind);
+      if (kit) {
+        drawKit(
+          c,
+          kind === 'home' && homeKit
+            ? homeKit
+            : kind === 'coop'
+              ? kitArt('coop')
+              : kitSprite(kit),
+          x,
+          y,
+        );
+        if (kind === 'home' && own('flag')) {
+          // The pole stands on the ridge, so it never floats in the air.
+          const f = x + FARM.flag,
+            foot = y + FARM.peak + 2,
+            top = foot - 30;
+          r(f, top, 2, 30, 1);
+          r(f + 2, top, 16, 10, 1);
+          r(f + 2, top + 1, 15, 8, 11);
+          r(f + 2, top + 1, 15, 2, 14);
+        }
+        return;
+      }
       cabin(
         r,
         x,
@@ -822,13 +1049,90 @@ export function IslandView({
           grassDensity,
         );
       paintLakes(r, oval, season.season, winter);
+      // The yard art sample: one designed area round the farmhouse.
+      const sample = prefs.yardSample;
+      const yardIn = {
+        season: season.season,
+        pal,
+        home,
+        house: homeKit
+          ? {
+              foot: homeKit.foot.map(
+                (f) =>
+                  [
+                    f[0] + home.x,
+                    f[1] + home.y - 1,
+                    f[2] + home.x,
+                    f[3] + home.y - 1,
+                  ] as [number, number, number, number],
+              ),
+              floors: (homeKit.floors ?? []).map(
+                (f) =>
+                  [
+                    f.r[0] + home.x,
+                    f.r[1] + home.y - 1,
+                    f.r[2] + home.x,
+                    f.r[3] + home.y - 1,
+                  ] as [number, number, number, number],
+              ),
+              steps: homeKit.anchors.steps
+                ? {
+                    x: home.x + homeKit.anchors.steps.x,
+                    y: home.y - 1 + homeKit.anchors.steps.y,
+                  }
+                : { x: home.x + FARM.steps.x, y: home.y + FARM.steps.y },
+            }
+          : null,
+        road,
+        land: onLand,
+        wet: (x, y) => waterAt(x, y)[1] > -28 || nearLake(x, y),
+        field: (x, y) => inField(x, y, 3),
+      };
+      if (!sample || sample === 'off' || !own('house')) yardArt = null;
+      else if (sample === 'S') {
+        // Round 6: the farm-ground sample round the farmhouse and the
+        // greenhouse (islandMeadow.ts).
+        const glass = landmarks.find((l) => l.id === 'greenhouse');
+        const bin = binSpot(home, homeKit?.anchors.right);
+        const post = spots.post;
+        const rev61 = prefs.yardRev === '6.1';
+        yardArt = (rev61 ? makeMeadow61 : makeMeadow)({
+          variant: 'A',
+          ...yardIn,
+          layout: prefs.yardLayout ?? 'B',
+          paving: prefs.yardPaving ?? 'stone',
+          look: scheme,
+          extra: glass
+            ? [
+                {
+                  foot: [glass.x - 24, glass.y - 32, glass.x + 24, glass.y],
+                  door: { x: glass.x, y: glass.y },
+                },
+              ]
+            : [],
+          props: [
+            [bin.x, bin.y, 14],
+            ...(post
+              ? ([[post.x, post.y, 10]] as [number, number, number][])
+              : []),
+            ...(post
+              ? ([[post.x + 26, post.y - 6, 18]] as [number, number, number][])
+              : []),
+          ],
+        });
+      } else yardArt = makeYard({ ...yardIn, variant: sample });
       for (const [u, v, k] of glades)
         for (let i = 0; i < k * 3; i++) {
           const a = rand(u + i) * Math.PI * 2,
             d = Math.sqrt(rand(v + i * 3)) * k * 0.9;
           const x = Math.round(u + Math.cos(a) * d),
             y = Math.round(v + (Math.sin(a) * d) / 1.3);
-          if (x < edges(y)[0] + 30 || x > edges(y)[1] - 30 || nearLake(x, y))
+          if (
+            x < edges(y)[0] + 30 ||
+            x > edges(y)[1] - 30 ||
+            nearLake(x, y) ||
+            yardArt?.inside(x, y)
+          )
             continue;
           r(x, y - 3, 1, 4, 6);
           if (winter) continue;
@@ -883,6 +1187,8 @@ export function IslandView({
         if (nearCliff(x, y, 24) || waterAt(x, y)[1] > -8) continue;
         const roll = rand(i + 71),
           wood = density(x, y);
+        // Inside the yard sample only trees stay; its ground is designed.
+        if (roll >= wood && yardArt?.inside(x, y)) continue;
         if (roll < wood)
           tree(
             x,
@@ -983,7 +1289,11 @@ export function IslandView({
         bg.getTransform().e,
         bg.getTransform().f,
       );
-      roadside(r, road, skipHome);
+      roadside(r, road, (x, y) => skipHome(x, y) || !!yardArt?.inside(x, y));
+      if (yardArt) {
+        yardArt.ground(bg, bg.getTransform().e, bg.getTransform().f);
+        yardArt.details(r);
+      }
       for (const j of [123, -190]) {
         const x = 36 + Math.sin((j + 259) / 57) * 27;
         for (let i = -5; i <= 5; i++) {
@@ -1037,7 +1347,7 @@ export function IslandView({
         const y = top + 18 + rand(i) * (bottom - top - 36),
           x = left + 20 + rand(i + 200) * (right - left - 40);
         if (x < edges(y)[0] + 18 || x > edges(y)[1] - 18) continue;
-        if (nearLake(x, y)) continue;
+        if (nearLake(x, y) || yardArt?.inside(x, y)) continue;
         r(x, y, 1 + (i % 4), 1, i % 2 ? 7 : 6);
         if (i % 12 === 0) {
           r(x, y - 3, 1, 4, 5);
@@ -1119,13 +1429,18 @@ export function IslandView({
           if (i % 7 === 0) r(x, y + 5, 2, 1, 3);
         }
       // The paved path leads on from the cabin's front steps.
-      if (own('path'))
-        for (let j = 0; j < 23; j++) {
-          const u = home.x - 9 + Math.sin(j / 4) * 8,
-            v = home.y + 54 + j * 5;
-          r(u, v, 18, 4, 17);
-          r(u + 1, v, 15, 1, 18);
-        }
+      // (laid flush as flagstones, not stacked slabs that read as stairs).
+      if (own('path') && !yardArt)
+        flagstoneWalk(
+          r,
+          Array.from({ length: 13 }, (_, j) => [
+            home.x + FARM.steps.x + Math.sin(j / 2.2) * 6,
+            // From the foot of whichever house's steps.
+            home.y + Math.max(24, FARM.steps.y + 4) + j * 10,
+          ]),
+          14,
+          7,
+        );
       for (let j = 0; j < 18; j++) {
         const x = 70 + j * 24;
         if (Math.abs(x - 153) > 34 && Math.abs(x - 264) > 39)
@@ -1268,10 +1583,12 @@ export function IslandView({
       }
       if (own('lookout')) {
         hut(603, 142, 'lookout');
-        r(603, 73, 3, 43, 1);
-        r(585, 75, 39, 5, 2);
-        r(586, 70, 3, 17, 1);
-        r(620, 70, 3, 17, 1);
+        if (!kitOn) {
+          r(603, 73, 3, 43, 1);
+          r(585, 75, 39, 5, 2);
+          r(586, 70, 3, 17, 1);
+          r(620, 70, 3, 17, 1);
+        }
       }
       bg.restore();
       if (own('south')) {
@@ -1308,8 +1625,10 @@ export function IslandView({
         own('bench'),
         own('cable'),
         shiftOf('carpentry'),
+        !yardArt,
       );
-      if (own('house')) hut(home.x, home.y - 1, 'home');
+      // A volume house is lit by the hour's sun, so it is drawn every frame.
+      if (own('house') && !homeKit?.strips) hut(home.x, home.y - 1, 'home');
       // Development only: a projection test plaza below the west stairs,
       // every kind of structure side by side in one camera.
       if (SCENE)
@@ -1329,6 +1648,9 @@ export function IslandView({
             76
           )
             forest.splice(k, 1);
+      // The farm-ground sample grows lush grass round the trees that stand
+      // in it, now that they are planted.
+      yardArt?.trees?.(forest, bg, bg.getTransform().e, bg.getTransform().f, r);
       forest.sort((a, b) => a.y - b.y);
       for (const a of forest) crown(a.x, a.y, a.i);
       if (SCENE) {
@@ -1408,6 +1730,8 @@ export function IslandView({
         if (y % 7 === 0) r(x + Math.sin(y) * (8 + fan), y, 5, 1, 14);
         bg.globalAlpha = 1;
       }
+    } else if (!cached && map === 1 && roomSet) {
+      paintRoom(bg, roomSet, pal[prefs.rug ?? 20] ?? '#b14834');
     } else if (!cached && map === 1) {
       r(44, 26, 462, 253, 1);
       r(48, 30, 454, 64, 2);
@@ -1541,6 +1865,37 @@ export function IslandView({
       snowMask.current = ground;
     }
     if (!cached) terrainCache.current = { key: terrainKey, base, forest };
+    if (import.meta.env.DEV)
+      (window as unknown as Record<string, unknown>).__isle = {
+        p,
+        base,
+        forest,
+        home,
+        xf: () => {
+          const m = ctx.getTransform();
+          return [
+            m.a,
+            m.b,
+            m.c,
+            m.d,
+            m.e,
+            m.f,
+            ctx.canvas.width,
+            ctx.canvas.height,
+          ];
+        },
+        coop: kitPlace('coop'),
+        kit: homeKit && {
+          anchors: homeKit.anchors,
+          foot: homeKit.foot,
+          floors: homeKit.floors,
+          ox: homeKit.ox,
+          oy: homeKit.oy,
+          w: homeKit.img.width,
+          h: homeKit.img.height,
+        },
+        lift,
+      }; // DEBUG-ISLE (dev server only; never commit)
     const finds = map || cover ? [] : forageToday(s, season.season);
     const mark = document.createElement('canvas');
     mark.width = 200;
@@ -1569,6 +1924,44 @@ export function IslandView({
     const bridgeRoute: Pt[] = target ? journey.current.queue : [];
     function route() {
       bridgeRoute.length = 0;
+      if (roomSet && target) {
+        // Indoors: walk round the furniture to the spot in front of it.
+        const W = ROOM_WALK;
+        const open = (x: number, y: number) =>
+          x >= W.x0 &&
+          x <= W.x1 &&
+          y >= W.y0 &&
+          y <= W.y1 &&
+          !inFurniture(x, y);
+        // A tap on a piece of furniture means the floor just in front of it.
+        if (!open(target.x, target.y)) {
+          let best: Pt | null = null;
+          for (let rad = 4; rad <= 48 && !best; rad += 4)
+            for (let k = 0; k < 16 && !best; k++) {
+              const a = (k / 16) * Math.PI * 2 + Math.PI / 2;
+              const q = {
+                x: target.x + Math.cos(a) * rad,
+                y: target.y + Math.sin(a) * rad,
+              };
+              if (open(q.x, q.y)) best = q;
+            }
+          if (best) target = { ...target, ...best };
+        }
+        const path = findPath(
+          p,
+          target,
+          open,
+          () => true,
+          { x0: W.x0, x1: W.x1, y0: W.y0, y1: W.y1 },
+          undefined,
+          4,
+        );
+        if (path?.length) {
+          target = path[0];
+          bridgeRoute.push(...path.slice(1));
+        }
+        return;
+      }
       if (map || !target) return;
       target.y = clamp(
         target.y,
@@ -1683,7 +2076,7 @@ export function IslandView({
     };
     const farmProp = () => {
       if (map || !farmOpen || !s.farm) return null;
-      const bin = binSpot(home);
+      const bin = binSpot(home, homeKit?.anchors.right);
       if (Math.hypot(p.x - bin.x, p.y - bin.y) < 20) return 'bin' as const;
       if (Math.hypot(p.x - STAND.x, p.y - STAND.y) < 22) return 'shop' as const;
       return null;
@@ -1962,13 +2355,30 @@ export function IslandView({
         );
         const nextY = clamp(
           p.y + (dy * speed) / len,
-          map ? 83 : west ? top + 26 : startRegion.north,
-          map ? 260 : bottom - 4,
+          roomSet
+            ? ROOM_WALK.y0
+            : map
+              ? 83
+              : west
+                ? top + 26
+                : startRegion.north,
+          roomSet ? ROOM_WALK.y1 : map ? 260 : bottom - 4,
         );
         const stepX = (dx * speed) / len;
-        let { x: nx, y: ny } = map
-          ? { x: clamp(p.x + stepX, 76, 470), y: nextY }
-          : coastalStep(p, stepX, nextY - p.y, limits);
+        let { x: nx, y: ny } = roomSet
+          ? { x: clamp(p.x + stepX, ROOM_WALK.x0, ROOM_WALK.x1), y: nextY }
+          : map
+            ? { x: clamp(p.x + stepX, 76, 470), y: nextY }
+            : coastalStep(p, stepX, nextY - p.y, limits);
+        // Indoors, furniture is solid: slide along it, never through it.
+        if (roomSet && inFurniture(nx, ny) && !inFurniture(p.x, p.y)) {
+          if (!inFurniture(nx, p.y)) ny = p.y;
+          else if (!inFurniture(p.x, ny)) nx = p.x;
+          else {
+            nx = p.x;
+            ny = p.y;
+          }
+        }
         if (!map && !auto && ny > p.y)
           ny = Math.min(ny, Math.max(p.y, (rim(nx) ?? bottom) + 2));
         // The north shore curves in and out; keep to the land side of it.
@@ -1989,7 +2399,13 @@ export function IslandView({
           };
           if (!free(nx, ny)) {
             const step = Math.hypot(nx - p.x, ny - p.y),
-              t = trunk(nx, ny),
+              hit = trunk(nx, ny),
+              // Feet slip round a trunk or a post; a wall (a landmark wider
+              // than a body) stops them, or they would ride along its edge.
+              t =
+                hit && 'solid' in hit && hit.solid.some((b) => b[2] > 12)
+                  ? undefined
+                  : hit,
               side = t ? (p.x >= t.x ? 1 : -1) : Math.sign(stepX) || 1;
             const options = [
               [nx, p.y],
@@ -2071,42 +2487,54 @@ export function IslandView({
         target = bridgeRoute.shift() || null;
         if (!target) interact(auto);
       }
+      // Indoors in the new room the camera keeps to the room: it shows the
+      // whole of it where it fits and follows the player where it does not.
+      const roomCam = (v: number, lo: number, hi: number, span: number) =>
+        hi - lo <= span
+          ? Math.round((lo + hi) / 2 - span / 2)
+          : Math.round(clamp(v - span / 2, lo, hi - span));
       cx =
-        zoom && !cover
-          ? map
-            ? -237
-            : Math.round((left + right) / 2 - w / 2)
-          : cover
-            ? 43
-            : Math.round(
-                clamp(
-                  p.x,
-                  map
-                    ? Math.min(240, w * 0.44)
-                    : left + Math.min(203, w * 0.35),
-                  map
-                    ? Math.max(310, 536 - w * 0.44)
-                    : right - Math.min(203, w * 0.35),
-                ) -
-                  w / 2,
-              );
+        roomSet && !(zoom && !cover) && !cover
+          ? roomCam(p.x, ROOM.x0 - 10, ROOM.x1 + 10, w)
+          : zoom && !cover
+            ? map
+              ? -237
+              : Math.round((left + right) / 2 - w / 2)
+            : cover
+              ? 43
+              : Math.round(
+                  clamp(
+                    p.x,
+                    map
+                      ? Math.min(240, w * 0.44)
+                      : left + Math.min(203, w * 0.35),
+                    map
+                      ? Math.max(310, 536 - w * 0.44)
+                      : right - Math.min(203, w * 0.35),
+                  ) -
+                    w / 2,
+                );
       cy =
-        zoom && !cover
-          ? map
-            ? -132
-            : Math.round((top + bottom) / 2 - h / 2)
-          : cover
-            ? 24
-            : Math.round(
-                clamp(
-                  p.y,
-                  map ? Math.min(142, h * 0.42) : top + Math.min(107, h * 0.34),
-                  map
-                    ? Math.max(191, 340 - h * 0.42)
-                    : bottom - Math.min(43, h * 0.17),
-                ) -
-                  h * 0.51,
-              );
+        roomSet && !(zoom && !cover) && !cover
+          ? roomCam(p.y, ROOM.y0 - 10, ROOM.y1 + 14, h)
+          : zoom && !cover
+            ? map
+              ? -132
+              : Math.round((top + bottom) / 2 - h / 2)
+            : cover
+              ? 24
+              : Math.round(
+                  clamp(
+                    p.y,
+                    map
+                      ? Math.min(142, h * 0.42)
+                      : top + Math.min(107, h * 0.34),
+                    map
+                      ? Math.max(191, 340 - h * 0.42)
+                      : bottom - Math.min(43, h * 0.17),
+                  ) -
+                    h * 0.51,
+                );
       const altitude = rideState.current
         ? 0
         : jump.current && !reduced
@@ -2196,9 +2624,112 @@ export function IslandView({
           if (i % 5 === 0) r(x + 2, y - 1, 3, 1, 14);
         }
       ctx.drawImage(base, map ? -512 : -canvas.ox, map ? -540 : -canvas.oy);
+      setKitSun(sunStep(daylight(air.minute, air.season).shadow));
+      if (!map && own('house') && homeKit?.strips)
+        hut(home.x, home.y - 1, 'home');
       if (!map) {
         if (!zoom) {
-          if (prefs.shadows !== false) shadows(r, ctx, p, area, forest, air);
+          if (prefs.shadows !== false) {
+            // Buildings throw their shadow with the same sun as the trees.
+            const { shadow: lean, dark } = daylight(air.minute, air.season);
+            if (kitOn && dark < 1) {
+              // Drawn on a layer of its own, then the buildings are cut
+              // out of it: the shadow lies on the ground, not their walls.
+              const sh = shadeRef.current ?? document.createElement('canvas');
+              shadeRef.current = sh;
+              if (
+                sh.width !== ctx.canvas.width ||
+                sh.height !== ctx.canvas.height
+              ) {
+                sh.width = ctx.canvas.width;
+                sh.height = ctx.canvas.height;
+              }
+              const sc = sh.getContext('2d')!;
+              sc.setTransform(1, 0, 0, 1, 0, 0);
+              sc.clearRect(0, 0, sh.width, sh.height);
+              sc.setTransform(ctx.getTransform());
+              sc.imageSmoothingEnabled = false;
+              sc.fillStyle =
+                scheme?.shadow.multiply ?? scheme?.shadow.cast ?? pal[38];
+              const kits: [KitSprite, number, number][] = [];
+              if (homeKit) kits.push([homeKit, home.x, home.y - 1]);
+              const glass = landmarks.find((l) => l.id === 'greenhouse');
+              if (glass) kits.push([greenhouseSprite(), glass.x, glass.y]);
+              for (const k of ['coop', 'lookout', 'harbor'] as const)
+                if (own(k)) {
+                  const at = kitPlace(k);
+                  kits.push([kitArt(k), at.x, at.y]);
+                }
+              for (const [sp, x, y] of kits)
+                if (
+                  x > area.x - 260 &&
+                  x < area.x + area.w + 260 &&
+                  y > area.y - 60 &&
+                  y < area.y + area.h + 220
+                )
+                  castShadow(sc, sp, x, y, -lean, SHADOW_BACK);
+              sc.globalCompositeOperation = 'destination-out';
+              for (const [sp, x, y] of kits) drawKit(sc, sp, x, y);
+              sc.globalCompositeOperation = 'source-over';
+              ctx.save();
+              ctx.setTransform(1, 0, 0, 1, 0, 0);
+              // Volume shadows are 0.7 in their body, 1 at the walls' foot.
+              ctx.globalAlpha =
+                (1 - dark) *
+                (air.weather ? 0.15 : 0.3) *
+                (scheme?.shadow.castAlpha ?? 1);
+              if (scheme?.shadow.multiply)
+                ctx.globalCompositeOperation = 'multiply';
+              ctx.drawImage(sh, 0, 0);
+              ctx.restore();
+            }
+            // Trees throw the shape of their own crown, slanted by the
+            // same sun as the buildings (no flat oval under them).
+            shadows(r, ctx, p, area, forest, air, (t, lean, alpha) => {
+              const key = `${treeKind(t.i)}|${t.i % 6}|${season.season}|${scheme ? prefs.colorScheme : ''}`;
+              let cv = crownShade.current.get(key);
+              if (!cv) {
+                const src = treeSprite(
+                  treeKind(t.i),
+                  t.i,
+                  season.season,
+                  0,
+                  true,
+                );
+                cv = document.createElement('canvas');
+                cv.width = src.width;
+                cv.height = src.height;
+                const g = cv.getContext('2d')!;
+                g.drawImage(src, 0, 0);
+                g.globalCompositeOperation = 'source-in';
+                g.fillStyle = winter
+                  ? pal[38]
+                  : (scheme?.shadow.multiply ??
+                    scheme?.shadow.tree ??
+                    '#163a14');
+                g.fillRect(0, 0, cv.width, cv.height);
+                crownShade.current.set(key, cv);
+              }
+              const was = ctx.globalAlpha;
+              ctx.save();
+              ctx.globalAlpha = scheme?.shadow.multiply
+                ? Math.min(1, alpha * 1.6)
+                : alpha;
+              if (scheme?.shadow.multiply)
+                ctx.globalCompositeOperation = 'multiply';
+              ctx.transform(
+                1,
+                0,
+                lean,
+                -SHADOW_BACK,
+                Math.round(t.x),
+                Math.round(t.y),
+              );
+              ctx.drawImage(cv, -TREE_BOX.x, -TREE_BOX.y);
+              ctx.restore();
+              ctx.globalAlpha = was;
+            });
+          }
           if (fxOn && prefs.shadows !== false) {
             ctx.globalAlpha = sky === 2 ? 0.11 : 0.045;
             for (let n = 0; n < 4; n++) {
@@ -2237,7 +2768,7 @@ export function IslandView({
         if (prefs.tracks !== false && !zoom)
           trailArt(r, ctx, path, season.season, snow, fxOn);
       }
-      if (map === 1) sceneryDetails(r, 1, own);
+      if (map === 1 && !roomSet) sceneryDetails(r, 1, own);
       const decor = (s.designs || []).filter((d) => d.map === map);
       for (const d of decor)
         if (d.y <= p.y) stamp(r, d.id, d.x, d.y - lift(d.x, d.y), 2);
@@ -2278,7 +2809,7 @@ export function IslandView({
       fieldPass(false);
       let crop = '';
       if (!map && s.farm) {
-        const bin = binSpot(home);
+        const bin = binSpot(home, homeKit?.anchors.right);
         shippingBin(r, bin.x, bin.y, Math.hypot(p.x - bin.x, p.y - bin.y) < 20);
         seedStand(r, STAND.x, STAND.y);
         const prop = !busy && !cover && !zoom ? farmProp() : null;
@@ -2460,7 +2991,14 @@ export function IslandView({
           172 + shiftOf('camp')[1],
           time,
         );
-      } else if (map === 1) ornaments(r, season.holiday, 338, 118, time);
+      } else if (map === 1)
+        ornaments(
+          r,
+          season.holiday,
+          roomSet ? ROOM_HOLIDAY.x : 338,
+          roomSet ? ROOM_HOLIDAY.y : 118,
+          time,
+        );
       for (const k of stations) {
         if (
           outposts.includes(k) ||
@@ -2643,7 +3181,7 @@ export function IslandView({
             r(x + i, y - i * Math.sin(t * 40), 2, 2, 15);
         }
       }
-      if (map === 1) {
+      if (map === 1 && !roomSet) {
         if (own('curtain'))
           for (const i of [212, 290])
             for (let j = 0; j < 5; j++)
@@ -2818,8 +3356,63 @@ export function IslandView({
           for (let j = 0; j < 24; j++)
             r(128 + j * 11, 87 + Math.sin(j) * 5, 5, 7, j % 2 ? 20 : 12);
       }
-      if (map === 1 && own('tank'))
-        r(417 + Math.sin(time) * 12, 93 + bob, 6, 3, 21);
+      if (roomSet) {
+        // Evening indoors: the windows go dark blue, and the fire and the
+        // bedside lamp throw warm pools of light on the floor.
+        const { dark } = daylight(minutes, season.season);
+        if (dark > 0.05) {
+          const k = Math.min(1, dark);
+          ctx.globalAlpha = 0.85 * k;
+          ctx.fillStyle = '#1e2a4c';
+          ctx.fillRect(201, 54, 22, 20);
+          ctx.fillRect(
+            own('window') ? 372 : 380,
+            54,
+            own('window') ? 38 : 22,
+            20,
+          );
+          ctx.globalAlpha = 0.3 * k;
+          ctx.fillStyle = '#10142a';
+          ctx.fillRect(
+            ROOM.x0,
+            ROOM.y0,
+            ROOM.x1 - ROOM.x0,
+            ROOM.y1 - ROOM.y0 + 6,
+          );
+          const flick =
+            1 + Math.sin(time * 9) * 0.04 + Math.sin(time * 23) * 0.02;
+          for (const [gx, gy, rad, a] of [
+            [260, 132, 80 * flick, 0.32],
+            [424, 92, 40, 0.26],
+            [480, 98, 30, 0.2],
+            [117, 100, 30, 0.14],
+          ] as const) {
+            const g = ctx.createRadialGradient(gx, gy, 2, gx, gy, rad);
+            g.addColorStop(0, 'rgba(255,196,110,1)');
+            g.addColorStop(1, 'rgba(255,196,110,0)');
+            ctx.globalAlpha = a * k;
+            ctx.fillStyle = g;
+            ctx.fillRect(gx - rad, gy - rad, rad * 2, rad * 2);
+          }
+          ctx.globalAlpha = 1;
+        }
+      }
+      if (map === 1 && own('tank')) {
+        if (roomSet)
+          for (let k = 0; k < 2; k++) {
+            const fx = ROOM_FISH.x - 6 + Math.sin(time * 0.8 + k * 2) * 7,
+              fy = ROOM_FISH.y - 14 + k * 4 + Math.sin(time * 1.3 + k) * 1.2;
+            r(fx, fy, 4, 2, k ? 21 : 20);
+            r(
+              fx + (Math.cos(time * 0.8 + k * 2) > 0 ? -1 : 4),
+              fy,
+              1,
+              2,
+              k ? 21 : 20,
+            );
+          }
+        else r(417 + Math.sin(time) * 12, 93 + bob, 6, 3, 21);
+      }
       if (sea)
         for (let i = 0; i < 13; i++) {
           const x = 102 + rand(i) * 307 + Math.sin(time + i) * 22,
@@ -2855,6 +3448,20 @@ export function IslandView({
             ctx.globalAlpha = 1;
           }
       }
+      const shown = shownRef.current;
+      shown.length = 0;
+      /** Keep the sprite just drawn (from the pixels canvas) for later. */
+      const keepShown = (x: number, y: number) => {
+        const pool = shownPool.current,
+          img = pool[shown.length] ?? document.createElement('canvas');
+        pool[shown.length] = img;
+        img.width = sprite.width;
+        img.height = sprite.height;
+        const g = img.getContext('2d')!;
+        g.clearRect(0, 0, img.width, img.height);
+        g.drawImage(sprite, 0, 0);
+        shown.push({ x, y, m: ctx.getTransform(), img });
+      };
       if (sea) boat(p.x, p.y + bob);
       if (!sea || action) {
         ctx.save();
@@ -2896,6 +3503,7 @@ export function IslandView({
         c = ctx;
         ctx.scale(actorScale, actorScale);
         ctx.drawImage(sprite, -64, -92);
+        keepShown(p.x, p.y);
         ctx.restore();
       }
       if (!map && !cover && own('rescue') && prefs.follow !== false && !busy) {
@@ -2904,7 +3512,12 @@ export function IslandView({
         const mate = follower(p);
         ctx.save();
         ctx.translate(Math.round(mate.x), Math.round(mate.y));
-        ctx.scale((p.x >= mate.x ? 1 : -1) * actorScale, actorScale);
+        ctx.scale(p.x >= mate.x ? 1 : -1, 1);
+        // Rasterize at 1x first, exactly like the player, then scale the
+        // finished sprite: drawing scaled rectangles straight onto the
+        // screen anti-aliased every edge and made the companion blurry.
+        pixels.clearRect(-64, -92, 160, 128);
+        c = pixels;
         actor(
           r,
           undefined,
@@ -2918,6 +3531,10 @@ export function IslandView({
         r(-6, -23, 11, 5, 16);
         r(-7, -19, 14, 2, 11);
         r(4, -7, 5, 6, 12);
+        c = ctx;
+        ctx.scale(actorScale, actorScale);
+        ctx.drawImage(sprite, -64, -92);
+        keepShown(mate.x, mate.y);
         ctx.restore();
       }
       // Holiday trim on the farmhouse, drawn again over the faded house.
@@ -2956,9 +3573,25 @@ export function IslandView({
       }
       // Buildings stay fully opaque over whoever walks behind them; only a
       // small window round each hidden walker thins out, fading in.
+      const see = occlusionPrefs(prefs);
       const walkers = [p];
-      if (!map && !cover && own('rescue') && prefs.follow !== false && !busy)
+      if (
+        !map &&
+        !cover &&
+        own('rescue') &&
+        prefs.follow !== false &&
+        !busy &&
+        see.pets
+      )
         walkers.push(follower(p));
+      // Fade a see-through window in (or out) for one occluder.
+      const fadeTo = (id: string, on: boolean) => {
+        const was = cutFade.current[id] ?? 0;
+        cutFade.current[id] = on
+          ? Math.min(1, was + dt * see.speedIn)
+          : Math.max(0, was - dt * see.speedOut);
+        return cutFade.current[id];
+      };
       const towerParts = {
         stairs: own('stairs'),
         optic: own('optic'),
@@ -2971,15 +3604,68 @@ export function IslandView({
         draw: () => void;
         after?: () => void;
       }[] = [];
-      if (!map && own('house'))
+      if (!map && kitOn)
+        for (const k of ['coop', 'lookout', 'harbor'] as const) {
+          if (!own(k)) continue;
+          const at = kitPlace(k),
+            sp = kitArt(k);
+          occluders.push({
+            id: k,
+            box: {
+              x0: at.x - sp.ox,
+              x1: at.x - sp.ox + sp.img.width,
+              top: at.y - sp.oy,
+              foot: at.y,
+            },
+            draw: () => drawKit(c, sp, at.x, at.y),
+          });
+        }
+      if (!map && homeKit?.strips)
+        // The house in columns, each behind its own nearest wall.
+        homeKit.strips.forEach((st, j) =>
+          occluders.push({
+            id: 'home-' + j,
+            box: {
+              x0: home.x + st.x0,
+              x1: home.x + st.x1,
+              top: home.y - 1 - homeKit.oy,
+              foot: home.y - 1 + st.foot,
+            },
+            draw: () => {
+              drawKitBody(
+                c,
+                homeKit,
+                home.x,
+                home.y - 1,
+                home.x + st.x0,
+                home.x + st.x1,
+              );
+              c.save();
+              c.beginPath();
+              c.rect(home.x + st.x0, home.y - 400, st.x1 - st.x0, 800);
+              c.clip();
+              facade(r, home, air, snow.age, false);
+              if (own('wreath')) wreath();
+              c.restore();
+            },
+          }),
+        );
+      if (!map && own('house') && !homeKit?.strips)
         occluders.push({
           id: 'home',
-          box: {
-            x0: home.x - 70,
-            x1: home.x + 70,
-            top: home.y + FARM.peak - 30,
-            foot: home.y - 1,
-          },
+          box: homeKit
+            ? {
+                x0: home.x - homeKit.ox,
+                x1: home.x - homeKit.ox + homeKit.img.width,
+                top: home.y - 1 - homeKit.oy,
+                foot: home.y - 1 + (homeKit.bodyFoot ?? 0),
+              }
+            : {
+                x0: home.x - 70,
+                x1: home.x + 70,
+                top: home.y + FARM.peak - 30,
+                foot: home.y - 1,
+              },
           draw: () => {
             hut(home.x, home.y - 1, 'home');
             facade(r, home, air, snow.age, false);
@@ -2989,6 +3675,44 @@ export function IslandView({
             if (own('wreath')) wreath();
           },
         });
+      if (!map && homeKit?.front)
+        // Someone on the porch stands in front of the house but behind its
+        // front rail, front posts and porch roof.
+        occluders.push({
+          id: 'home-porch',
+          box: {
+            x0: home.x - homeKit.ox,
+            x1: home.x - homeKit.ox + homeKit.img.width,
+            top: home.y - 1 - homeKit.oy,
+            foot: home.y - 1 + (homeKit.frontFoot ?? 0),
+          },
+          draw: () => drawKitFront(c, homeKit, home.x, home.y - 1),
+        });
+      if (!map && s.farm) {
+        // Yard props are drawn before people; redrawn over anyone behind.
+        const bin = binSpot(home, homeKit?.anchors.right),
+          open = Math.hypot(p.x - bin.x, p.y - bin.y) < 20;
+        occluders.push({
+          id: 'bin',
+          box: {
+            x0: bin.x - 13,
+            x1: bin.x + 13,
+            top: bin.y - 34,
+            foot: bin.y + 2,
+          },
+          draw: () => shippingBin(r, bin.x, bin.y, open),
+        });
+        occluders.push({
+          id: 'stand',
+          box: {
+            x0: STAND.x - 15,
+            x1: STAND.x + 15,
+            top: STAND.y - 32,
+            foot: STAND.y + 1,
+          },
+          draw: () => seedStand(r, STAND.x, STAND.y),
+        });
+      }
       if (!map && own('tower'))
         occluders.push({
           id: 'lighthouse',
@@ -3001,10 +3725,21 @@ export function IslandView({
           draw: () =>
             lighthouse(r, TOWER.x, TOWER.y, lighthouseDesign, towerParts),
         });
+      if (roomSet)
+        for (const pc of roomOccluders(roomSet))
+          occluders.push({
+            id: 'room-' + pc.id,
+            box: {
+              x0: pc.x,
+              x1: pc.x + pc.img.width,
+              top: pc.y,
+              foot: pc.foot,
+            },
+            draw: () => c.drawImage(pc.img, pc.x, pc.y),
+          });
       for (const o of occluders) {
         const hidden = behind(walkers, o.box);
-        const was = cutFade.current[o.id] ?? 0;
-        cutFade.current[o.id] = hidden.length ? Math.min(1, was + dt * 5) : 0;
+        const strength = fadeTo(o.id, hidden.length > 0);
         // Animals behind a building are simply hidden by it; only people
         // get a window cut for them.
         const animals =
@@ -3026,7 +3761,32 @@ export function IslandView({
         c = vc;
         o.draw();
         c = ctx;
-        cutaway(vc, hidden, cutFade.current[o.id], actorScale);
+        // The see-through window: Bayer dots (or a soft fade) round each
+        // walker behind, on this occluder only.
+        if (see.on) occlude(vc, hidden, strength, see, actorScale, lift);
+        // The building is redrawn over everyone, so put back those who
+        // stand in front of its foot line (they cut their sprite out of
+        // the redraw), and outline those truly behind it, on the building
+        // only: no hole through the roof.
+        for (const a of shownRef.current) {
+          if (a.x < o.box.x0 - 12 || a.x > o.box.x1 + 12) continue;
+          vc.save();
+          vc.setTransform(a.m);
+          if (a.y >= o.box.foot) {
+            vc.globalCompositeOperation = 'destination-out';
+            vc.drawImage(a.img, -64, -92);
+          } else if (
+            a.y > o.box.top &&
+            (!see.on || see.mode === 'dither-outline')
+          ) {
+            // The outline: alone when the see-through is off (the old
+            // behaviour), faint over the dots in the third mode.
+            vc.globalCompositeOperation = 'source-atop';
+            vc.globalAlpha = (see.on ? 0.35 : 0.7) * strength;
+            vc.drawImage(outlineOf(a.img), -64, -92);
+          }
+          vc.restore();
+        }
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.drawImage(veil, 0, 0);
@@ -3066,11 +3826,8 @@ export function IslandView({
             c = ctx;
             // The crown stays solid; only a window round the walker opens.
             const id = `tree${Math.round(a.x)},${Math.round(a.y)}`;
-            cutFade.current[id] = Math.min(
-              1,
-              (cutFade.current[id] ?? 0) + dt * 5,
-            );
-            cutaway(leaves, walkers, cutFade.current[id], actorScale);
+            if (see.on)
+              occlude(leaves, walkers, fadeTo(id, true), see, actorScale, lift);
             ctx.drawImage(
               canopy,
               Math.round(a.x) - TREE_BOX.x,
@@ -3080,13 +3837,14 @@ export function IslandView({
         }
         // Landmarks stay solid in front, and turn see-through over someone behind.
         for (const l of landmarks) {
-          if (
-            !l.tall ||
-            p.y >= l.y - 2 ||
-            l.y - p.y > l.tall ||
-            Math.abs(l.x - p.x) > l.half
-          )
-            continue;
+          // Who stands behind this landmark: the player, the companion.
+          const back = walkers.filter(
+            (q) =>
+              q.y < l.y - 2 &&
+              l.y - q.y <= l.tall &&
+              Math.abs(l.x - q.x) <= l.half,
+          );
+          if (!l.tall || !back.length) continue;
           marker.setTransform(1, 0, 0, 1, 0, 0);
           marker.clearRect(0, 0, 200, 150);
           marker.translate(100 - l.x, 132 - l.y);
@@ -3100,11 +3858,24 @@ export function IslandView({
           );
           c = ctx;
           const id = `mark${l.x},${l.y}`;
-          cutFade.current[id] = Math.min(
-            1,
-            (cutFade.current[id] ?? 0) + dt * 5,
-          );
-          cutaway(marker, walkers, cutFade.current[id], actorScale);
+          // The see-through window only round those behind it; anyone
+          // standing in front keeps their whole sprite over the redraw.
+          if (see.on)
+            occlude(marker, back, fadeTo(id, true), see, actorScale, lift);
+          for (const a of shownRef.current) {
+            if (a.y < l.y - 2 || Math.abs(a.x - l.x) > l.half + 12) continue;
+            marker.save();
+            // The sprite's own transform is on the screen; bring it back
+            // into the world, then onto this landmark's little canvas.
+            marker.setTransform(
+              new DOMMatrix()
+                .translate(100 - l.x, 132 - l.y)
+                .multiply(ctx.getTransform().inverse().multiply(a.m)),
+            );
+            marker.globalCompositeOperation = 'destination-out';
+            marker.drawImage(a.img, -64, -92);
+            marker.restore();
+          }
           ctx.drawImage(mark, l.x - 100, l.y - 132);
         }
       }

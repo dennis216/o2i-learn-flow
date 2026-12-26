@@ -492,44 +492,63 @@ export function farmItem(r: Paint, id: string, x: number, y: number) {
 
 /** A lidded wooden shipping bin; (x, y) is the middle of its front foot. */
 export function shippingBin(r: Paint, x: number, y: number, open = false) {
-  // A solid plank crate (islandBuild.ts): boards on the front and the
-  // shaded side, iron corner straps, a lid seen from above or propped open.
+  // A plank crate as a real box: front and lid top in the house's light,
+  // planks running across (never upright on the lid), a lid that overhangs
+  // by a pixel all round with its own lit lip, iron corner straps, feet.
   const W = [235, 236, 237, 238];
   castShadow(r, x, y, [
-    [-11, -5, 0],
-    [11, -5, 0],
-    [11, 7, 0],
-    [-11, 7, 0],
-    [11, -5, 11],
-    [11, 7, 11],
+    [-12, -6, 0],
+    [12, -6, 0],
+    [12, 8, 0],
+    [-12, 8, 0],
+    [12, -6, 13],
+    [12, 8, 13],
   ]);
-  const boards = (dark: number) => (s: number, t: number) =>
-    s < 1.2 || s > 20.8 ? 357 : t % 3.4 < 0.8 ? W[0] : W[2 - dark];
-  box(r, x, y, -11, 11, -5, 7, 0, 10, {
+  // Two short feet under the front corners, a dark gap between.
+  box(r, x, y, -11, 11, -5, 7, 0, 1.5, {
+    front: (s) => (s < 3 || s > 19 ? W[0] : 357),
+    side: () => 357,
+    top: () => W[0],
+  });
+  box(r, x, y, -11, 11, -5, 7, 1.5, 11, {
     front: (s, t) =>
-      Math.abs(s - 11) < 2 && Math.abs(t - 6) < 1.5 ? 358 : boards(0)(s, t),
-    side: (s, t) => (s < 1.2 ? 357 : t % 3.4 < 0.8 ? W[0] : W[1]),
-    top: (s, t) =>
-      open
-        ? t > 2 && s > 2 && s < 20
-          ? 200
-          : W[1]
-        : t % 4 < 0.8
-          ? W[1]
-          : W[3],
+      s < 1.5 || s > 20.5
+        ? 357 // iron strap at each corner
+        : Math.abs(s - 11) < 2 && Math.abs(t - 6.5) < 1.5
+          ? 358 // the hasp
+          : t % 3.2 < 0.8
+            ? W[0]
+            : t > 8
+              ? W[2]
+              : W[1],
+    side: (s, t) => (s < 1.2 ? 357 : t % 3.2 < 0.8 ? W[0] : W[1]),
+    top: () => W[1],
   });
   if (open)
-    // The lid swung up against the back edge.
-    box(r, x, y, -12, 12, 7, 8.5, 10, 21, {
-      front: (s, t) => (t % 3.4 < 0.8 ? W[0] : W[2]),
+    // The lid swung up against the back edge, the inside dark.
+    box(r, x, y, -12, 12, 7, 8.5, 11, 22, {
+      front: (s, t) => (t % 3.2 < 0.8 ? W[0] : W[2]),
       side: () => W[0],
       top: () => W[3],
     });
   else
-    box(r, x, y, -12, 12, -6, 8, 10, 11.5, {
-      front: () => W[1],
+    box(r, x, y, -12, 12, -6, 8, 11, 13, {
+      front: (s) => (s < 1 || s > 23 ? 357 : W[2]), // the lip, lit
       side: () => W[0],
-      top: (s, t) => (s % 5.5 < 0.8 ? W[1] : t % 4 < 0.8 ? W[2] : W[3]),
+      top: (s, t) =>
+        t < 1.2
+          ? W[2] // the back edge
+          : t % 4.6 < 0.9
+            ? W[1] // gaps between planks that run across
+            : s < 1.2 || s > 22.8
+              ? 357 // the straps over the lid
+              : W[3],
+    });
+  if (open)
+    box(r, x, y, -10, 10, -4, 6, 10.9, 11, {
+      front: () => 200,
+      side: () => 200,
+      top: () => 200,
     });
 }
 /** A small stall with seed packets on a shelf and an awning. */

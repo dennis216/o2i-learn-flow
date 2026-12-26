@@ -5,6 +5,7 @@
 // recessed door and windows, and a woodpile. (x, y) is the middle of the
 // foot of the front wall.
 
+import { DEPTH } from './islandSolid.ts';
 import {
   at,
   box,
@@ -15,6 +16,12 @@ import {
   type Mat,
   type V,
 } from './islandBuild.ts';
+import {
+  clapboard,
+  shingleRoof,
+  stones,
+  underEaves,
+} from './islandMaterials.ts';
 
 type Paint = (x: number, y: number, w: number, h: number, n: number) => void;
 
@@ -27,24 +34,6 @@ const WOOD = [235, 236, 237, 238],
   GLASS = [248, 249],
   DOOR = [267, 268],
   SHADE = 227;
-
-// Dimensions in world units (screen pixels for widths and heights).
-/** The shed dormer on the front slope. */
-const DORMER = { x0: 8, x1: 28, d: 4, z0: 44, z1: 54 };
-
-export const A = {
-  W: 48, // half width of the walls
-  D: 48, // depth of the walls, front to back
-  plinth: 5,
-  wall: 36, // eave height
-  rise: 27, // ridge above the eaves
-  over: 6, // eave overhang, front and back
-  side: 3, // eave overhang at the gable end
-  porch: { x0: -12, x1: 48, d: -22, z: 6 },
-  door: { x0: 11, x1: 25, z1: 32 },
-  window: { x0: -38, x1: -18, z0: 14, z1: 30 },
-  chimney: { x0: 18, x1: 28, d0: 36, d1: 44, z: 84 },
-};
 
 /** Log courses on a wall face; dark is 1 on the shaded side. */
 export function logs(
@@ -140,384 +129,443 @@ export const solid =
   () =>
     n;
 
-export function farmhouseA(r: Paint, x: number, y: number) {
-  const { W, D, plinth, wall, rise, over } = A;
-  const P = (px: number, d: number, z: number) => at(x, y, px, d, z);
-  const top = wall + rise,
-    ridgeD = D / 2;
+export const A = {
+  W: 46, // half width of the walls
+  D: 34, // depth of the walls, front to back
+  plinth: 5,
+  wall: 32, // eave height
+  rise: 26, // main ridge above the eaves
+  over: 6, // eave overhang at the front and back
+  side: 4, // eave overhang at the gable ends
+  /** The front-facing gable over the door: its span and peak. */
+  gable: { x0: 0, x1: 34, z: 50, back: 14 },
+  porch: { x0: 2, x1: 32, d: -12, z: 4 },
+  door: { x0: 10, x1: 24, z1: 30 },
+  window: { x0: -36, x1: -16, z0: 13, z1: 28 },
+  chimney: { x0: -30, x1: -21, d0: 16, d1: 24, z: 72 },
+};
 
-  // Cast shadow, then a soft contact line along the foot.
+const ROOF5 = [387, 388, 389, 390, 391],
+  DEEP = 392,
+  WALL4 = [235, 236, 237, 238],
+  TRIM = [236, 237, 238],
+  MOSS = 215;
+
+/** The faces of every roof plane of A, for drawing and for the snow mask. */
+function roofFacesA(P: (x: number, d: number, z: number) => V) {
+  const { W, D, wall, rise, over, side, gable: G } = A,
+    sw = W + side,
+    rd = D / 2,
+    gm = (G.x0 + G.x1) / 2,
+    gx0 = G.x0 - 3,
+    gx1 = G.x1 + 3;
+  return {
+    main: [
+      P(-sw, -over, wall),
+      P(sw, -over, wall),
+      P(-sw, rd, wall + rise),
+    ] as [V, V, V],
+    // The cross gable's two slopes run back from its front rakes.
+    gl: [
+      P(gx0, -over, wall - 2),
+      P(gx0, G.back, wall - 2),
+      P(gm, -over, G.z + 2),
+    ] as [V, V, V],
+    gr: [
+      P(gm, -over, G.z + 2),
+      P(gm, G.back, G.z + 2),
+      P(gx1, -over, wall - 2),
+    ] as [V, V, V],
+  };
+}
+
+export function farmhouseA(r: Paint, x: number, y: number) {
+  const {
+      W,
+      D,
+      plinth,
+      wall,
+      rise,
+      over,
+      side,
+      gable: G,
+      porch: Pr,
+      door: Dd,
+      window: Wn,
+    } = A,
+    P = (px: number, d: number, z: number) => at(x, y, px, d, z),
+    sw = W + side,
+    top = wall + rise,
+    rd = D / 2,
+    gm = (G.x0 + G.x1) / 2;
   castShadow(r, x, y, [
     [-W, 0, 0],
     [W, 0, 0],
     [W, D, 0],
     [-W, D, 0],
-    [W + over, -over, wall],
-    [W + over, D + over, wall],
-    [W + over, ridgeD, top],
-    [A.chimney.x1, A.chimney.d1, A.chimney.z],
+    [sw, -over, wall],
+    [sw, D + over, wall],
+    [sw, rd, top],
+    [-sw, rd, top],
   ]);
-
-  // Woodpile against the left wall, behind everything else.
-  box(r, x, y, -W - 13, -W - 1, 6, 26, 0, 14, {
+  // Woodpile against the left wall: split logs, end grain out, a chopping
+  // block with an axe in it.
+  box(r, x, y, -W - 15, -W - 1, 6, 20, 0, 15, {
     front: (s, t) => {
-      const row = Math.floor(t / 3.4),
-        cx = ((s + (row % 2) * 1.7) % 3.4) - 1.7,
-        cz = (t % 3.4) - 1.7,
-        rr = Math.hypot(cx, cz);
-      return rr > 1.6 ? BARK[0] : rr > 0.9 ? BARK[2] : 237;
+      const row = Math.floor(t / 4),
+        col = Math.floor((s + (row % 2) * 2) / 4),
+        cx = (s + (row % 2) * 2) % 4,
+        cy = t % 4;
+      if (cx < 0.6 || cy < 0.6) return 218;
+      const ring = Math.hypot(cx - 2, cy - 2);
+      return ring < 0.8 ? 236 : hash(col, row) > 0.5 ? 238 : 237;
     },
-    top: (s, t) => ((s + t) % 4 < 1 ? BARK[0] : BARK[1]),
+    top: (s) => (s % 3 < 1 ? 219 : 220),
+    side: () => 219,
   });
-
-  // Chimney first: the roof hides all of it below the ridge line.
+  box(r, x, y, -W - 13, -W - 6, -6, -1, 0, 5, {
+    front: (s, t) => (t > 3.6 ? 238 : s % 2 < 1 ? 220 : 219),
+    top: (s, t) => (Math.hypot(s - 3.5, t - 2.5) < 1.2 ? 236 : 237),
+    side: () => 218,
+  });
+  box(r, x, y, -W - 10, -W - 9, -4, -3, 5, 12, {
+    front: () => 236,
+    side: () => 235,
+  });
+  box(r, x, y, -W - 12, -W - 8, -4.5, -3, 10, 12, {
+    front: () => 358,
+    side: () => 357,
+  });
+  // Chimney first: the roof hides its foot.
   const C = A.chimney;
-  box(r, x, y, C.x0, C.x1, C.d0, C.d1, 30, C.z, {
-    front: fieldstone(0),
-    side: fieldstone(1),
-    top: (s, t) => (s > 2 && s < 8 && t > 2 && t < 6 ? 200 : STONE[4]),
+  box(r, x, y, C.x0, C.x1, C.d0, C.d1, 0, C.z, {
+    front: stones([352, 353, 354, 355, 356], 352, { cw: 5, ch: 3, seed: 4 }),
+    side: stones([352, 352, 353, 354, 355], 352, {
+      cw: 5,
+      ch: 3,
+      seed: 5,
+      shade: 1,
+    }),
+    top: (s, t) =>
+      s > 1.5 && s < C.x1 - C.x0 - 1.5 && t > 1.5 && t < C.d1 - C.d0 - 1.5
+        ? 200
+        : 356,
   });
-
-  // Plinth and walls.
+  box(r, x, y, C.x0 - 1, C.x1 + 1, C.d0 - 1, C.d1 + 1, C.z - 2, C.z, {
+    front: () => 355,
+    side: () => 353,
+    top: () => 356,
+  });
+  // Plinth and walls; the eaves' shadow darkens the top of the walls.
   box(r, x, y, -W, W, 0, D, 0, plinth, {
-    front: fieldstone(0),
-    side: fieldstone(1),
+    front: stones([352, 353, 354, 355, 356], 352, { cw: 7, ch: 3, seed: 1 }),
+    side: stones([352, 352, 353, 354, 355], 352, {
+      cw: 7,
+      ch: 3,
+      seed: 2,
+      shade: 1,
+    }),
   });
-  // Under the eaves the wall is in the roof's shadow.
-  const eaveShade =
-    (m: Mat, depth = 4): Mat =>
-    (s, t, fu, fv) => {
-      const n = m(s, t, fu, fv);
-      return t > wall - plinth - depth && n >= 0
-        ? n === WOOD[3]
-          ? WOOD[1]
-          : n === WOOD[2]
-            ? WOOD[1]
-            : WOOD[0]
-        : n;
-    };
+  const wallH = wall - plinth,
+    boards = clapboard(WALL4, 3),
+    boardsDark = clapboard(WALL4, 5, 1);
   box(r, x, y, -W, W, 0, D, plinth, wall, {
-    side: eaveShade(
-      logs(1, (s) => s < 4),
-      3,
+    front: underEaves(
+      (s, t, fu, fv) =>
+        s < 2 || s > W * 2 - 2
+          ? s < 1 || s > W * 2 - 1
+            ? TRIM[0]
+            : TRIM[2]
+          : boards(s, t, fu, fv),
+      wallH,
+      5,
+      [DEEP, 235],
     ),
-    front: eaveShade(
-      logs(0, (s) => s > W * 2 - 3),
-      4,
-    ),
+    side: underEaves(boardsDark, wallH, 4, [DEEP, DEEP]),
   });
-  // The gable end above the side wall: upright boards with a small vent.
+  // The front gable wall over the door, boarded vertically.
   face(
     r,
-    P(W, 0, wall),
-    P(W, D, wall),
-    P(W, 0, top),
+    P(G.x0, 0, wall),
+    P(G.x1, 0, wall),
+    P(G.x0, 0, G.z),
     (s, t) => {
-      const ap = Math.abs(s - ridgeD),
-        vent = ap < 3 && t > rise - 13 && t < rise - 7;
-      if (vent) return ap > 2 || t < rise - 12 || t > rise - 8 ? WOOD[0] : 200;
-      if (t < 3) return WOOD[0]; // shadow under the eave line
-      return s % 7 < 1.2 ? WOOD[0] : s % 7 < 2.6 ? WOOD[2] : WOOD[1];
+      const cx = s - (G.x1 - G.x0) / 2;
+      // A round vent window in the gable.
+      const rr = Math.hypot(cx, t - 9);
+      if (rr < 3.2) return rr < 2.2 ? (cx + (t - 9) > 0.5 ? 248 : 249) : 236;
+      if (
+        t >
+        G.z - wall - 5 - Math.abs(cx) * ((G.z - wall) / ((G.x1 - G.x0) / 2))
+      )
+        return 234;
+      const k = s % 4;
+      return k < 1 ? 235 : k < 2 ? 238 : 237;
     },
-    D,
-    rise,
+    G.x1 - G.x0,
+    G.z - wall,
     (fu, fv) => fv <= 1 - Math.abs(fu - 0.5) * 2,
   );
-
-  // Door: a recessed opening with a frame, a plank leaf and a lintel shadow.
-  const Dd = A.door;
+  // Door: a frame, a recessed plank leaf, the recess shading its top and
+  // left, an iron latch.
+  const dw = Dd.x1 - Dd.x0,
+    dh = Dd.z1 - plinth;
   face(
     r,
     P(Dd.x0 - 2, -0.5, plinth),
     P(Dd.x1 + 2, -0.5, plinth),
     P(Dd.x0 - 2, -0.5, Dd.z1 + 2),
     (s, t) => {
-      const w = Dd.x1 - Dd.x0 + 4,
-        h = Dd.z1 + 2 - plinth;
-      if (s < 2 || s > w - 2 || t > h - 2)
-        return s < 1 || t > h - 1 ? WOOD[3] : WOOD[2];
-      const u = s - 2;
-      if (u < 1.2 || t > h - 4) return WOOD[0]; // recess shade
-      if (Math.abs(u - (w - 4) * 0.78) < 0.8 && Math.abs(t - h * 0.45) < 0.8)
-        return 245;
-      return Math.floor(u / 3.3) % 2 ? DOOR[0] : DOOR[1];
+      const u = s - 2,
+        v = t;
+      if (u < 0 || u >= dw || v >= dh)
+        return u < -1 || u > dw || v > dh + 1 ? 238 : 236;
+      if (v > dh - 2 || u < 1) return DEEP;
+      if (Math.abs(u - dw + 3) < 0.8 && Math.abs(v - dh * 0.45) < 1.2)
+        return 357;
+      const plank = Math.floor((u - 1) / 3);
+      return (u - 1) % 3 < 0.8 ? 231 : hash(plank, 2) > 0.5 ? 268 : 267;
     },
-    Dd.x1 - Dd.x0 + 4,
-    Dd.z1 + 2 - plinth,
+    dw + 4,
+    dh + 2,
   );
-
-  // Window: frame, cross bars, a sky reflection, a sill that sticks out,
-  // and a flower box below it.
-  const Wn = A.window;
+  // Window: a pale frame with a deep recess, four panes, sky glints, a sill,
+  // green shutters and a flower box.
+  const ww = Wn.x1 - Wn.x0,
+    wh = Wn.z1 - Wn.z0;
   face(
     r,
     P(Wn.x0, -0.5, Wn.z0),
     P(Wn.x1, -0.5, Wn.z0),
     P(Wn.x0, -0.5, Wn.z1),
     (s, t) => {
-      const w = Wn.x1 - Wn.x0,
-        h = Wn.z1 - Wn.z0;
-      if (s < 2 || s > w - 2 || t < 2 || t > h - 2)
-        return s < 1 || t > h - 1 ? WOOD[3] : WOOD[2];
-      if (Math.abs(s - w / 2) < 0.8 || Math.abs(t - h / 2) < 0.6)
-        return WOOD[2];
-      if (s < 3 || t > h - 3) return 200; // the frame's shadow in the recess
-      const glint = s - 2 - (h - t) * 0.7;
-      return glint > 2 && glint < 4.5 ? GLASS[1] : GLASS[0];
+      if (s < 1.5 || s > ww - 1.5 || t < 1.5 || t > wh - 1.5)
+        return s < 0.8 || t > wh - 0.8 ? 237 : 238;
+      if (Math.abs(s - ww / 2) < 0.7 || Math.abs(t - wh / 2) < 0.6) return 237;
+      if (t > wh - 3 || s < 2.6) return DEEP;
+      const g = s - (wh - t) * 0.8;
+      return g > 3 && g < 5.5 ? 249 : 248;
     },
-    Wn.x1 - Wn.x0,
-    Wn.z1 - Wn.z0,
+    ww,
+    wh,
   );
   for (const sx of [Wn.x0 - 6, Wn.x1 + 1])
-    box(r, x, y, sx, sx + 5, -1, 0, Wn.z0, Wn.z1, {
-      front: (s, t) =>
-        t < 1 || t > Wn.z1 - Wn.z0 - 1 || s < 0.8
-          ? 4
-          : Math.floor(t) % 3 === 0
-            ? 4
-            : 5,
-      side: solid(4),
+    box(r, x, y, sx, sx + 5, -1.5, 0, Wn.z0, Wn.z1, {
+      front: (s, t) => (Math.floor(t) % 3 === 0 ? 4 : s < 1 ? 4 : 5),
+      side: () => 4,
     });
   box(r, x, y, Wn.x0 - 1, Wn.x1 + 1, -2, 0, Wn.z0 - 2, Wn.z0, {
-    front: solid(WOOD[1]),
-    top: solid(WOOD[3]),
-    side: solid(WOOD[0]),
+    front: () => 237,
+    top: () => 238,
+    side: () => 236,
   });
-  box(r, x, y, Wn.x0 - 1, Wn.x1 + 1, -4, -1, Wn.z0 - 7, Wn.z0 - 3, {
-    front: plank(0),
-    top: (s) => {
-      const f = Math.floor(s / 3);
-      return hash(f, 3) > 0.45 ? [246, 245, 244, 25][f % 4] : 215;
-    },
-    side: plank(1),
+  box(r, x, y, Wn.x0, Wn.x1, -5, -2, Wn.z0 - 7, Wn.z0 - 2, {
+    front: (s, t) => (t > 3.5 ? 237 : s % 4 < 1 ? 235 : 236),
+    top: (s) => [246, 214, 245, 215, 247, 214][Math.floor(s / 2) % 6],
+    side: () => 235,
   });
-
-  // Porch: deck, posts, rails, then its roof.
-  const Pr = A.porch;
+  // A lantern beside the door.
+  box(r, x, y, Dd.x1 + 4, Dd.x1 + 7, -2, 0, 20, 25, {
+    front: (s, t) => (t > 1 && t < 4 && s > 0.8 && s < 2.2 ? 245 : 357),
+    side: () => 357,
+  });
+  // The porch deck, a step, posts with caps, potted plants by the step.
   box(r, x, y, Pr.x0, Pr.x1, Pr.d, 0, 0, Pr.z, {
-    front: (s, t) =>
-      t > Pr.z - 2
-        ? WOOD[2]
-        : t > Pr.z - 3
-          ? WOOD[0]
-          : s % 4 < 1.4
-            ? 200
-            : WOOD[0],
-    side: (s, t) => (t > Pr.z - 2 ? WOOD[1] : WOOD[0]),
-    top: (s, t) => {
-      const row = Math.floor(t / 2.4);
-      if (t - row * 2.4 < 0.7) return WOOD[1];
-      // The porch roof's shadow falls on the back of the deck.
-      const shaded = t > -Pr.d - 7;
-      return shaded
-        ? WOOD[1]
-        : hash(Math.floor((s + row * 7) / 16), row) > 0.5
-          ? WOOD[3]
-          : WOOD[2];
+    front: (s, t) => (t > Pr.z - 1.5 ? 237 : t < 1.2 ? DEEP : 236),
+    side: () => 235,
+    top: (s, t, fu, fv) => {
+      // Boards run across; the house shades the back of the deck.
+      if (fv > 0.8) return 235;
+      const row = Math.floor(t / 2.6);
+      if (t - row * 2.6 < 0.7) return 236;
+      return hash(Math.floor((s + row * 13) / 17), row) > 0.7 ? 238 : 237;
     },
   });
-  const postAt = [Pr.x0 + 1, 7, 29, Pr.x1 - 3];
-  const roofLow = Pr.z + 14;
-  for (const px of postAt)
-    box(r, x, y, px, px + 2, Pr.d + 1, Pr.d + 3, Pr.z, roofLow, {
-      front: (s) => (s < 1 ? WOOD[3] : WOOD[2]),
-      side: solid(WOOD[0]),
+  box(r, x, y, Dd.x0 - 2, Dd.x1 + 2, Pr.d - 4, Pr.d, 0, 2, {
+    front: () => 235,
+    side: () => 234,
+    top: (s) => (s % 5 < 0.8 ? 236 : 238),
+  });
+  for (const px of [Pr.x0, Pr.x1 - 2]) {
+    box(r, x, y, px, px + 2, Pr.d, Pr.d + 2, Pr.z, Pr.z + 9, {
+      front: () => 237,
+      side: () => 235,
     });
-  // Rails between the posts, leaving the opening at the steps.
-  for (const [a, b] of [
-    [Pr.x0 + 3, 7],
-    [31, Pr.x1 - 3],
-  ]) {
-    box(r, x, y, a, b, Pr.d + 1.5, Pr.d + 2.5, Pr.z + 10, Pr.z + 12, {
-      front: (s, t) => (t > 1 ? WOOD[3] : WOOD[1]),
-      top: solid(WOOD[3]),
-    });
-    for (let u = a + 2; u < b - 1; u += 4)
-      box(r, x, y, u, u + 1, Pr.d + 1.5, Pr.d + 2.5, Pr.z, Pr.z + 10, {
-        front: solid(hash(u, 4) > 0.5 ? WOOD[2] : WOOD[1]),
-      });
+    box(
+      r,
+      x,
+      y,
+      px - 0.5,
+      px + 2.5,
+      Pr.d - 0.5,
+      Pr.d + 2.5,
+      Pr.z + 9,
+      Pr.z + 10.5,
+      {
+        front: () => 238,
+        top: () => 238,
+        side: () => 236,
+      },
+    );
   }
-  // Steps down from the porch: treads lit, risers in shade.
-  const sx0 = Dd.x0 - 3,
-    sx1 = Dd.x1 + 3;
-  box(r, x, y, sx0, sx1, Pr.d - 4, Pr.d, 0, 4, {
-    front: (s, t) => (t > 3 ? WOOD[2] : WOOD[1]),
-    side: solid(WOOD[0]),
-    top: (s, t) => (t > 3 ? WOOD[1] : s % 7 < 0.9 ? WOOD[1] : WOOD[3]),
-  });
-  box(r, x, y, sx0, sx1, Pr.d - 8, Pr.d - 4, 0, 2, {
-    front: solid(WOOD[1]),
-    side: solid(WOOD[0]),
-    top: (s, t) => (t > 3 ? WOOD[1] : s % 7 < 0.9 ? WOOD[1] : WOOD[3]),
-  });
-  // A small shingled hood on brackets over the door, and a lantern.
-  face(
-    r,
-    P(Dd.x0 - 4, -7, Dd.z1 + 1),
-    P(Dd.x1 + 4, -7, Dd.z1 + 1),
-    P(Dd.x0 - 4, 0, Dd.z1 + 4),
-    shingles(Dd.x1 - Dd.x0 + 8, 7.6, 3),
-    Dd.x1 - Dd.x0 + 8,
-    7.6,
-  );
-  box(r, x, y, Dd.x0 - 4, Dd.x1 + 4, -7.5, -7, Dd.z1 - 1, Dd.z1 + 1, {
-    front: (s, t) => (t > 1 ? WOOD[2] : WOOD[1]),
-    side: solid(WOOD[0]),
-  });
-  for (const bxp of [Dd.x0 - 3, Dd.x1 + 2])
-    box(r, x, y, bxp, bxp + 1, -6, 0, Dd.z1 - 4, Dd.z1 - 1, {
-      front: solid(WOOD[1]),
-      side: solid(WOOD[0]),
+  for (const [px, n] of [
+    [Dd.x0 - 9, 246],
+    [Dd.x1 + 4, 247],
+  ] as const) {
+    box(r, x, y, px, px + 5, Pr.d - 7, Pr.d - 3, 0, 4, {
+      front: (s, t) => (t > 3 ? 345 : 344),
+      side: () => 343,
+      top: () => DEEP,
     });
-  box(r, x, y, Dd.x1 + 4, Dd.x1 + 7, -3, -1, 20, 26, {
-    front: (s, t) => (t < 1 || t > 5 ? 357 : s > 0.8 && s < 2.2 ? 245 : 357),
-    side: solid(358),
-    top: solid(359),
+    box(r, x, y, px - 1, px + 6, Pr.d - 6, Pr.d - 4, 4, 8, {
+      front: (s, t) => ((s + t) % 3 < 1 ? n : t > 2 ? 216 : 214),
+      top: (s) => (s % 2 ? 216 : n),
+    });
+  }
+  // A rain barrel at the right corner.
+  box(r, x, y, W + 2, W + 10, 2, 10, 0, 11, {
+    front: (s, t) => (t % 5 < 1 ? 357 : s < 2 ? 236 : s > 6 ? 235 : 237),
+    side: () => 235,
+    top: (s, t) =>
+      s > 1 && s < 7 && t > 1 && t < 7 ? (s % 3 < 1 ? 236 : 237) : 235,
   });
-
-  // Main roof: the front slope, its fascia, and the barge boards.
-  const sw = W + A.side;
-  const e0 = P(-sw, -over, wall),
-    e1 = P(sw, -over, wall),
-    rg = P(-sw, ridgeD, top);
-  const lv = Math.hypot(ridgeD + over, rise);
-  face(r, e0, e1, rg, shingles(sw * 2, lv), sw * 2, lv);
-  box(r, x, y, -sw, sw, -over - 0.5, -over, wall - 3, wall, {
-    front: (s, t) => (t > 2 ? WOOD[2] : WOOD[1]),
-  });
-  // Barge boards down both rakes of the gable end, with thickness.
+  // Main roof: the front slope, the eave board under it, the rakes.
+  const F = roofFacesA(P),
+    lvMain = Math.abs(F.main[2][1] - F.main[0][1]);
   face(
     r,
-    P(sw, -over, wall - 3),
-    P(sw, ridgeD, top - 3),
-    P(sw, -over, wall),
-    (s, t) => (t > 2 ? WOOD[2] : WOOD[1]),
-    lv,
+    F.main[0],
+    F.main[1],
+    F.main[2],
+    shingleRoof(ROOF5, { moss: MOSS, seed: 1 }),
+    sw * 2,
+    lvMain,
+  );
+  box(r, x, y, -sw, sw, -over - 1, -over, wall - 3, wall, {
+    front: (s, t) => (t > 2 ? 237 : t > 1 ? 236 : 234),
+    side: () => 234,
+  });
+  // The cross gable: its two slopes, the boards along its rakes.
+  const lvG = Math.abs(F.gl[2][1] - F.gl[0][1]),
+    glMat = shingleRoof(ROOF5, { moss: MOSS, seed: 7 }),
+    grMat = shingleRoof(ROOF5, { moss: MOSS, seed: 9, shade: 1 });
+  face(
+    r,
+    F.gl[0],
+    F.gl[1],
+    F.gl[2],
+    // Courses run along the rakes, as on the reference houses.
+    (s, t, fu, fv) => glMat(t, s, fu, Math.min(0.9, fv)),
+    (G.back + over) * DEPTH,
+    lvG,
+  );
+  face(
+    r,
+    F.gr[0],
+    F.gr[1],
+    F.gr[2],
+    (s, t, fu, fv) => grMat(lvG - t, s, fu, Math.min(0.9, 1 - fv)),
+    (G.back + over) * DEPTH,
+    lvG,
+  );
+  for (let i = 0; i <= 24; i++) {
+    const f = i / 24,
+      [lx, ly] = P(
+        G.x0 - 3 + (gm - G.x0 + 3) * f,
+        -over - 0.5,
+        wall - 2 + (G.z + 2 - wall + 2) * f,
+      ),
+      [rx, ry] = P(
+        gm + (G.x1 + 3 - gm) * f,
+        -over - 0.5,
+        G.z + 2 - (G.z + 2 - wall + 2) * f,
+      );
+    r(Math.round(lx), Math.round(ly), 2, 3, i % 2 ? 237 : 238);
+    r(Math.round(rx), Math.round(ry), 2, 3, i % 2 ? 236 : 237);
+  }
+  r(
+    Math.round(P(gm, -over, G.z + 2)[0]) - 1,
+    Math.round(P(gm, -over, G.z + 2)[1]) - 2,
     3,
-  );
-  face(
-    r,
-    P(sw, ridgeD, top - 3),
-    P(sw, D + 3, wall - 3),
-    P(sw, ridgeD, top),
-    (s, t) => (t > 2 ? WOOD[1] : WOOD[0]),
-    lv,
     3,
+    238,
   );
-  // A shed dormer with a little window breaks up the long roof: its front,
-  // its shaded right cheek down to the main roof, and its own slope.
-  const dm = DORMER,
-    roofZ = (d: number) => wall + ((d + over) * rise) / (ridgeD + over),
-    dmTop = (d: number) => dm.z1 + ((d - dm.d) * 3) / 14;
-  face(
-    r,
-    P(dm.x1, dm.d, dm.z0),
-    P(dm.x1, dm.d + 14, dm.z0),
-    P(dm.x1, dm.d, dm.z1 + 3),
-    () => WOOD[1],
-    14,
-    dm.z1 + 3 - dm.z0,
-    (fu, fv) => {
-      const d = dm.d + fu * 14,
-        z = dm.z0 + fv * (dm.z1 + 3 - dm.z0);
-      return z >= roofZ(d) && z <= dmTop(d);
-    },
-  );
-  face(
-    r,
-    P(dm.x0, dm.d, dm.z0),
-    P(dm.x1, dm.d, dm.z0),
-    P(dm.x0, dm.d, dm.z1),
-    (s, t) => {
-      const w = dm.x1 - dm.x0,
-        h = dm.z1 - dm.z0,
-        wx = Math.abs(s - w / 2);
-      if (wx < 4 && t > 2 && t < h - 2) {
-        if (wx > 3 || t < 3 || t > h - 3) return WOOD[3];
-        if (Math.abs(s - w / 2) < 0.6) return WOOD[2];
-        return s - w / 2 - (t - 3) * 0.6 > 0 ? GLASS[1] : GLASS[0];
-      }
-      if (t > h - 2) return WOOD[0]; // under its eave
-      return s % 4 < 1 ? WOOD[0] : WOOD[2];
-    },
-    dm.x1 - dm.x0,
-    dm.z1 - dm.z0,
-    (fu, fv) => dm.z0 + fv * (dm.z1 - dm.z0) >= roofZ(dm.d) - 1,
-  );
-  face(
-    r,
-    P(dm.x0 - 2, dm.d - 2, dm.z1),
-    P(dm.x1 + 2, dm.d - 2, dm.z1),
-    P(dm.x0 - 2, dm.d + 14, dmTop(dm.d + 14)),
-    shingles(dm.x1 - dm.x0 + 4, 16, 3),
-    dm.x1 - dm.x0 + 4,
-    16,
-  );
-  box(r, x, y, dm.x0 - 2, dm.x1 + 2, dm.d - 2.5, dm.d - 2, dm.z1 - 2, dm.z1, {
-    front: (s, t) => (t > 1 ? WOOD[2] : WOOD[1]),
-    side: solid(WOOD[0]),
-  });
 }
 
-/** Front-slope roof mask for snow: 0 at the ridge, 1 at the eave, or -1. */
+/** Roof mask for snow: 0 at a ridge … 1 at an eave, -1 where none lies. */
 export function farmRoofA(u: number, v: number) {
-  const { W, D, wall, rise, over } = A;
-  const P = (px: number, d: number, z: number) => at(0, 0, px, d, z);
-  const C = A.chimney,
-    cl = P(C.x0, C.d0, C.z),
-    cr = P(C.x1, C.d0, 0);
+  const P = (px: number, d: number, z: number) => at(0, 0, px, d, z),
+    q = (a: V, b: V, c: V) => onFace(a, b, c, u + 0.5, v + 0.5),
+    C = A.chimney;
   if (
-    u >= cl[0] - 1 &&
-    u <= cr[0] + 3 &&
-    v <= P(0, D / 2, wall + rise)[1] + 2 &&
-    v >= cl[1] - 2
+    q(
+      P(C.x0 - 1, C.d0, A.wall),
+      P(C.x1 + 1, C.d0, A.wall),
+      P(C.x0 - 1, C.d0, C.z + 2),
+    )
   )
     return -1;
-  const q = (a: V, b: V, c: V) => onFace(a, b, c, u + 0.5, v + 0.5);
-  // The dormer: snow on its slope, none on its window face.
-  const dm = DORMER;
-  const dtop = q(
-    P(dm.x0 - 2, dm.d - 2, dm.z1),
-    P(dm.x1 + 2, dm.d - 2, dm.z1),
-    P(dm.x0 - 2, dm.d + 14, dm.z1 + 3),
-  );
-  if (dtop) return 0.15 + (1 - dtop[1]) * 0.3;
-  const df = q(
-    P(dm.x0, dm.d, dm.z0),
-    P(dm.x1 + 1, dm.d, dm.z0),
-    P(dm.x0, dm.d, dm.z1),
-  );
-  if (df) return -1;
-  const sw = W + A.side;
-  const main = q(
-    P(-sw, -over, wall),
-    P(sw, -over, wall),
-    P(-sw, D / 2, wall + rise),
-  );
+  const F = roofFacesA(P);
+  const gl = q(...F.gl);
+  if (gl) return 1 - gl[1];
+  const gr = q(...F.gr);
+  if (gr) return gr[1];
+  const main = q(...F.main);
   if (main) return 1 - main[1];
-  // The hood over the door.
-  const Dd = A.door;
-  const hood = q(
-    P(Dd.x0 - 4, -7, Dd.z1 + 1),
-    P(Dd.x1 + 4, -7, Dd.z1 + 1),
-    P(Dd.x0 - 4, 0, Dd.z1 + 4),
-  );
-  if (hood) return 0.5 + (1 - hood[1]) * 0.5;
   return -1;
 }
 
-/** Where the walls stand on the ground: one thin row per screen line. */
+/** Where the walls (and the woodpile and barrel) stand: thin rows. */
 export function farmFootprintA(x: number, y: number) {
   const { W, D } = A,
     rows: { x0: number; x1: number; y0: number; y1: number }[] = [];
-  for (let d = 0; d < D; d += 2) {
-    const [sx, sy] = at(x, y, -W, d, 0);
-    rows.push({
-      x0: sx,
-      x1: sx + W * 2,
-      y0: Math.floor(sy) - 1,
-      y1: Math.floor(sy) + 1,
-    });
-  }
+  const add = (x0: number, x1: number, d0: number, d1: number) => {
+    for (let d = d0; d < d1; d += 2) {
+      const [sx, sy] = at(x, y, x0, d, 0);
+      rows.push({
+        x0: sx,
+        x1: sx + x1 - x0,
+        y0: Math.floor(sy) - 1,
+        y1: Math.floor(sy) + 1,
+      });
+    }
+  };
+  add(-W, W, 0, D);
+  add(-W - 15, -W, 6, 20);
+  add(W + 2, W + 10, 2, 10);
   return rows;
+}
+
+/** Where things on the house are on screen, relative to its foot. */
+export function farmAnchorsA() {
+  const P = (px: number, d: number, z: number) => at(0, 0, px, d, z),
+    {
+      wall,
+      rise,
+      over,
+      door: Dd,
+      window: Wn,
+      chimney: C,
+      gable: G,
+      porch: Pr,
+      D,
+    } = A;
+  const [cx, cy] = P((C.x0 + C.x1) / 2, (C.d0 + C.d1) / 2, C.z);
+  return {
+    door: (Dd.x0 + Dd.x1) / 2,
+    doorTop: -Dd.z1,
+    doorWidth: Dd.x1 - Dd.x0,
+    doorHeight: Dd.z1 - A.plinth,
+    window: {
+      x: Wn.x0 + 2,
+      y: -Wn.z1 + 2,
+      w: Wn.x1 - Wn.x0 - 4,
+      h: Wn.z1 - Wn.z0 - 4,
+    },
+    gableWindow: { x: (G.x0 + G.x1) / 2 - 2, y: -wall - 11, w: 4, h: 4 },
+    chimney: { x: Math.round(cx), y: Math.round(cy) },
+    peak: Math.round(P(0, D / 2, wall + rise)[1]),
+    eave: Math.round(P(0, -over, wall)[1]),
+    steps: { x: (Dd.x0 + Dd.x1) / 2, y: Math.round(P(0, Pr.d - 4, 0)[1]) },
+  };
 }

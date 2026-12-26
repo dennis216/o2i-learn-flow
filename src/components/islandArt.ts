@@ -209,6 +209,13 @@ export const ART = [
   '#3e5a4b',
   '#5d7f68',
   '#83a487',
+  // 387-391 red-brown roof (muted), 392 deep shadow brown
+  '#3a1d18',
+  '#57291f',
+  '#77372a',
+  '#955038',
+  '#b06c4a',
+  '#24140d',
 ];
 
 const h = (n: number) =>
@@ -485,8 +492,20 @@ export function withoutShadows<T>(paint: () => T): T {
   }
 }
 
+/** Paint keeping only the small contact shadows at the foot (a tree's
+ * cast shadow is then drawn per frame from its crown, for the hour's sun). */
+let contactOnly = false;
+export function contactShadowsOnly<T>(paint: () => T): T {
+  contactOnly = true;
+  try {
+    return paint();
+  } finally {
+    contactOnly = false;
+  }
+}
+
 export function shadow(r: Paint, x: number, y: number, rx: number, ry: number) {
-  if (!castShadows) return;
+  if (!castShadows || (contactOnly && rx >= 14)) return;
   for (let j = -ry; j <= ry; j++) {
     const d = rx * Math.sqrt(Math.max(0, 1 - (j * j) / (ry * ry)));
     for (let i = Math.round(-d); i <= Math.round(d); i++) {

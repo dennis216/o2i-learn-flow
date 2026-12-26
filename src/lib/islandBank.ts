@@ -144,19 +144,28 @@ export function readCards(raw: unknown): IslandCard[] {
     };
   });
 }
+export const skipKey = (course: number, unit: number, level: number) =>
+  course + '.' + unit + '.' + level;
 export function deal(
   bank: IslandCard[],
   course: number,
   units: number[],
   level: number,
   seed: number,
+  skip: Record<string, number> = {},
 ) {
-  // Interleave chosen units so a short session includes each one.
+  // Interleave chosen units so a short session includes each one. A wrong
+  // answer moves only that unit's deck on (skip), so the retry is a new
+  // question and no question returns before its deck has been used up.
   const unit = units[seed % units.length];
   const deck = bank.filter(
     (q) => q.course === course && q.unit === unit && q.level === level,
   );
-  return deck[Math.floor(seed / units.length) % deck.length];
+  return deck[
+    (Math.floor(seed / units.length) +
+      (skip[skipKey(course, unit, level)] ?? 0)) %
+      deck.length
+  ];
 }
 export function available(bank: IslandCard[], sel: Selection, level: number) {
   return (

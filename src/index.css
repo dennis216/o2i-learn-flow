@@ -1152,3 +1152,40 @@ body:has(.isle-start){overflow:hidden}
 .isle-journal li{font-size:.8rem;padding:.1rem .45rem;border:2px solid var(--edge);border-radius:6px;opacity:.55}
 .isle-journal li[data-found=true]{opacity:1;background:var(--glow)}
 .isle-landmark .isle-confirm:disabled{opacity:.55;cursor:default}
+
+/* ---- O2I study sheet (round 6, UI P0) ------------------------------------
+   Questions read like the O2I site, not like game parchment: warm white
+   paper, the site's forest green and champagne gold, a clear sans-serif,
+   plain bordered options. Game panels keep wood and honey. */
+.isle-game{--study-ink:#1d2a24;--study-green:#1f3d33;--study-green-2:#2f5d4a;--study-gold:#c9a96a;--study-paper:#fbf8f1;--study-line:#ddd5c2;--study-right:#2f7a4f;--study-miss:#c2462e;--study-type:'IBM Plex Sans','Noto Sans SC','Microsoft YaHei',system-ui,sans-serif}
+.isle-dialog[data-mode=exercise]{background:var(--study-paper);color:var(--study-ink);font-family:var(--study-type);border-radius:14px;box-shadow:0 0 0 3px var(--study-green),0 0 0 5px var(--study-gold),0 18px 50px #0007}
+.isle-dialog[data-mode=exercise] h2{font-family:var(--study-type);color:var(--study-green);font-weight:700}
+.isle-dialog[data-mode=exercise]>button:first-child{background:var(--study-green);color:#f6efdc}
+.isle-study-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font:600 13px/1.4 var(--study-type);color:var(--study-green-2)}
+.isle-study-bar .brand{background:var(--study-green);color:#f3e9cf;border-radius:999px;padding:2px 10px;letter-spacing:.03em}
+.isle-study-bar .chip{border:1px solid var(--study-line);background:#fff;border-radius:999px;padding:1px 9px}
+.isle-study-bar .goal{margin-left:auto;color:var(--study-ink)}
+.isle-dialog[data-mode=exercise] .isle-parchment[data-letter=false]{background:#fff;border:1px solid var(--study-line);border-radius:10px;box-shadow:none;font:500 18px/1.65 var(--study-type);color:var(--study-ink)}
+.isle-dialog[data-mode=exercise] .isle-parchment[data-letter=false] small{font-family:var(--study-type);color:#7b7262;font-weight:600}
+.isle-dialog[data-mode=exercise] .isle-option{background:#fff;border:1.5px solid var(--study-line);border-radius:10px;box-shadow:none;color:var(--study-ink);font-family:var(--study-type);font-size:17px}
+.isle-dialog[data-mode=exercise] .isle-option>b{background:var(--study-green);color:#f3e9cf;border-radius:6px}
+.isle-dialog[data-mode=exercise] .isle-option:enabled:hover{transform:none;background:#f6f1e4;border-color:var(--study-gold)}
+.isle-dialog[data-mode=exercise] .isle-option[aria-pressed=true]{border:2px solid var(--study-gold);background:#fbf3df}
+.isle-dialog[data-mode=exercise] .isle-option[data-result=right]{background:#e8f3ec;border:2px solid var(--study-right);color:var(--study-ink)}
+.isle-dialog[data-mode=exercise] .isle-option[data-result=right]>b{background:var(--study-right)}
+.isle-dialog[data-mode=exercise] .isle-option[data-result=miss]{background:#fbebe7;border:2px solid var(--study-miss)}
+.isle-dialog[data-mode=exercise] .isle-option[data-result=miss]>b{background:var(--study-miss)}
+.isle-dialog[data-mode=exercise] .isle-confirm{background:var(--study-green);color:#f6efdc;border-radius:10px;box-shadow:0 2px 0 #0f221b;border-color:#0f221b;font:700 16px var(--study-type)}
+.isle-dialog[data-mode=exercise] .isle-confirm:hover{background:#16302a}
+.isle-dialog[data-mode=exercise] .isle-notes{background:#fff;border:1px solid var(--study-line);border-left:4px solid var(--study-gold);border-radius:10px;font-family:var(--study-type);font-size:15.5px;line-height:1.65}
+.isle-dialog[data-mode=exercise] .isle-verdict[data-effect="3"]{border-left-color:var(--study-miss)}
+.isle-dialog[data-mode=exercise] .isle-verdict:not([data-effect="3"]){border-left-color:var(--study-right)}
+.isle-dialog[data-mode=exercise] .isle-notes h4{color:var(--study-green);font-weight:700;margin-top:.4em}
+.isle-dialog[data-mode=exercise] .isle-hint summary{color:var(--study-green-2);font:600 14px var(--study-type);cursor:pointer}
+.isle-dialog[data-mode=exercise] .katex{font-size:1.12em}
+.isle-study-note{font:500 13px/1.5 var(--study-type);color:#6b6252}
+@media(min-width:1100px) and (orientation:landscape){
+.isle-cinema .isle-layout.reading .isle-dialog[data-mode=exercise]{right:50%;transform:translate(50%,-50%);padding:20px 26px}
+.isle-cinema:has(.isle-scratch) .isle-layout.reading .isle-dialog[data-mode=exercise]{right:2vw;transform:translateY(-50%)}
+.isle-dialog[data-mode=exercise] .isle-quiz-options{grid-template-columns:1fr 1fr}
+}

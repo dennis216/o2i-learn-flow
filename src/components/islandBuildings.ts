@@ -1,4 +1,5 @@
 import { DEPTH, disc, hash, revolve } from './islandSolid.ts';
+import { box, castShadow } from './islandBuild.ts';
 // Detailed village buildings: shingled roofs, planked walls with grain,
 // framed windows, stone footings and soft shadows.
 type Paint = (x: number, y: number, w: number, h: number, n: number) => void;
@@ -334,14 +335,40 @@ export function camp(r: Paint, x: number, y: number, t: number) {
 
 /** A notice board by the post box, pinned with papers. */
 export function noticeBoard(r: Paint, x: number, y: number) {
-  r(x - 13, y - 1, 26, 3, 5);
-  for (const u of [x - 11, x + 9]) {
-    r(u, y - 24, 3, 24, 1);
-    r(u + 1, y - 23, 1, 22, 2);
-  }
-  r(x - 13, y - 25, 26, 15, 1);
-  r(x - 12, y - 24, 24, 13, 27);
-  for (let j = 0; j < 3; j++) r(x - 12, y - 21 + j * 4, 24, 1, 2);
+  // Two square posts, a framed board with real thickness and a little
+  // shingled hood over it; its shadow falls back like everything else's.
+  // Each part throws its own: the posts a thin stroke from their feet,
+  // the board and hood only from where they hang (the ground under the
+  // board's lower edge stays lit).
+  for (const u of [-11, 9])
+    castShadow(r, x, y, [
+      [u, 0, 0],
+      [u + 3, 0, 0],
+      [u, 2, 24],
+      [u + 3, 2, 24],
+    ]);
+  castShadow(r, x, y, [
+    [-13, 1, 10],
+    [13, 1, 10],
+    [-16, 7, 27],
+    [16, 7, 27],
+  ]);
+  // A soft contact line where each post meets the ground.
+  for (const u of [-11, 9]) r(x + u - 1, y + 2, 5, 1, 227);
+  const P = [1, 2, 3, 27];
+  for (const u of [-11, 9])
+    box(r, x, y, u, u + 3, 0, 2, 0, 24, {
+      front: (s) => (s < 1 ? P[2] : P[1]),
+      side: () => P[0],
+      top: () => P[2],
+    });
+  // The board: a dark frame, cork inside, a top edge you can see.
+  box(r, x, y, -13, 13, 1, 4, 10, 25, {
+    front: (s, t) => (s < 1.2 || s > 24.8 || t < 1.2 || t > 13.8 ? 1 : P[3]),
+    side: () => 0,
+    top: () => 2,
+  });
+  for (let j = 0; j < 3; j++) r(x - 12, y - 21 + j * 4 - 1, 24, 1, 2);
   for (const [a, b, n] of [
     [-10, -22, 15],
     [-2, -21, 47],
@@ -349,15 +376,29 @@ export function noticeBoard(r: Paint, x: number, y: number) {
     [-7, -16, 26],
     [3, -16, 15],
   ]) {
-    r(x + a, y + b, 6, 6, n);
-    r(x + a + 1, y + b + 2, 4, 1, 17);
-    r(x + a + 1, y + b + 4, 3, 1, 17);
-    r(x + a + 2, y + b, 2, 1, 19);
+    r(x + a, y + b - 1, 6, 6, n);
+    r(x + a + 1, y + b + 1, 4, 1, 17);
+    r(x + a + 1, y + b + 3, 3, 1, 17);
+    r(x + a + 2, y + b - 1, 2, 1, 19);
+    r(x + a + 5, y + b, 1, 5, 2); // each sheet's own small shadow
   }
-  for (let j = 0; j < 4; j++) {
-    const half = 15 - j;
-    r(x - half, y - 29 + j, half * 2, 1, j ? 2 : 1);
-  }
+  // The hood: a shingled lean-to that overhangs the board in front, so
+  // it reads as a little roof seen from above (courses run across, the
+  // lower edge lit, a dark drip line under it) and not a flat plank.
+  box(r, x, y, -16, 16, -2, 7, 25, 27, {
+    front: (s, t) => (t > 1.2 ? 27 : 1),
+    side: () => 0,
+    top: (s, t) =>
+      t > 7.6
+        ? 1 // the ridge board at the back
+        : t % 2.6 < 0.7
+          ? 2 // course lines
+          : (s + Math.floor(t / 2.6) * 2) % 5 < 0.7
+            ? 2 // shingle joints, staggered
+            : t < 2.6
+              ? 3 // the lit lower course
+              : 27,
+  });
 }
 
 /** Light, body and shadow tones for each roof colour a player can pick. */

@@ -18,7 +18,7 @@ export const houseDesign: 'A' | 'B' | 'C' = (() => {
   }
 })();
 import type { Paint } from './islandPixels';
-import { farmRoofA, farmhouseA } from './islandFarmhouse.ts';
+import { farmAnchorsA, farmRoofA, farmhouseA } from './islandFarmhouse.ts';
 import {
   farmRoofB,
   farmRoofC,
@@ -320,11 +320,14 @@ export function cabin(
         ? farmhouseC
         : farmhouseA)(r, x, y);
     if (flag) {
-      const f = x + FARM.flag;
-      r(f, y - 110, 2, 30, 1);
-      r(f + 2, y - 110, 16, 10, 1);
-      r(f + 2, y - 109, 15, 8, 11);
-      r(f + 2, y - 109, 15, 2, 14);
+      // The pole stands on the ridge, so it never floats in the air.
+      const f = x + FARM.flag,
+        foot = y + FARM.peak + 2,
+        top = foot - 30;
+      r(f, top, 2, 30, 1);
+      r(f + 2, top, 16, 10, 1);
+      r(f + 2, top + 1, 15, 8, 11);
+      r(f + 2, top + 1, 15, 2, 14);
     }
     return;
   }
@@ -619,21 +622,23 @@ export function farmhouse(r: Paint, x: number, y: number, colour = 19) {
  * Where the farmhouse's parts sit, relative to the point it is drawn at, so
  * smoke, lit windows, snow and holiday trim line up with the sprite.
  */
+const anchorsA = farmAnchorsA();
 export const FARM = {
   // Relative to the house's centre and the foot of its front wall. These
-  // are the solid farmhouse A (islandFarmhouse.ts), which the game draws.
-  door: 18,
-  doorTop: -32,
-  doorWidth: 14,
-  doorHeight: 27,
-  window: { x: -28, y: -28, w: 16, h: 12 },
-  gableWindow: { x: 20, y: -53, w: 6, h: 4 },
-  chimney: { x: 43, y: -104 },
-  peak: -75,
-  eave: -33,
-  half: 51,
-  left: -51,
-  right: 51,
+  // are the solid farmhouse A (islandFarmhouse.ts), which the game draws;
+  // screen positions follow the projection in use.
+  door: anchorsA.door,
+  doorTop: anchorsA.doorTop,
+  doorWidth: anchorsA.doorWidth,
+  doorHeight: anchorsA.doorHeight,
+  window: anchorsA.window,
+  gableWindow: anchorsA.gableWindow,
+  chimney: anchorsA.chimney,
+  peak: anchorsA.peak,
+  eave: anchorsA.eave,
+  half: 50,
+  left: -50,
+  right: 50,
   porch: 11,
   // More windows that light up at dusk, whether the main window has a
   // flower box drawn over it, how the roof is shaped (for snow), where the
@@ -642,8 +647,8 @@ export const FARM = {
   box: false,
   roof: 'kit' as 'gable' | 'hip' | 'front' | 'kit',
   mask: farmRoofA as ((u: number, v: number) => number) | undefined,
-  flag: -50,
-  steps: { x: 4, y: 16 },
+  flag: 36,
+  steps: anchorsA.steps,
   /** Where holiday things stand in the yard. */
   yard: { x: -40, y: 16 },
 };
@@ -681,6 +686,6 @@ if (houseDesign === 'C')
     half: 52,
     porch: 11,
     mask: farmRoofC,
-    flag: -62,
+    flag: 36,
     steps: { x: 7, y: 12 },
   });

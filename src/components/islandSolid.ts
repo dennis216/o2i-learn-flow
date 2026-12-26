@@ -5,8 +5,36 @@
 
 type Paint = (x: number, y: number, w: number, h: number, n: number) => void;
 
-/** How deep horizontal surfaces are drawn: a circle becomes a 2:1 ellipse. */
-export const DEPTH = 0.5;
+/**
+ * Projection schemes under comparison (dev switch isle-proj):
+ *   1 (default) top-down front: depth goes straight up the screen, steep view, no side
+ *     walls; roofs show large, like a hand-drawn top-down farm game.
+ *   2 slight lean: a narrow strip of the right-hand side shows.
+ *   3 the 45-degree oblique of the last round.
+ * skew is the screen x shift per unit of depth, depth the screen y per unit.
+ */
+export const PROJECTIONS = {
+  '1': { skew: 0, depth: 0.8 },
+  '2': { skew: 0.18, depth: 0.65 },
+  '3': { skew: 0.5, depth: 0.5 },
+} as const;
+export type Projection = keyof typeof PROJECTIONS;
+export const projection: Projection = (() => {
+  try {
+    const v =
+      (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV &&
+      globalThis.localStorage?.getItem('isle-proj');
+    if (v && v in PROJECTIONS) return v as Projection;
+  } catch {
+    /* no storage: keep the default */
+  }
+  return '1';
+})();
+
+/** How deep horizontal surfaces are drawn (3: a circle is a 2:1 ellipse). */
+export const DEPTH: number = PROJECTIONS[projection].depth;
+/** Screen x shift per unit of depth. */
+export const SKEW: number = PROJECTIONS[projection].skew;
 
 export const hash = (x: number, y: number) => {
   const h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;

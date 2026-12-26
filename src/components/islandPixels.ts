@@ -506,7 +506,16 @@ export function scenery(
         b(-5, -17, 12, 2, 20);
         b(2, -23, 5, 4, 12);
         if (!own('parcel')) b(-5, -14, 9, 5, 15);
-      } else b(-4, -5, 9, 6, 3);
+      } else {
+        // No mailbox yet: a marker stake with a blank plate where it will
+        // stand (was a bare brown square that read as a stray tile).
+        b(-3, 0, 7, 1, 227);
+        b(-1, -9, 3, 10, 1);
+        b(0, -9, 1, 10, 2);
+        b(-5, -14, 11, 7, 1);
+        b(-4, -13, 9, 5, 2);
+        b(-4, -13, 9, 1, 3);
+      }
       break;
     case 'tide':
       // A rock pool ringed with stones, a starfish and a shell inside.
