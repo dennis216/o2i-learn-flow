@@ -31,6 +31,16 @@ export type PropKind =
   | 'duckramp'
   | 'bench'
   | 'lamppost'
+  | 'tent'
+  | 'campfire'
+  | 'beehive'
+  | 'flowerrow'
+  | 'picnic'
+  | 'sundial'
+  | 'numstone'
+  | 'mast'
+  | 'birdhouse'
+  | 'lookout'
   | 'fountain'
   | 'planter'
   | 'noticeboard'
@@ -289,12 +299,12 @@ export function propPrims(kind: PropKind, v = 0): Prim[] {
           'x.x.......x.x',
           '..........xxx',
         ],
-        {},
+        {u:0xe2aa65,x:0xb6cace,k:0xe7d4a3},
       );
       return [
         { k: 'box', r: [-8, -3, 0, 8, -2, 18], tone: 'woodDark', mat: 'plank' },
         { k: 'box', r: [-9, -3, 15, 9, -1, 16], tone: 'woodWarm' },
-        { k: 'card', r: [-6, 3, 7, 13], y: -1.8, px: tools },
+        { k: 'card', r: [-6, 3, 7, 13], y: -0.5, px: tools },
       ];
     }
     case 'haybale':
@@ -557,9 +567,7 @@ export function propPrims(kind: PropKind, v = 0): Prim[] {
       ];
     case 'pergola': {
       // the study pavilion, round I: a timber frame (four posts on stone
-      // pads, knee braces, a beam all round), a low hipped roof of wooden
-      // shingles with a thick fascia that throws a shadow, a ridge cap and a
-      // little finial; a bench along the back and a bookshelf at the side
+      // pads and braces), sage canvas, a back bench and a bookshelf
       // (the desk, blackboard and book cart are their own props)
       const out: Prim[] = [];
       for (const [x, y] of [[-19, -21], [17, -21], [-19, -1], [17, -1]] as [number, number][]) {
@@ -574,17 +582,30 @@ export function propPrims(kind: PropKind, v = 0): Prim[] {
       // the roof: open rafters across the beams (so the desk and the seats
       // show below), a cloth shade over the back half for the reader, a
       // vine along the front beam
-      for (let x = -21; x <= 20; x += 3.4) out.push({ k: 'box', r: [x, -23, 24.5, x + 1.3, 3, 26.2], tone: 'woodHoney', top: 'woodHoney' });
+      for (let x = -21; x <= 20; x += 5.6) out.push({ k: 'box', r: [x, -23, 24.5, x + 1.3, 3, 26.2], tone: 'woodHoney', top: 'woodHoney' });
       out.push({ k: 'box', r: [-22, -23.5, 26.2, 22, -22, 27.4], tone: 'woodDark' });
       out.push({ k: 'box', r: [-22, 1.5, 26.2, 22, 3, 27.4], tone: 'woodDark' });
-      out.push({ k: 'slope', x: [-20, 20], y: [-22, -11], z: [28, 27], tone: C(0xd8c8a4), mat: 'cloth', stripe: C(0x5a8a7a) });
+      out.push({ k: 'slope', x: [-20, 20], y: [-22, -8], z: [31, 27], tone: C(0x78a495), mat: 'cloth' });
       for (let x = -20; x < 21; x += 4.2) out.push({ k: 'ball', c: [x + Math.sin(x) * 1.2, 1.6, 26 - (Math.abs(x) % 3)], rad: 2.2, ry: 1.4, tone: Math.abs(Math.floor(x)) % 2 ? 'leaf' : 'leafDeep', mat: 'leaf' });
+      for(const x of [-19,18]) {
+        out.push({k:'box',r:[x-1,1,16,x+2,3,21],tone:C(0xfac26b),top:'woodDark'});
+        out.push({k:'box',r:[x-1,1,16,x+2,3,17],tone:'woodDark'});
+      }
+      // Hem below the canvas and ties at each end.
+      out.push({ k: 'box', r: [-20,-11.4,25.8,20,-10.6,27], tone: C(0xa58a59), mat: 'cloth' });
+      for (const x of [-19, 18]) out.push({ k: 'box', r: [x,-11.5,24.6,x+1,-10.4,27.5], tone: C(0x426952) });
       // a bench along the back, a bookshelf at the left with books
       out.push({ k: 'box', r: [-14, -19, 0, 10, -15, 5], tone: 'woodHoney', mat: 'plank', top: 'woodHoney' });
       out.push({ k: 'box', r: [-14, -20, 5, 10, -19, 10], tone: 'woodWarm' });
       out.push({ k: 'box', r: [-18, -16, 0, -15, -4, 14], tone: 'woodDark', top: 'woodWarm' });
       for (const [z, cs] of [[2, [0xa8483c, 0x5878a0, 0x4f8a5a, 0xc8a048]], [6.5, [0x5878a0, 0xe8dcc0, 0xa8483c, 0x6b4a35]], [11, [0x4f8a5a, 0xa8483c, 0x5878a0, 0xe8dcc0]]] as [number, number[]][])
         cs.forEach((c, i) => out.push({ k: 'box', r: [-15.2, -15 + i * 2.6, z, -14.6, -13.2 + i * 2.6, z + 3.2], tone: C(c) }));
+      // Face the book spines out across the left end of the shelf.
+      for (const z of [3, 8]) {
+        out.push({ k: 'box', r: [-18,-5,z-1,-12,-3.5,z], tone:'woodHoney' });
+        [0x557c81,0xcc9950,0x923d35,0xd9cba2].forEach((c,i) =>
+          out.push({ k:'box', r:[-17.5+i*1.35,-4.8,z,-16.4+i*1.35,-3.6,z+3+i%2], tone:C(c) }));
+      }
       return out;
     }
     case 'blackboard': {
@@ -694,6 +715,8 @@ export function propPrims(kind: PropKind, v = 0): Prim[] {
         { k: 'box', r: [-4.5, cy + 9, 4, 4.5, cy + 9.8, 12], tone: 'woodDark' },
         { k: 'slope', x: [-2.5, 2.5], y: [cy + 9.5, cy + 15], z: [6, 2], tone: 'iron', mat: 'metal' },
       ];
+      out.push({k:'cyl',c:[0,cy],rad:12.9,ry:9.7,z:[31.5,34],tone:C(0x916957),mat:'brick'});
+      out.push({k:'cyl',c:[0,cy],rad:13.5,ry:10.1,z:[34.5,35.5],tone:C(0xa39077),mat:'metal'});
       // hoops on the drum
       for (const z of [12, 21, 30]) out.push({ k: 'cyl', c: [0, cy], rad: 12.8, ry: 9.65, z: [z, z + 1], tone: 'iron', mat: 'metal' });
       // the dome: rings of sheet metal stepping in to the crown, alternate
@@ -701,8 +724,15 @@ export function propPrims(kind: PropKind, v = 0): Prim[] {
       for (let i = 0; i < 7; i++) {
         const z0 = 36 + i * 1.6,
           r = 13 * Math.cos(((i + 0.5) / 7.4) * Math.PI * 0.5);
-        out.push({ k: 'cyl', c: [0, cy], rad: r, ry: r * 0.75, z: [z0, z0 + 1.6], tone: C(i % 2 ? 0xa4aab2 : 0xb4bac0), mat: 'metal', top: C(i % 2 ? 0xb8bec4 : 0xc4c8cc) });
+        out.push({ k: 'cyl', c: [0, cy], rad: r, ry: r * 0.75, z: [z0, z0 + 1.6], tone: C([0x7d8a92, 0x86939a, 0x909da3, 0x9aa7ab, 0xa6b2b4, 0xb2bcbc, 0xbec7c5][i]), mat: 'metal', top: C([0x86939a, 0x909da3, 0x9aa7ab, 0xa6b2b4, 0xb2bcbc, 0xbec7c5, 0xccd3cf][i]) });
       }
+      // Standing seams run from the vent down the metal shell.
+      for (const theta of [0.58, 1.55, 2.5])
+        for (let j = 0; j < 12; j++) {
+          const a = (j + 1) * Math.PI / 26, r = 13 * Math.cos(a);
+          out.push({ k:'ball', c:[r*Math.cos(theta),cy+r*0.75*Math.sin(theta),36.6+11.3*Math.sin(a)],
+            rad:0.64, ry:0.64, tone:C(theta > 2 ? 0xd2d5cf : 0x717c83), mat:'metal' });
+        }
       // the caged ladder up the right of the front, to the dome
       const lx = 6;
       for (const x of [lx, lx + 3.6]) out.push({ k: 'box', r: [x, cy + 8.4, 5, x + 0.8, cy + 9.2, 40], tone: 'iron' });
@@ -731,6 +761,79 @@ export function propPrims(kind: PropKind, v = 0): Prim[] {
         { k: 'ball', c: [7, 1, 1.2], rad: 3, ry: 2, tone: 'stoneWarm', mat: 'stone' },
         { k: 'ball', c: [-3, -5, 7.5], rad: 2.6, ry: 1.4, tone: 'leafDeep', mat: 'leaf' },
       ];
+    // ---- round 14: the camp, the bee yard, the flower field, the old ring
+    case 'tent': {
+      // a ridge tent, its door towards us: the lit slopes running back from
+      // the front gable, seams, a laced opening, guy pegs
+      const t = [[0x8a6c48, 0xc8ac78, 0xe8d4a4, 0xf8ecc8], [0x6c2424, 0xa84038, 0xcc6450, 0xe89078], [0x1c4a4c, 0x2e7470, 0x50a094, 0x8cccb8]][v % 3], H = 24, B = 11, W2 = 15;
+      return [
+        { k: 'box', r: [-13, -9, 0, 13, 1, 1], tone: C(t[1]) },
+        ...[-18, 17].map((x): Prim => ({ k: 'box', r: [x, -1, 0, x + 1.4, 0.4, 3], tone: 'woodDark' })),
+        { k: 'card', r: [-16, 0, 16, H + B + 3], y: 1.4, px: (i, j) => {
+          const x = i - 15.5, a = Math.abs(x), z = H + B + 2 - j, f = H * (1 - a / W2);
+          if (a < 1 && z > H + B - 1) return 0x54341c;
+          if (a > W2) return -1;
+          if (z <= f) { const d = 5.4 * (1 - z / 17); if (z < 17 && a < d) return a > d - 1.2 ? t[3] : 0x2c1c18; if (f - z < 1.4) return t[0]; return z < 1 ? t[0] : x < 0 ? t[2] : t[1]; }
+          if (z < f + B) { const q = z - f; return q > B - 1.3 ? t[0] : a < 1 ? t[3] : Math.floor(q) % 5 === 4 ? t[1] : x < 0 ? t[3] : t[2]; }
+          return -1; } },
+      ];
+    }
+    case 'campfire': {
+      const out: Prim[] = [{ k: 'cyl', c: [0, -4], rad: 7, ry: 4.4, z: [0, 0.6], tone: C(0x4a3a34) }];
+      for (let i = 0; i < 9; i++) { const q = (i / 9) * 6.283; out.push({ k: 'ball', c: [Math.cos(q) * 8, -4 + Math.sin(q) * 5, 1], rad: 2.1, ry: 1.6, tone: i % 3 ? 'stone' : 'stoneWarm', mat: 'plain' }); }
+      out.push({ k: 'box', r: [-5, -5, 0.6, 5, -3.4, 2.4], tone: 'woodDark' }, { k: 'box', r: [-1, -7, 0.8, 1, -1, 2.8], tone: 'woodWarm' });
+      out.push({ k: 'card', r: [-4, 2, 4, 12], y: -3, px: pic(['...1....', '...11...', '..121.1.', '..1221..', '.12321..', '.123321.', '1233321.', '12344321', '12344321', '.123321.'], { '1': 0xd8481c, '2': 0xf07c24, '3': 0xf8b838, '4': 0xfff0a0 }) });
+      return out;
+    }
+    case 'beehive': {
+      const t = (['white', 'roofBlue', 'roofClay', 'sage'] as const)[v % 4];
+      return [
+        { k: 'box', r: [-6, -8, 0, -4.6, 0, 4], tone: 'woodDark' }, { k: 'box', r: [4.6, -8, 0, 6, 0, 4], tone: 'woodDark' },
+        { k: 'box', r: [-7, -9, 4, 7, 0, 11], tone: t, mat: 'plank' }, { k: 'box', r: [-6.6, -8.6, 11, 6.6, -0.4, 17], tone: t, mat: 'plank' },
+        { k: 'box', r: [-8, -10, 17, 8, 1, 19], tone: 'woodHoney', top: 'cream' },
+        { k: 'card', r: [-3, 5, 3, 7], y: 0.4, px: () => 0x3a2420 }, { k: 'card', r: [-2, 13, 2, 14], y: 0.2, px: () => 0x6b4a35 },
+      ];
+    }
+    case 'flowerrow': {
+      // one length of a planted row: low bushes with their colour on top
+      const t = ([C(0x9468c8), C(0xe0688c), C(0xf0c040), C(0xf4f0e0), C(0x6c8ce0)] as const)[v % 5], out: Prim[] = [];
+      for (let i = 0; i < 6; i++) { const x = -13.4 + i * 5.4; out.push({ k: 'ball', c: [x, -2.6, 2.6], rad: 3, ry: 2.2, tone: i % 2 ? 'leaf' : 'leafDeep', mat: 'leaf' }, { k: 'ball', c: [x + 0.4, -2.8, 5.4 + (i % 3) * 0.5], rad: 2.3, ry: 1.7, tone: t, mat: 'leaf' }); }
+      return out;
+    }
+    case 'picnic':
+      return [
+        { k: 'box', r: [-11, -15, 0, 11, -12, 4.6], tone: 'woodWarm', mat: 'plank', top: 'woodHoney' },
+        { k: 'box', r: [-9, -9, 0, -7, -3, 8], tone: 'woodDark' }, { k: 'box', r: [7, -9, 0, 9, -3, 8], tone: 'woodDark' },
+        { k: 'box', r: [-12, -10, 8, 12, -2, 9.4], tone: 'woodWarm', mat: 'plank', top: 'woodHoney' }, { k: 'box', r: [-4, -8, 9.4, 4, -4, 9.8], tone: 'red', top: 'cream' }, { k: 'cyl', c: [6, -6], rad: 1.4, z: [9.4, 12], tone: 'blue' },
+        { k: 'box', r: [-11, 0, 0, 11, 3, 4.6], tone: 'woodWarm', mat: 'plank', top: 'woodHoney' },
+      ];
+    case 'sundial':
+      return [
+        { k: 'cyl', c: [0, -4], rad: 9, ry: 5.6, z: [0, 2], tone: 'stoneWarm', top: 'stone' }, { k: 'cyl', c: [0, -4], rad: 4, ry: 2.6, z: [2, 9], tone: 'stone' }, { k: 'cyl', c: [0, -4], rad: 8, ry: 5, z: [9, 11], tone: 'stone', top: 'stoneWarm' },
+        { k: 'slope', x: [-0.6, 0.6], y: [-7.6, -1], z: [18, 11], tone: BRASS }, { k: 'box', r: [-6, -4.2, 11, -4.4, -3.6, 11.4], tone: IRON }, { k: 'box', r: [4.4, -4.2, 11, 6, -3.6, 11.4], tone: IRON },
+      ];
+    case 'numstone': {
+      // a standing stone of the old ring, a sign cut in its face
+      const g = [['.22.22.', '2..2..2', '2..2..2', '2..2..2', '.22.22.'], ['2222222', '.2...2.', '.2...2.', '.2...2.', '.2...22'], ['..2222.', '..2....', '..2....', '2.2....', '.22....'], ['2222222', '.2.....', '..22...', '.2.....', '2222222'], ['..222..', '.2...2.', '.22222.', '.2...2.', '..222..'], ['...2...', '..2.2..', '..2.2..', '.2...2.', '2222222']][v % 6];
+      return [
+        { k: 'box', r: [-6.5, -4, 0, 6.5, 1.5, 15], tone: 'stone', mat: 'plain', top: 'stone' }, { k: 'box', r: [-5.4, -3.4, 15, 5.4, 1, 19], tone: 'stone', mat: 'plain', top: 'stone' }, { k: 'ball', c: [0, -1.2, 18.6], rad: 5.2, ry: 2.2, tone: 'stone', mat: 'plain' },
+        { k: 'card', r: [-4, 9, 4, 14], y: 1.7, px: pic(g.map((q) => q + '.'), { '2': 0x3c4a54 }) }, { k: 'ball', c: [-4, 1.4, 1], rad: 2.4, ry: 1.2, tone: 'leaf', mat: 'leaf' }, { k: 'ball', c: [4.6, -3, 12], rad: 2.2, ry: 1, tone: 'leafDeep', mat: 'leaf' },
+      ];
+    }
+    case 'mast':
+      return [
+        { k: 'box', r: [-0.8, -2, 0, 0.8, -0.6, 40], tone: 'white' }, { k: 'box', r: [-8, -1.6, 35, 8, -1, 36], tone: IRON }, { k: 'ball', c: [-8, -1.2, 35], rad: 2, ry: 2, tone: 'red' }, { k: 'ball', c: [8, -1.2, 35], rad: 2, ry: 2, tone: 'red' }, { k: 'ball', c: [0, -1.2, 40], rad: 1.6, ry: 1.6, tone: BRASS },
+        { k: 'box', r: [12, -6, 0, 13.4, -0.6, 9], tone: 'woodGrey' }, { k: 'box', r: [21, -6, 0, 22.4, -0.6, 9], tone: 'woodGrey' }, { k: 'box', r: [11, -7, 9, 23.4, 0, 19], tone: 'white', mat: 'plank' }, { k: 'box', r: [10, -8, 19, 24.4, 1, 20.6], tone: 'cream' },
+      ];
+    case 'birdhouse':
+      return [
+        { k: 'box', r: [-0.8, -2, 0, 0.8, -0.6, 16], tone: 'woodDark' }, { k: 'box', r: [-4, -5, 16, 4, 0, 23], tone: v % 2 ? 'roofTeal' : 'cream', mat: 'plank' }, { k: 'slope', x: [-5.4, 5.4], y: [-6, 1.6], z: [27, 22.6], tone: 'roofRed', mat: 'plank' }, { k: 'card', r: [-1, 18, 1, 20], y: 0.3, px: () => 0x3a2420 },
+      ];
+    case 'lookout':
+      // a telescope on a post for anyone who climbs this far
+      return [
+        { k: 'cyl', c: [0, -3], rad: 5, ry: 3, z: [0, 1.6], tone: 'stone' }, { k: 'box', r: [-1, -3.8, 1.6, 1, -2.2, 15], tone: IRON }, { k: 'box', r: [-8, -4.4, 15, 7, -1.6, 19], tone: BRASS }, { k: 'box', r: [7, -4.8, 14.4, 9, -1.2, 19.6], tone: IRON }, { k: 'box', r: [-10, -3.8, 16, -8, -2.2, 18], tone: IRON },
+      ];
     case 'gazebo': {
       // the pond pavilion (round H): a small plank deck a step up, four
       // posts tall enough to show under the eaves, low rails on three
@@ -743,11 +846,16 @@ export function propPrims(kind: PropKind, v = 0): Prim[] {
       for (const x of [-15, 13]) out.push({ k: 'box', r: [x, -13, 11, x + 2, 1, 12.5], tone: 'cream' });
       out.push({ k: 'box', r: [-15, -13, 11, 15, -11.5, 12.5], tone: 'cream' });
       out.push({ k: 'box', r: [-15, -13, 29, 15, 2, 30.5], tone: 'woodDark' });
-      // hip roof: back and front slopes, the ends closed by short slopes
-      // a deep eave all round, then the roof stepping in to the ridge
-      out.push({ k: 'box', r: [-20, -18, 29, 20, 6, 31], tone: 'woodDark', top: 'roofTeal' });
-      out.push({ k: 'slope', x: [-16, 16], y: [-15, -6], z: [31, 41], tone: 'roofTeal', mat: 'plank' });
-      out.push({ k: 'slope', x: [-16, 16], y: [-6, 3], z: [41, 31], tone: 'roofTeal', mat: 'plank' });
+      // a hipped shingle roof (round I8): courses stepping in on all four
+      // sides, each a lit top and a shaded lip, single shingles a shade off
+      out.push({ k: 'box', r: [-20.5, -18.5, 28.5, 20.5, 6.5, 30], tone: 'woodDark' });
+      const TEAL = [0x2f6f66, 0x357a70, 0x3b867a, 0x429184, 0x4b9c8e, 0x55a798, 0x62b2a2];
+      for (let q = 0; q < 7; q++) {
+        const a = q * 1.75, z = 30 + q * 1.6;
+        const x0 = -20 + a, x1 = 20 - a, y0 = -18 + q * 1.55, y1 = 6 - q * 1.6;
+        out.push({ k: 'box', r: [x0, y0, z, x1, y1, z + 1.6], tone: C(TEAL[Math.max(0, q - 1)]), top: C(TEAL[q]) });
+        for (let x = x0 + ((q * 3) % 5); x < x1 - 3; x += 6.5) out.push({ k: 'box', r: [x, y1 - 0.9, z + 0.4, x + 3.2, y1 + 0.25, z + 1.8], tone: C(TEAL[Math.min(6, q + 1)]), top: C(TEAL[Math.min(6, q + 1)]) });
+      }
       out.push({ k: 'box', r: [-9, -6.6, 40.5, 9, -5.4, 42], tone: 'cream' });
       out.push({ k: 'ball', c: [0, -6, 43.5], rad: 1.6, ry: 1.2, tone: 'iron' });
       return out;
@@ -783,9 +891,13 @@ export function propPrims(kind: PropKind, v = 0): Prim[] {
         { k: 'ball', c: [0, -4, 8], rad: 6.5, ry: 3.5, tone: C(0x5a3e28), mat: 'soil' },
       ];
     case 'duckramp': {
+      // Three rows of landing boards separated by narrow drainage seams.
+      const deck:Prim[]=[];
+      for(let i=0;i<5;i++)deck.push({k:'box',r:[-9,-9+i*3,-1,17,-6.1+i*3,1],tone:i%2?'woodHoney':'woodWarm',mat:'plank'});
+      for(const x of [-9,15])for(const y of [-9,3])deck.push({k:'box',r:[x,y,-2,x+2,y+2,5],tone:'woodDark',top:'woodHoney'});
       // the ducks' ramp from their door down the bank into the water
-      const out: Prim[] = [{ k: 'slope', x: [-3, 3], y: [-12, 0], z: [5, -1], tone: 'woodHoney', mat: 'plank' }];
-      for (let t = 2; t < 11; t += 2.6) out.push({ k: 'box', r: [-3, -t - 0.5, 5 - (6 * t) / 12 - 0.2, 3, -t, 5 - (6 * t) / 12 + 0.6], tone: 'woodDark' });
+      const out: Prim[] = [...deck,{ k: 'slope', x: [-3, 3], y: [-14, -5], z: [5, 1], tone: 'woodHoney', mat: 'plank' }];
+      for (let t = 6; t < 14; t += 2.6) out.push({ k: 'box', r: [-3, -t - 0.5, 1 + (t-5)*0.45 - 0.2, 3, -t, 1 + (t-5)*0.45 + 0.6], tone: 'woodDark' });
       return out;
     }
     case 'ramp': {
@@ -825,4 +937,5 @@ export const PROP_KINDS: PropKind[] = [
   'buoy', 'fishbasket', 'trap', 'netrack', 'globe', 'woodpile', 'ferry', 'fishingboat', 'rowboat',
   'fencev', 'picket', 'picketv', 'gate', 'pergola', 'blackboard', 'bookcart', 'sprinkler', 'waterer', 'hitch', 'jetty', 'basket', 'stool', 'ladder', 'ramp',
   'menhir', 'boulder', 'silo', 'gazebo', 'trellis', 'compost', 'duckramp',
+  'tent', 'campfire', 'beehive', 'flowerrow', 'picnic', 'sundial', 'numstone', 'mast', 'birdhouse', 'lookout',
 ];

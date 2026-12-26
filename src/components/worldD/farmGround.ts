@@ -22,8 +22,9 @@
 // and toward the woods at the farm's edge, short and pale where feet pass;
 // flowers in the sun, leaves and mushrooms in the shade, a few stones.
 // Soil is not in this layer: it changes as the player works it (farm.ts).
+import { bankPixel, shoreAt } from './water';
 import { clump } from '../islandMeadow';
-import { FARM_AREA, FARM_LUSH, FARM_PATHS, FARM_PAVED, FARM_RIM, FARM_WORN, FARM_YARDS, TILLABLE, WAY_W, type Pt } from './farmPlan';
+import { FARM_AREA, FARM_LUSH, FARM_PATHS, FARM_PAVED, FARM_RIM, FARM_WORN, FARM_YARDS, WAY_W, type Pt } from './farmPlan';
 
 type RGB = [number, number, number];
 type Rect = [number, number, number, number];
@@ -167,10 +168,27 @@ export function paintFarmGround(o: FarmGroundIn): FarmGround {
 
   // ways: discs along each line, of the way's own kind; a trace is only
   // worn grass. Each end flares out where it joins a road or a yard.
+  // Only flare the end of a branch that actually meets a main road.
+  // Measure along its centreline, not to the nearest control point.
+  const joins = new Float32Array(GW * GH);
+  const spines = FARM_PATHS.filter(p => p.kind === 'main');
+  const distanceToRoad = (x: number, y: number) => {
+    let best = Infinity;
+    for (const path of spines) for (let i = 1; i < path.pts.length; i++) {
+      const [ax, ay] = path.pts[i - 1], [bx, by] = path.pts[i];
+      const dx = bx - ax, dy = by - ay;
+      const t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+      best = Math.min(best, Math.hypot(x - ax - dx * t, y - ay - dy * t));
+    }
+    return best;
+  };
   for (const p of FARM_PATHS) {
     const W0 = p.w ?? WAY_W[p.kind];
     const K = p.kind === 'main' ? MAIN : p.kind === 'path' ? ROAD : TRAIL;
     const v = p.kind === 'trail' ? 0.85 : 1;
+    const branch = K === ROAD || p.kind === 'trail';
+    const startJoin = branch && distanceToRoad(...p.pts[0]) < 13;
+    const endJoin = branch && distanceToRoad(...p.pts[p.pts.length - 1]) < 13;
     for (let s = 0; s < p.pts.length - 1; s++) {
       const [ax, ay] = p.pts[s],
         [bx, by] = p.pts[s + 1];
@@ -179,10 +197,18 @@ export function paintFarmGround(o: FarmGroundIn): FarmGround {
         const x = ax + ((bx - ax) * i) / n,
           y = ay + ((by - ay) * i) / n;
         // the width breathes a little along the way
-        const w = (W0 / 2) * (0.9 + 0.2 * noise(x, y, 40, 3));
+        const junction = (s === 0 && startJoin) || (s === p.pts.length - 2 && endJoin);
+        const approach = junction ? clamp((29 - distanceToRoad(x, y)) / 22, 0, 1) : 0;
+        const fan = approach * approach;
+        const w = 7 * fan + (W0 / 2) * (0.9 + 0.2 * noise(x, y, 40, 3));
         if (p.kind === 'trace') {
           each(x, y, w + 2, w + 1, (k, d) => (worn[k] = Math.max(worn[k], 0.85 * clamp((1 - d) * 2, 0, 1))));
           continue;
+        }
+        if (approach > 0) {
+          each(x, y, w + 2, w * 0.85 + 2, (i, d) => {
+            joins[i] = Math.max(joins[i], approach * (1 - 0.34 * d * d));
+          });
         }
         earth(x, y, w, w * 0.85, v, K);
         each(x, y, w, w * 0.85, (k, d) => (off[k] = Math.min(off[k], d)));
@@ -232,6 +258,7 @@ export function paintFarmGround(o: FarmGroundIn): FarmGround {
     wornP = perPx(worn),
     pavP = perPx(pav),
     lushP = perPx(lushF),
+    joinP = perPx(joins),
     offP = perPx(off);
   const at = (f: Float32Array, x: number, y: number) => {
     const i = clamp(x - x0, 0, W - 1),
@@ -389,13 +416,6 @@ export function paintFarmGround(o: FarmGroundIn): FarmGround {
     stamp(t[0], t[1] + 2, 13, 7, feet, 0.55);
   }
   for (const q of o.posts ?? []) stamp(q[0], q[1] + 1, 7, 4, feet, 0.45);
-  // weeds along the field margins
-  for (const b of TILLABLE) {
-    for (let x = b[0]; x < b[2]; x += 6) {
-      stamp(x, b[1] - 4, 5, 3, feet, 0.25 * hash(x, b[1]));
-      stamp(x, b[3] + 3, 5, 3, feet, 0.25 * hash(x, b[3]));
-    }
-  }
   const Lb = new Float32Array(W * H);
   for (let j = 0; j < H; j++)
     for (let i = 0; i < W; i++) {
@@ -575,6 +595,10 @@ export function paintFarmGround(o: FarmGroundIn): FarmGround {
     }
     if (m === YARD && twig(x, y)) return TWIG;
     let c = earthBase(x, y, m);
+    if (m === ROAD || m === TRAIL) {
+      const q = clamp(at(joinP, x, y) * (1.4 + bay(x, y) * 0.08), 0, 1);
+      if (q > 0) c = mix(c, MAIN_C, q * q * (3 - 2 * q));
+    }
     const g = hash(x * 1.37, y * 2.11);
     const g2 = hash((x - 1) * 1.37, (y - 1) * 2.11);
     const dens = m === ROAD || m === MAIN ? 0.03 : 0.045;
@@ -660,17 +684,16 @@ export function paintFarmGround(o: FarmGroundIn): FarmGround {
   };
   const edgeLit = mix(BAND[0], EDGE, 0.45),
     fringe = mix(R[1], R[2], 0.5);
-  const BANK = [rgb('#6a5a3a'), rgb('#7e6c48'), rgb('#4e4632')];
   const colour = (x: number, y: number): RGB => {
     const m = M(x, y);
     let c: RGB;
     let under = SHADE_GRASS;
     if (m === GRASS) {
       const wd = WD(x, y);
-      if (wd <= 1) {
-        // the bank: a lip of damp earth and stones at the water's edge
-        const n = hash(x * 3.1, y * 1.7);
-        return n < 0.25 ? STONE[2] : n < 0.4 ? BANK[2] : BANK[wd === 0 ? 0 : 1];
+      if (wd <= 6) {
+        // the bank, shared with the island's water (water.ts)
+        const b = bankPixel(x, y, shoreAt(x, y));
+        if (b) return [b & 255, (b >> 8) & 255, (b >> 16) & 255];
       }
       const dc = decor(x, y);
       if (dc) return dc;
@@ -707,6 +730,7 @@ export function paintFarmGround(o: FarmGroundIn): FarmGround {
   };
 
   // ---- out: pixels and the rim's weight
+  const ISLE = [rgb('#c4a266'), rgb('#cba86c'), rgb('#d6b67c')];
   const px = new Uint32Array(W * H);
   const wt = new Uint8Array(W * H);
   for (let j = 0; j < H; j++)
@@ -719,7 +743,12 @@ export function paintFarmGround(o: FarmGroundIn): FarmGround {
       const wob = (noise(x, y, 23, 9) - 0.5) * 18;
       const w = clamp((d + wob) / FARM_RIM, 0, 1);
       if (w <= 0) continue;
-      const c = colour(x, y);
+      let c = colour(x, y);
+      // a road takes on the island's own road colours toward the farm's rim
+      if (mat[k] === MAIN && w < 1) {
+        const n = noise(x, y, 13, 41);
+        c = mix(n > 0.66 ? ISLE[2] : n > 0.4 ? ISLE[1] : ISLE[0], c, clamp(w * 1.5 - 0.5, 0, 1));
+      }
       px[k] = (0xff000000 | (Math.round(c[2]) << 16) | (Math.round(c[1]) << 8) | Math.round(c[0])) >>> 0;
       wt[k] = Math.round(w * 255);
     }

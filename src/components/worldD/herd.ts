@@ -35,20 +35,24 @@ export type Beast = {
   /** round I atlas sheet (kind_coat) and distance walked, for the gait */
   sheet?: string;
   dist: number;
+  stableStop?: number; // scenery only, never saved
 };
 
+const clearance = (k: AnimalKind) => k === 'horse' || k === 'cow' ? 16 : k === 'chicken' || k === 'duck' ? 7 : 11;
 const SPEED: Partial<Record<AnimalKind, number>> = { chicken: 13, duck: 10, cow: 7, sheep: 8, goat: 10, pig: 8, horse: 12, cat: 16, rabbit: 24, butterfly: 14, seagull: 34 };
 
 /** Who lives where (world px): kind, home, roaming radius, how many. */
 export const HERDS: [AnimalKind, number, number, number, number, string[]?][] = [
-  ['chicken', 2604, 2566, 24, 5, ['brown', 'cream', 'brown', 'brown', 'cream']],
-  ['duck', 2735, 2795, 22, 3, ['drake', 'hen', 'hen']],
-  ['cow', 3080, 2520, 38, 3, ['bw', 'brw', 'brown']],
-  ['sheep', 3096, 2536, 30, 3],
+  ['chicken', 2604, 2566, 24, 5, ['brown', 'cream', 'brown', 'brown', 'brown']],
+  ['duck', 2736, 2780, 17, 1, ['drake']],
+  ['duck', 2710, 2801, 24, 1, ['hen']],
+  ['duck', 2763, 2814, 19, 1, ['hen']],
+  ['cow', 3132, 2510, 72, 3, ['bw', 'brw', 'brown']],
+  ['sheep', 3176, 2540, 44, 4],
   ['goat', 2604, 2480, 22, 1],
-  ['pig', 3040, 2548, 14, 2],
-  ['horse', 2506, 2530, 18, 1, ['bay']],
-  ['horse', 3070, 2510, 34, 1, ['chestnut']],
+  ['pig', 3044, 2542, 26, 2],
+  ['horse', 2499, 2528, 18, 1, ['bay']],
+  ['horse', 3176, 2494, 40, 1, ['chestnut']],
   ['cat', 2870, 2540, 20, 1],
   ['rabbit', 2580, 2760, 60, 2],
   ['butterfly', 2960, 2500, 40, 3],
@@ -63,21 +67,26 @@ const rnd = (b: Beast) => {
   return b.seed / 2147483647;
 };
 
-export function makeHerd(canStand: (x: number, y: number) => number): Beast[] {
+export function makeHerd(canStand: (x: number, y: number) => number, wet: (x: number, y: number) => boolean): Beast[] {
   const out: Beast[] = [];
   for (const [kind, hx, hy, r, n, coats] of HERDS)
     for (let i = 0; i < n; i++) {
       const coat = coats?.[i] ?? { sheep: 'cream', goat: 'tan', pig: 'pink' }[kind as string];
       const sheet = coat && hasFarm(`${kind}_${coat}`) ? `${kind}_${coat}` : kind === 'cat' ? 'pet:orangecat' : kind === 'rabbit' ? 'pet:rabbit' : undefined;
       const b: Beast = { kind, x: hx, y: hy, hx, hy, r, dir: 'down', act: 'idle', t: 0, tx: hx, ty: hy, f: 0, seed: 1000 + seedN++ * 7919, lv: 0, sheet, dist: 0 };
+      // Sample the area, rather than concentrating the herd at its centre.
+      const space = clearance(kind);
       // start somewhere standable near home
-      for (let k = 0; k < 20; k++) {
+      for (let k = 0; k < 60; k++) {
         const a = rnd(b) * 6.283,
-          d = rnd(b) * r;
+          d = Math.sqrt(rnd(b)) * r;
         const x = Math.round(hx + Math.cos(a) * d),
           y = Math.round(hy + Math.sin(a) * d * 0.7);
-        const lv = canStand(x, y);
+        if (k < 56 && out.some(a => Math.hypot(a.x - x, (a.y - y) * 1.18) < space + clearance(a.kind))) continue;
+        const afloat = kind === 'duck' && wet(x, y);
+        const lv = afloat ? 0 : canStand(x, y);
         if (lv >= 0 || kind === 'butterfly' || kind === 'seagull') {
+          if (afloat) b.swim = true;
           b.x = x;
           b.y = y;
           b.lv = Math.max(0, lv);
@@ -86,6 +95,9 @@ export function makeHerd(canStand: (x: number, y: number) => number): Beast[] {
       }
       b.t = rnd(b) * 3;
       b.dir = rnd(b) < 0.5 ? 'left' : 'right';
+      if (sheet === 'horse_bay' && canStand(hx, hy) >= 0) {
+        b.x = hx; b.y = hy; b.lv = canStand(hx, hy); b.t = 1.6; b.stableStop = 0;
+      }
       out.push(b);
     }
   return out;
@@ -95,6 +107,13 @@ export function makeHerd(canStand: (x: number, y: number) => number): Beast[] {
  * walk turns them to face or show their back. */
 const faceOf = (dx: number, dy: number): Dir => (Math.abs(dy) > Math.abs(dx) * 1.8 ? (dy > 0 ? 'down' : 'up') : dx > 0 ? 'right' : 'left');
 const flier = (k: AnimalKind) => k === 'butterfly' || k === 'seagull';
+
+// The middle bay is between x=2489 and 2509. Both directions pass
+// through its centre before turning in the yard. Every step is checked.
+const stableCircuit: [number, number, Action, number][] = [
+  [2499, 2504, 'idle', 3], [2499, 2525, 'idle', 0.3],
+  [2521, 2534, 'eat', 4], [2499, 2528, 'idle', 2],
+];
 
 /** Advance every animal by dt seconds. `step` is the world's walk test. */
 /** wet: is (x, y) open water? Ducks swim there (round H). */
@@ -129,12 +148,29 @@ export function stepHerd(herd: Beast[], dt: number, step: (x: number, y: number,
       const x0 = b.x,
         y0 = b.y;
       if (d < 1.5 || b.t <= 0) {
+        if (b.stableStop !== undefined) {
+          const [, , pose, duration] = stableCircuit[b.stableStop];
+          b.act = pose; b.t = duration;
+          b.stableStop = (b.stableStop + 1) % stableCircuit.length;
+          continue;
+        }
         b.act = 'idle';
         b.t = 1 + rnd(b) * 2;
         continue;
       }
       const nx = b.x + (dx / d) * sp * dt,
         ny = b.y + (dy / d) * sp * dt;
+      // Only yield on approach. An animal already inside the gap can leave freely.
+      if (b.sheet && herd.some(a => {
+        if (a === b || !a.sheet || Math.abs(a.x-nx)>38 || Math.abs(a.y-ny)>38) return false;
+        const gap = clearance(b.kind) + clearance(a.kind);
+        const next = Math.hypot(nx-a.x, (ny-a.y)*1.18);
+        return next < gap && next < Math.hypot(x0-a.x,(y0-a.y)*1.18);
+      })) {
+        b.act = b.swim ? 'swim' : 'idle';
+        b.t = 0.65 + rnd(b)*1.74;
+        continue;
+      }
       if (b.kind === 'duck' && wet?.(Math.round(nx), Math.round(ny))) {
         // a duck paddles on: the water is no wall to it
         b.swim = true;
@@ -145,7 +181,7 @@ export function stepHerd(herd: Beast[], dt: number, step: (x: number, y: number,
         continue;
       }
       const lv = step(Math.round(nx), Math.round(ny), b.lv);
-      if (b.kind === 'duck') b.swim = false;
+      if (b.kind === 'duck' && lv >= 0) b.swim = false;
       if (lv < 0) {
         b.act = 'idle';
         b.t = 0.5 + rnd(b);
@@ -159,6 +195,11 @@ export function stepHerd(herd: Beast[], dt: number, step: (x: number, y: number,
       continue;
     }
     if (b.t > 0) continue;
+    if (b.stableStop !== undefined) {
+      [b.tx, b.ty] = stableCircuit[b.stableStop];
+      b.act = 'walk'; b.t = 8;
+      continue;
+    }
     // choose what next: each kind has its own habits (round I)
     const u = rnd(b);
     if (b.sheet && !b.sheet.startsWith('pet:')) {
@@ -184,10 +225,28 @@ export function stepHerd(herd: Beast[], dt: number, step: (x: number, y: number,
       };
       const [a, t] = pick(HAB[b.kind] ?? [['walk', 1, 0, 0]]);
       if (a === 'walk' || a === 'run') {
-        const ang = rnd(b) * 6.283,
-          d = (a === 'run' ? 0.6 + rnd(b) * 0.4 : rnd(b)) * b.r;
-        b.tx = b.hx + Math.cos(ang) * d;
-        b.ty = b.hy + Math.sin(ang) * d * 0.7;
+        // Short alternate strolls let crowded animals use the edges of
+        // their paddock. Test the intended path as well as the end point.
+        let found = false;
+        for (let trial = 0; trial < 10; trial++) {
+          const ang = rnd(b) * 6.283;
+          const local = trial > 3;
+          const radius = local ? 6 + rnd(b) * 13 : (a === 'run' ? 0.6 + rnd(b) * 0.4 : Math.sqrt(rnd(b))) * b.r;
+          const tx = (local ? b.x : b.hx) + Math.cos(ang) * radius;
+          const ty = (local ? b.y : b.hy) + Math.sin(ang) * radius * 0.7;
+          if (Math.hypot(tx - b.hx, (ty - b.hy) / 0.7) > b.r + 4) continue;
+          const vx = tx - b.x, vy = (ty - b.y) * 1.18, length2 = vx*vx + vy*vy;
+          if (length2 < 16 || herd.some(other => {
+            if (other === b || !other.sheet) return false;
+            const dx = other.x - b.x, dy = (other.y - b.y) * 1.18;
+            const u = Math.min(1, (dx * vx + dy * vy) / length2);
+            return u > 0 && Math.hypot(dx - u * vx, dy - u * vy) < clearance(b.kind) + clearance(other.kind);
+          })) continue;
+          b.tx = tx; b.ty = ty;
+          found = true;
+          break;
+        }
+        if (!found) { b.act = 'idle'; b.t = 1 + rnd(b); continue; }
         b.act = a;
         b.t = 8;
       } else {

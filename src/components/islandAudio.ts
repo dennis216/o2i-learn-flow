@@ -595,6 +595,8 @@ export function cue(id: string) {
     [67, 72, 76, 79, 84].forEach((m, i) =>
       chip(m, i * 0.12, 0.8, 0.045, 'sine'),
     );
+  else if (id === 'bell') { chip(88, 0, 0.5, 0.05, 'triangle'); chip(88, 0.42, 0.6, 0.045, 'triangle'); }
+  else if (id === 'horn') { chip(46, 0, 0.9, 0.06, 'sawtooth'); chip(53, 0.02, 0.88, 0.035, 'sawtooth'); }
   else if (id === 'open') pop(520, 880, 0.06);
   else if (id === 'close') pop(780, 460, 0.045);
   else if (id === 'tick') chip(91, 0, 0.035, 0.018, 'square');

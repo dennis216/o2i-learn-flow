@@ -1,7 +1,7 @@
 // Round I: the farm animals and pets come from baked sprite atlases (one PNG
 // per kind and coat, rows = action × direction, columns = frames). They are
-// rendered offline from 3D creature models (src/viewlab/art/creatures.ts,
-// petModels.ts) so a sprite never has to be painted at runtime. Each atlas
+// painted offline pixel by pixel (round I8: one cel painter, a skeleton per
+// breed and view) so a sprite never has to be painted at runtime. Each atlas
 // loads the first time its animal comes into view.
 
 import meta from './assets/beasts/meta.json';
@@ -25,13 +25,13 @@ function img(name: string) {
 
 /** World px the body travels in one walk / run cycle, so feet do not slide. */
 export const CYCLE: Record<string, { walk: number; run?: number }> = {
-  horse: { walk: 6.8, run: 19 },
-  cow: { walk: 5.7 },
-  sheep: { walk: 4.4 },
-  goat: { walk: 5 },
-  pig: { walk: 4.1 },
-  chicken: { walk: 3.7 },
-  duck: { walk: 3 },
+  horse: { walk: 11.9, run: 32 },
+  cow: { walk: 8.75 },
+  sheep: { walk: 6.1 },
+  goat: { walk: 8 },
+  pig: { walk: 5.7 },
+  chicken: { walk: 6 },
+  duck: { walk: 5.6 },
 };
 
 export const hasFarm = (sheet: string) => sheet in FARM;

@@ -101,7 +101,34 @@ export function townSprite(id: TownId, winter = false, lx = 0) {
   return volumeSprite(`town-${id}`, TOWN[id], winter, lx, true);
 }
 
-function volumeSprite(
+/** Paintings made ahead of time, off the main thread; taken once. */
+const stock = new Map<string, HouseArt>();
+/** Shadows for more places of the sun, worked out off the main thread. */
+const casts = new Map<string, ReturnType<HouseArt['shadow']>>();
+export const stockCast = (name: string, sun: [number, number], cast: ReturnType<HouseArt['shadow']>) => void casts.set(`${name}|${sun}`, cast);
+export const hasCast = (name: string, sx: number, sy: number) => casts.has(`${name}|${[sx, sy]}`);
+export function stockArt(
+  name: string,
+  winter: boolean,
+  lx: number,
+  art: Omit<HouseArt, 'shadow'>,
+  cast: {
+    sun: [number, number];
+    cast: ReturnType<HouseArt['shadow']>;
+  } | null,
+) {
+  stock.set(`${name}${winter ? 'w' : ''}${lx}${LOOK.tag}`, {
+    ...art,
+    shadow: (sx, sy) => {
+      if (cast && cast.sun[0] === sx && cast.sun[1] === sy) return cast.cast;
+      const more = casts.get(`${name}|${[sx, sy]}`);
+      if (more) return more;
+      throw new Error('no shadow for this sun');
+    },
+  });
+}
+
+export function volumeSprite(
   name: string,
   build: () => House,
   winter: boolean,
@@ -112,7 +139,18 @@ function volumeSprite(
   const hit = cache.get(key);
   if (hit) return hit;
   const hs = build();
-  const art: HouseArt = paintHouse(hs, winter, lx);
+  const made = stock.get(key);
+  const art: HouseArt = made ?? paintHouse(hs, winter, lx);
+  stock.delete(key);
+  let full: HouseArt | null = null;
+  const shadowOf: HouseArt['shadow'] = (sx, sy) => {
+    if (!made) return art.shadow(sx, sy);
+    try {
+      return art.shadow(sx, sy);
+    } catch {
+      return (full ??= paintHouse(hs, winter, lx)).shadow(sx, sy);
+    }
+  };
   const door =
     art.opens.find((o) => o.kind === 'door') ??
     art.decors?.find((o) => o.kind === 'double');
@@ -173,7 +211,7 @@ function volumeSprite(
       const k = `${sx.toFixed(2)},${sy.toFixed(2)},${colour}`;
       let s = shadows.get(k);
       if (!s) {
-        const m = art.shadow(sx, sy);
+        const m = shadowOf(sx, sy);
         const rgba = new Uint8ClampedArray(m.w * m.h * 4);
         const c = parseInt(colour.replace('#', ''), 16) || 0;
         for (let i = 0; i < m.w * m.h; i++)

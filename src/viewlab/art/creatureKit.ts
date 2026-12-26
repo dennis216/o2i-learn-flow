@@ -221,7 +221,9 @@ class Body {
 
 // --------------------------------------------------------------- render
 export type Facing = 'down' | 'up' | 'left' | 'right';
-const YAW: Record<Facing, number> = { right: 0, left: Math.PI, down: Math.PI / 2, up: -Math.PI / 2 };
+// A small three-quarter turn keeps the far limbs visible and the face
+// distinct from the chest. Rotate the shadow and surface marks with it.
+const YAW: Record<Facing, number> = { right: 0.16, left: Math.PI - 0.16, down: Math.PI / 2 - 0.18, up: -Math.PI / 2 - 0.18 };
 // the light: from the upper left, a little from behind, mostly overhead
 const LX = -0.52,
   LY = -0.18,
@@ -296,7 +298,7 @@ export function renderModel(model: Model, mats: Record<number, Mat>, face: Facin
       const lam = nx * L[0] + ny * L[1] + nz * L[2];
       // half-lambert, a bit of sky from above, and a cool floor bounce
       let v = 0.5 + 0.5 * lam;
-      v = v * 0.86 + Math.max(0, nz) * 0.1 + 0.03;
+      v = v * 0.78 + Math.max(0, nz) * 0.07 + 0.145;
       if (mat.shine && lam > 0.86) v += mat.shine;
       if (mat.flat) v = lerp(v, 0.6, mat.flat);
       // low on the body and under the belly: a touch of contact darkness
@@ -328,11 +330,11 @@ export function renderModel(model: Model, mats: Record<number, Mat>, face: Facin
           Y = py + dy;
         if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
         const j = Y * w + X;
-        if (col[j] >= 0 && dep[j] - dep[i] > 2.6) behind = true;
+        if (col[j] >= 0 && dep[j] - dep[i] > 3.7) behind = true;
       }
       if (behind) {
         const mat = mats[matOf[i]];
-        out[i] = darker(mat.ramp[0], 0.82);
+        out[i] = darker(mat.ramp[Math.max(0, tone[i] - 1)], 0.94);
       }
     }
   // the outline: a deep shade of what it borders; softer along the top
@@ -361,7 +363,7 @@ export function renderModel(model: Model, mats: Record<number, Mat>, face: Facin
       const j = below >= 0 ? below : any;
       const ramp = mats[matOf[j]].ramp;
       // above the body (lit top): the ramp's own darkest; elsewhere deeper
-      fin[i] = below >= 0 && tone[j] >= 3 ? ramp[0] : darker(ramp[0], 0.7);
+      fin[i] = below >= 0 && tone[j] >= 3 ? darker(ramp[1], 0.92) : darker(ramp[0], 0.95);
     }
   // marks on the surface: eyes, nostrils, hoof lines
   for (const dcl of model.decals ?? []) {

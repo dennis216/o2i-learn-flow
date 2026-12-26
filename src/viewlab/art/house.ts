@@ -517,15 +517,15 @@ export function paintHouse(
     if (!winter) return 0;
     // Steep pitches shed snow; gentle ones keep it. The open field of a
     // slope holds less than its banks, so the structure shows through.
-    let s = 1.7 - slope * 0.8;
+    let s = 2.1 - slope * 0.3;
     // Banked along ridges and valleys, thick at the eave lip.
     s += edge;
     // Wind strips it in patches, not in rows.
-    const n = noise(x / 10 + 3, y / 7) * 0.75 + noise(x / 2.4, y / 1.9) * 0.25;
-    s += (n - 0.5) * 3.2;
+    const n = noise(x / 13 + 3, y / 9) * 0.85 + noise(x / 4, y / 3) * 0.15;
+    s += (n - 0.5) * 2.4;
     // The warm chimney melts a ring round itself.
     const cd = chimDist(x, y);
-    if (cd < 8) s -= (8 - cd) * 0.3;
+    if (cd < 4) s -= (4 - cd) * 0.4;
     return Math.max(0, Math.min(3.2, s));
   };
   const SNOW = R('white');
@@ -819,7 +819,7 @@ export function paintHouse(
           const ridgeBank = f.rise + v.h - p.z < 2 ? 0.8 : 0;
           // Warm glass melts its snow: only a rim along the eave and the bars.
           // The slope facing the sun loses more of it.
-          const sunny = p.nx < -0.2 ? -1.2 : 0;
+          const sunny = p.nx < -0.2 ? -0.3 : 0;
           const sn =
             f.mat === 'glass'
               ? edgeF
@@ -827,20 +827,12 @@ export function paintHouse(
                 : snowOn(x, y, slope, 0) - 2.2
               : snowOn(x, y, slope, lip + ridgeBank + sunny);
           const open = !shaded(hs, x, y, z + 0.5, [0, 0, 1]);
-          // Thin snow lies in the grooves; tile tops show through it.
-          // A ragged, dithered edge where the snow runs out.
-          const thin = sn < 0.75 && (fl(x * 2) + fl(y * 2)) % 2 === 0;
-          // Away from the banks, snow lies along each course's upper lap and
-          // the lower edge of every course shows dark: rows, not a sheet.
-          const course =
-            !edgeF &&
-            !ridgeBank &&
-            Math.abs(p.ny) >= Math.abs(p.nx) &&
-            sn < 2.4 &&
-            (up / 4) % 1 > 0.6;
-          if (sn > 0.4 && open && !thin && !course) {
+          // One sheet over the whole slope, open only round a warm chimney; a
+          // soft fold here and there tells of the courses.
+          const fold = !edgeF && !ridgeBank && sn < 2.1 && (up / 8) % 1 > 0.9 && noise(along / 7, up / 3 + 40) > 0.52;
+          if (f.mat === 'glass' ? sn > 0.4 && open : sn > 0.2 && chimDist(x, y) > 2.5) {
             z += sn;
-            c = sn < 2 && (up / 4) % 1 > 0.72 ? SNOW_DIP : SNOW_C;
+            c = fold ? SNOW_DIP : SNOW_C;
             n[0] *= 0.7;
             n[1] *= 0.7;
             s = sOf(100 + p.part);

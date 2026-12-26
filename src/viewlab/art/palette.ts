@@ -104,6 +104,10 @@ export const BASE = {
   roofBrown: 0x7a5440,
   roofSlate: 0x5d6478,
   roofMoss: 0x6f7e46,
+  // round I8: the farm's working roofs, as clear as the farmhouse's red
+  roofOak: 0xa8744a,
+  roofRust: 0xb9673f,
+  roofBlue: 0x647fa0,
   // timber
   woodWarm: 0xb07a4a,
   woodHoney: 0xc99a5c,

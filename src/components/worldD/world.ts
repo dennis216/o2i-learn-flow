@@ -3,6 +3,7 @@
 // scratchpad worldE/worlddata.py (no question data in here).
 import groundUrl from './assets/ground.png';
 import worldJson from './assets/world.json';
+import { layOut, regrade } from './land12';
 
 export const M = {
   deep: 0, sea: 1, shallow: 2, reef: 3, sand: 4, wetsand: 5, rockshore: 6, grass: 7, meadow: 8,
@@ -18,7 +19,7 @@ export type Road = { kind: string; name: string; w?: number; pts: [number, numbe
 export type Building = { id: string; name: string; x: number; y: number; w: number; d: number; kind: string; roof: string | null; face: string; refs: string; graybox: boolean };
 export type Prop = { k: string; x: number; y: number; w?: number; h?: number };
 export type Place = { id: string; tier: string; region: string; name: string; x: number; y: number };
-export type Ferry = { a: [number, number]; b: [number, number]; name: string };
+export type Ferry = { a: [number, number]; b: [number, number]; name: string; quayB?: [number, number, 's' | 'e' | 'w', number, number] };
 export type Fall = { name: string; x: number; y: number; tiers: number; drop: number };
 export type Tree = [number, number, string, number];
 export type WorldData = {
@@ -46,6 +47,7 @@ export type Grid = {
 };
 
 export const data = worldJson as unknown as WorldData;
+layOut(data);
 for (const r of data.roads) {
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const [x, y] of r.pts) {
@@ -71,7 +73,9 @@ export async function loadGrid(): Promise<Grid> {
     flag[i] = d[i * 4 + 1];
     val[i] = d[i * 4 + 2];
   }
-  return { W: img.width, H: img.height, mat, flag, val };
+  const out = { W: img.width, H: img.height, mat, flag, val };
+  regrade(out);
+  return out;
 }
 
 // ------------------------------------------------------------ obstacles
@@ -89,10 +93,19 @@ export class Solids {
       }
   }
   remove(b: Box) {
-    for (const l of this.map.values()) {
-      const i = l.indexOf(b);
-      if (i >= 0) l.splice(i, 1);
+    for (let by = Math.floor(b.y0 / BUCKET); by <= Math.floor(b.y1 / BUCKET); by++)
+      for (let bx = Math.floor(b.x0 / BUCKET); bx <= Math.floor(b.x1 / BUCKET); bx++) {
+        const l = this.map.get(by * 1000 + bx), i = l ? l.indexOf(b) : -1;
+        if (i >= 0) l!.splice(i, 1);
+      }
+  }
+  /** Does anything solid lie inside this rectangle (edges included)? */
+  within(x0: number, y0: number, x1: number, y1: number) {
+    for (let by = Math.floor(y0 / BUCKET); by <= Math.floor(y1 / BUCKET); by++) for (let bx = Math.floor(x0 / BUCKET); bx <= Math.floor(x1 / BUCKET); bx++) {
+      const l = this.map.get(by * 1000 + bx);
+      if (l) for (const b of l) if (x1 >= b.x0 && x0 < b.x1 && y1 >= b.y0 && y0 < b.y1) return true;
     }
+    return false;
   }
   hit(x: number, y: number) {
     const l = this.map.get(Math.floor(y / BUCKET) * 1000 + Math.floor(x / BUCKET));
@@ -111,6 +124,7 @@ export class Walk {
     return gy * this.grid.W + gx;
   }
   level(x: number, y: number) {
+    if (x>=2721 && x<2743 && y>=2745 && y<2760) return 1;
     const i = this.idx(x, y);
     return i < 0 ? 0 : this.grid.flag[i] & 7;
   }
@@ -123,6 +137,8 @@ export class Walk {
     const i = this.idx(x, y);
     if (i < 0) return -1;
     const f = this.grid.flag[i];
+    // The small landing below F24 is raised over the pond.
+    if (x>=2721 && x<2743 && y>=2745 && y<2760 && level===1 && !this.solids.hit(x,y)) return 1;
     if (f & F.block) return -1;
     if (this.solids.hit(x, y)) return -1;
     if (f & F.bridge) return level; // a bridge keeps the level it was entered at
@@ -131,16 +147,30 @@ export class Walk {
     // Changing level: by stairs, or on a gentle slope (no cliff on either side)
     if (f & F.stairs) return lv;
     if (Math.abs(lv - level) > 1) return -1;
-    if (f & F.cliff) return -1;
+    if (f & F.cliff && !this.tread(x, y)) return -1; // (the last tread ends on the ledge itself: down is as open as up)
     return lv;
+  }
+  /** A ledge within a foot's breadth: here the ground may not change level, or heels would catch on it
+   * (small steps stuck, long ones leapt the rock). Stairs and bridges are always open. */
+  private tread(x: number, y: number) { return [[0, -4], [0, 4], [-4, 0], [4, 0]].some(([u, v]) => { const k = this.idx(x + u, y + v); return k >= 0 && (this.grid.flag[k] & F.stairs) > 0; }); }
+  private deck(x: number, y: number) { return [[0, 0], [0, -4], [0, 4], [-4, 0], [4, 0]].some(([u, v]) => { const k = this.idx(x + u, y + v); return k >= 0 && (this.grid.flag[k] & F.bridge) > 0; }); }
+  private lip(x: number, y: number) {
+    const i = this.idx(x, y);
+    if (i >= 0 && this.grid.flag[i] & (F.stairs | F.bridge) || this.tread(x, y)) return false;
+    for (let v = -6; v <= 6; v += 3) for (let u = -6; u <= 6; u += 3) { const k = this.idx(x + u, y + v); if (k >= 0 && this.grid.flag[k] & F.cliff && !(this.grid.flag[k] & (F.stairs | F.bridge))) return true; }
+    return false;
   }
   /** Feet box of a walker: three points on its ground line. */
   feet(x: number, y: number, level: number, half = 4) {
+    // the whole sole, not only its corners: a rail is thinner than a stride
+    const rx = Math.round(x), ry = Math.round(y); if (this.solids.within(rx - half, ry - 2, rx + half, ry)) return -1;
     let lv = level;
     for (const [dx, dy] of [[0, 0], [-half, 0], [half, 0], [-half, -2], [half, -2]] as const) {
       const n = this.step(Math.round(x + dx), Math.round(y + dy), lv);
+      // on a narrow plank that crosses at a slant the middle of the foot decides: its edge may hang over the water
+      if (n < 0 && (dx || dy) && this.deck(rx, ry) && !this.solids.hit(rx + dx, ry + dy)) continue;
       if (n < 0) return -1;
-      if (dx === 0 && dy === 0) lv = n;
+      if (dx === 0 && dy === 0) { if (n !== level && this.lip(Math.round(x), Math.round(y))) return -1; lv = n; }
     }
     return lv;
   }

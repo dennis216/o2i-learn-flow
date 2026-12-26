@@ -20,7 +20,7 @@ import type { PropKind } from '@/viewlab/art/townProps';
 export type Pt = [number, number];
 
 /** The area the farm layer paints (its rim fades into the island). */
-export const FARM_AREA = { x0: 2450, y0: 2372, x1: 3172, y1: 2972 };
+export const FARM_AREA = { x0: 2450, y0: 2372, x1: 3266, y1: 2972 };
 export const FARM_RIM = 52;
 
 /**
@@ -42,11 +42,11 @@ export type WayKind = 'main' | 'path' | 'trail' | 'trace';
 export const WAY_W: Record<WayKind, number> = { main: 28, path: 16, trail: 10, trace: 7 };
 export const FARM_PATHS: { pts: Pt[]; w?: number; kind: WayKind }[] = [
   // the island road through the farm, west to east (农场—西林 / 农场—东路)
-  { kind: 'main', pts: [[2440, 2612], [2520, 2612], [2600, 2606], [2680, 2609], [2760, 2602], [2836, 2604], [2920, 2601], [3000, 2602], [3086, 2601], [3180, 2604]] },
+  { kind: 'main', pts: [[2440, 2612], [2520, 2612], [2600, 2606], [2680, 2609], [2760, 2602], [2836, 2604], [2920, 2601], [3000, 2602], [3086, 2601], [3150, 2603], [3210, 2611], [3256, 2623], [3282, 2620]] },
   // south to the harbour town (农场—港镇), between the fields
   { kind: 'main', pts: [[2836, 2606], [2864, 2630], [2886, 2662], [2896, 2700], [2896, 2760], [2890, 2820], [2880, 2880], [2876, 2930], [2876, 2984]] },
   // north to the hills (农场—北麓), between the house and the greenhouse
-  { kind: 'path', pts: [[2906, 2602], [2908, 2560], [2911, 2520], [2913, 2480], [2914, 2430], [2915, 2366]] },
+  { kind: 'main', w: 23, pts: [[2906, 2602], [2908, 2560], [2911, 2520], [2913, 2480], [2914, 2430], [2915, 2366]] },
   // barn doors down past the coop run to the road
   { kind: 'path', pts: [[2632, 2444], [2648, 2470], [2668, 2500], [2672, 2540], [2668, 2580], [2664, 2604]] },
   // the stable's yard to the road
@@ -66,7 +66,7 @@ export const FARM_PATHS: { pts: Pt[]; w?: number; kind: WayKind }[] = [
   // the pavilion on the pond's east bank
   { kind: 'trail', pts: [[2888, 2826], [2864, 2826], [2842, 2820]] },
   // the old cow-stone trail north along the pasture's east side (卧牛石小路)
-  { kind: 'trail', pts: [[3150, 2604], [3150, 2540], [3156, 2470], [3160, 2366]] },
+  { kind: 'trail', pts: [[3244, 2618], [3243, 2540], [3236, 2470], [3206, 2410], [3160, 2366]] },
 ];
 
 /** Trodden yards: earth worn bare, v how bare (1 all earth, 0.6 patchy). */
@@ -107,7 +107,7 @@ export const FARM_LUSH: { x: number; y: number; rx: number; ry: number; v: numbe
 /** Worn grass: short and yellowing where feet and hooves pass. */
 export const FARM_WORN: { x: number; y: number; rx: number; ry: number; v: number }[] = [
   { x: 2604, y: 2566, rx: 44, ry: 30, v: 0.6 },
-  { x: 3070, y: 2520, rx: 56, ry: 44, v: 0.35 },
+  { x: 3110, y: 2520, rx: 96, ry: 44, v: 0.35 },
   { x: 2500, y: 2530, rx: 30, ry: 16, v: 0.4 },
   { x: 2632, y: 2470, rx: 54, ry: 22, v: 0.4 },
 ];
@@ -120,9 +120,13 @@ export const FARM_BUILDINGS: { id: string; name: string; kind: string; x: number
   { id: 'F22', name: '工具房', kind: 'toolshed', x: 2718, y: 2478, w: 32, d: 18 },
   { id: 'F23', name: '牛羊棚', kind: 'byre', x: 3072, y: 2452, w: 84, d: 30 },
   { id: 'F24', name: '鸭舍', kind: 'duckhouse', x: 2732, y: 2740, w: 26, d: 14 },
+  // round 11: the museum, on the lawn before the town's west gate
+  { id: 'MUS', name: '博物馆', kind: 'museum', x: 2720, y: 3664, w: 108, d: 36 },
 ];
 /** World records replaced by a prop (the graybox silo: farmPlan's 'silo'). */
-export const FARM_DROP = ['F05'];
+/** F05 the old field; N07 the river-bend shelter, now a walk-in pavilion
+ * (FARM_PROPS). */
+export const FARM_DROP = ['F05', 'N07'];
 
 // ---------------------------------------------------------------- soil
 export const TILE = 16;
@@ -132,11 +136,11 @@ export type SoilState = 'tilled' | 'sown' | 'wet' | 'dry' | 'harvested';
  * a sprinkler, '.' grass. Each row lists its crop and stage (0..6). */
 export type Patch = { name: string; tx: number; ty: number; map: string[]; rows: ([CropKind, number] | null)[] };
 
-/** Where the player may break new ground: open grass in these boxes
- * (west of the harbour road, and east of it). */
-export const TILLABLE: [number, number, number, number][] = [
-  [2768, 2656, 2880, 2768],
-  [2912, 2640, 3040, 2880],
+/** Round 9: any open lawn of the home farm may be worked, but not the
+ * animals' runs, the study courtyard or the house's front yard. */
+export const UNTILLED: [number, number, number, number][] = [
+  [2984, 2440, 3256, 2598], [2552, 2540, 2660, 2600], [2464, 2484, 2536, 2544],
+  [2900, 2520, 3006, 2576], [2682, 2510, 2896, 2598], [2700, 2654, 2734, 2690],
 ];
 
 /**
@@ -200,9 +204,12 @@ export const FARM_LAYOUTS: Record<LayoutId, { patches: Patch[]; props: [PropKind
 export const FARM_PROPS: [PropKind, number, number, number?][] = [
   // the house front: pots by the steps, the mailbox by the road, a little
   // flower garden with a picket fence; firewood by the house's corner
-  ['pottedplant', 2796, 2526], ['pottedplant', 2844, 2526], ['mailbox', 2782, 2582],
-  ['flowerbed', 2752, 2556], ['flowerbed', 2774, 2556, 2], ['picket', 2754, 2566], ['picket', 2772, 2566],
-  ['woodpile', 2874, 2530],
+  // (round 11: a picket line with a gap for the walk, beds against the wall,
+  // a bench and a table under the cherry)
+  ['pottedplant', 2790, 2525], ['pottedplant', 2840, 2525, 2], ['mailbox', 2782, 2592],
+  ['flowerbed', 2752, 2530], ['flowerbed', 2716, 2562, 3],
+  ['picket', 2692, 2584], ['picket', 2708, 2584], ['picket', 2724, 2584], ['picket', 2740, 2584], ['picket', 2756, 2584], ['picket', 2772, 2584], ['picket', 2788, 2584], ['picket', 2846, 2584], ['picket', 2862, 2584],
+  ['bench', 2866, 2550], ['cafetable', 2864, 2570],
   // the study courtyard: pergola over the desk, a blackboard, a book cart,
   // a bench, pots and a lamp
   ['pergola', 2954, 2548], ['studydesk', 2952, 2538], ['blackboard', 2990, 2534], ['bookcart', 2930, 2532],
@@ -213,41 +220,40 @@ export const FARM_PROPS: [PropKind, number, number, number?][] = [
   // the stable: the horse's rail, a trough, hay
   ['hitch', 2538, 2514], ['trough', 2462, 2514], ['haybale', 2532, 2492],
   // the tool shed: firewood, a chest, a barrel
-  ['woodpile', 2744, 2482], ['barrel', 2696, 2484],
+  ['woodpile', 2744, 2486], ['barrel', 2696, 2486],
   // the coop run: rails on the sides, the gate on the road side; feeder,
   // water, a basket of eggs and hay by the door
-  ['ramp', 2614, 2542],
+  ['ramp', 2620, 2557],
   ['fencev', 2562, 2552], ['fencev', 2562, 2568], ['fencev', 2562, 2584],
   ['fencev', 2646, 2552], ['fencev', 2646, 2568], ['fencev', 2646, 2584],
   ['fence', 2570, 2594], ['fence', 2586, 2594], ['gate', 2606, 2594], ['fence', 2622, 2594], ['fence', 2638, 2594],
-  ['feeder', 2592, 2572], ['waterer', 2632, 2566], ['haybale', 2548, 2566],
+  ['feeder', 2577, 2587], ['waterer', 2632, 2566], ['haybale', 2548, 2566],
   ['basket', 2554, 2536], ['stool', 2548, 2546],
   // the pasture: the byre is its north side; rails west, east and south,
   // the gate to the road; water and hay inside
   ['fencev', 3012, 2468], ['fencev', 3012, 2484], ['fencev', 3012, 2500], ['fencev', 3012, 2516], ['fencev', 3012, 2532], ['fencev', 3012, 2548], ['fencev', 3012, 2564],
-  ['fencev', 3130, 2468], ['fencev', 3130, 2484], ['fencev', 3130, 2500], ['fencev', 3130, 2516], ['fencev', 3130, 2532], ['fencev', 3130, 2548], ['fencev', 3130, 2564],
-  ['fence', 3020, 2578], ['fence', 3036, 2578], ['gate', 3060, 2578], ['fence', 3084, 2578], ['fence', 3100, 2578], ['fence', 3116, 2578],
-  ['fence', 3020, 2454], ['fence', 3122, 2454],
-  ['trough', 3104, 2540], ['haybale', 3116, 2500],
+  ['fencev', 3224, 2468], ['fencev', 3224, 2484], ['fencev', 3224, 2500], ['fencev', 3224, 2516], ['fencev', 3224, 2532], ['fencev', 3224, 2548], ['fencev', 3224, 2564],
+  ['fence', 3020, 2578], ['fence', 3036, 2578], ['gate', 3060, 2578], ['fence', 3084, 2578], ['fence', 3100, 2578], ['fence', 3116, 2578], ['fence', 3132, 2578], ['fence', 3148, 2578], ['fence', 3164, 2578], ['fence', 3180, 2578], ['fence', 3196, 2578], ['fence', 3212, 2578],
+  ['fence', 3020, 2454], ['fence', 3122, 2454], ['fence', 3138, 2454], ['fence', 3154, 2454], ['fence', 3170, 2454], ['fence', 3186, 2454], ['fence', 3202, 2454],
+  ['trough', 3118, 2562], ['haybale', 3206, 2476], ['haybale', 3196, 2482],
   // the well and the fields: the tool chest at the fork, a signpost, a barrel
-  ['well', 2716, 2668], ['chest', 2918, 2634], ['signpost', 2926, 2622], ['barrel', 2702, 2676],
+  ['well', 2716, 2668], ['chest', 2918, 2634], ['toolrack', 2944, 2634], ['signpost', 2926, 2622], ['barrel', 2702, 2676],
   // the pond: the ducks' house and ramp, the pavilion on the east bank
   ['duckramp', 2728, 2754], ['gazebo', 2838, 2812],
+  // the river bend's shelter
+  ['gazebo', 3480, 2318],
   // the orchard: a ladder against a tree, baskets of picked fruit
-  ['ladder', 2584, 2700], ['basket', 2606, 2736], ['basket', 2552, 2774, 2],
+  ['ladder', 2524, 2705], ['basket', 2584, 2676], ['basket', 2594, 2682, 2], ['crates', 2536, 2668],
+  ['fence', 2444, 2650], ['fence', 2460, 2650], ['fence', 2476, 2650], ['fence', 2492, 2650], ['fence', 2508, 2650], ['fence', 2524, 2650], ['fence', 2540, 2650], ['gate', 2561, 2650], ['fence', 2582, 2650], ['fence', 2598, 2650], ['fence', 2614, 2650], ['fence', 2630, 2650], ['fence', 2646, 2650],
+  // the pond's rest place
+  ['bench', 2790, 2712], ['bench', 2700, 2716],
+  // the great field: its tool corner by the road
+  ['scarecrow', 3072, 2650], ['barrel', 2962, 2632],
 ];
 
 /** Trees the farm plants itself: [x, y, kind, variant]. */
 export const FARM_TREES: [number, number, string, number][] = [
-  // orchard: three loose rows, not a grid
-  [2520, 2680, 'fruit', 0], [2566, 2672, 'fruit', 1], [2614, 2684, 'fruit', 2], [2660, 2676, 'fruit', 3],
-  [2534, 2724, 'fruit', 1], [2584, 2720, 'fruit', 3], [2632, 2730, 'fruit', 0],
-  [2516, 2772, 'fruit', 2], [2568, 2766, 'fruit', 0], [2618, 2780, 'fruit', 1],
-  // shade: a maple over the study courtyard, oaks by the pond, oaks and
-  // shrubs at the farm's edges
-  [3000, 2520, 'maple', 1], [2786, 2874, 'oak', 2], [2662, 2884, 'oak', 0],
-  [2470, 2560, 'oak', 1], [2462, 2620, 'shrub', 2], [2500, 2860, 'oak', 3], [2560, 2880, 'shrub', 0],
-  [3150, 2660, 'oak', 0], [3140, 2740, 'shrub', 1], [3100, 2880, 'maple', 2], [3040, 2930, 'oak', 1],
-  [2476, 2410, 'oak', 2], [3164, 2420, 'maple', 0], [2760, 2400, 'shrub', 3], [2990, 2396, 'oak', 2],
-  [2700, 2930, 'shrub', 1], [2960, 2940, 'shrub', 2], [3070, 2780, 'shrub', 0], [2680, 2740, 'shrub', 2],
+  // orchard: three rows of one kind each, room to walk between
+  [2458, 2704, 'fruit', 0], [2514, 2702, 'fruit', 1], [2608, 2704, 'fruit', 2], [2456, 2764, 'fruit', 3], [2512, 2766, 'fruit', 0], [2566, 2764, 'fruit', 1], [2620, 2766, 'fruit', 2], [2484, 2828, 'fruit', 3], [2540, 2826, 'fruit', 0], [2596, 2828, 'fruit', 1],
+  // (round 12: every other tree of the farm is set in land12.ts)
 ];

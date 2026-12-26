@@ -14,7 +14,7 @@
 // Purely in memory: working the ground here changes nothing in the save,
 // the bag, or the farm game's times, prices and rewards.
 import type { CropKind } from '@/viewlab/art/crops';
-import { FARM_AREA, TILE, TILLABLE, type Patch, type SoilState } from './farmPlan';
+import { FARM_AREA, TILE, UNTILLED, type Patch, type SoilState } from './farmPlan';
 
 export type SoilTile = {
   st: SoilState;
@@ -86,14 +86,15 @@ const SEED = abgr('#2a1a10');
 
 export class Soil {
   tiles = new Map<number, SoilTile>();
-  readonly x0 = FARM_AREA.x0;
-  readonly y0 = FARM_AREA.y0;
-  readonly W = FARM_AREA.x1 - FARM_AREA.x0;
-  readonly H = FARM_AREA.y1 - FARM_AREA.y0;
+  readonly x0: number;
+  readonly y0: number;
+  readonly W: number;
+  readonly H: number;
   canvas: HTMLCanvasElement;
   private g: CanvasRenderingContext2D;
   /** grassAt: is (x, y) open lawn in the farm ground layer (tillable)? */
-  constructor(private grassAt: (x: number, y: number) => boolean) {
+  constructor(private grassAt: (x: number, y: number) => boolean, area = FARM_AREA, private indoors = false) {
+    this.x0 = area.x0; this.y0 = area.y0; this.W = area.x1 - area.x0; this.H = area.y1 - area.y0;
     this.canvas = document.createElement('canvas');
     this.canvas.width = this.W;
     this.canvas.height = this.H;
@@ -135,7 +136,9 @@ export class Soil {
   tillable(tx: number, ty: number) {
     const x = tx * TILE + TILE / 2,
       y = ty * TILE + TILE / 2;
-    if (!TILLABLE.some((b) => x >= b[0] && x < b[2] && y >= b[1] && y < b[3])) return false;
+    if (x < this.x0 || y < this.y0 || x >= this.x0 + this.W || y >= this.y0 + this.H) return false;
+    // round 9: the whole home farm may be worked, except the animals' runs
+    if (!this.indoors && UNTILLED.some((b) => x >= b[0] && x < b[2] && y >= b[1] && y < b[3])) return false;
     for (const [dx, dy] of [[-6, -5], [6, -5], [-6, 5], [6, 5], [0, 0]]) if (!this.grassAt(x + dx, y + dy)) return false;
     return true;
   }
@@ -152,7 +155,11 @@ export class Soil {
   *each(): Generator<[number, number, SoilTile]> {
     for (const [k, t] of this.tiles) yield [k % 4096, Math.floor(k / 4096), t];
   }
-  private paintAll() {
+  clear() {
+    this.tiles.clear();
+    this.g.clearRect(0, 0, this.W, this.H);
+  }
+  paintAll() {
     let x0 = 1e9,
       y0 = 1e9,
       x1 = -1e9,
@@ -196,41 +203,36 @@ export class Soil {
       NE = this.occ(tx + 1, ty - 1),
       SW = this.occ(tx - 1, ty + 1),
       SE = this.occ(tx + 1, ty + 1);
-    // rounded outer corners (the grass shows)
-    const cut = (cx: number, cy: number) => {
-      const r = 2.6;
-      const dx = r - cx - 0.5,
-        dy = r - cy - 0.5;
-      return cx < r && cy < r && dx * dx + dy * dy > r * r;
-    };
-    if (!N && !Wn && cut(lx, ly)) return 0;
-    if (!N && !E && cut(15 - lx, ly)) return 0;
-    if (!S && !Wn && cut(lx, 15 - ly)) return 0;
-    if (!S && !E && cut(15 - lx, 15 - ly)) return 0;
-    // a ragged pixel now and then along an outer edge
-    const outer = (!N && ly === 0) || (!S && ly === 15) || (!Wn && lx === 0) || (!E && lx === 15);
-    if (outer && hash(x * 5, y * 3) < 0.09) return 0;
+    // round 9: the outer edge is broken ground, not a box: it wanders a
+    // couple of pixels along its length and turns wide, round corners
+    const wv = (u: number, k: number) => (this.indoors ? 0 : vnoise(u, k * 31, 5) * 2.3 + (hash(u * 5, k * 3) < 0.13 ? 1 : 0));
+    const eN = N ? 99 : ly - wv(x, ty * 2 + 1), eS = S ? 99 : 15 - ly - wv(x, ty * 2 + 2), eW = Wn ? 99 : lx - wv(y, tx * 2 + 401), eE = E ? 99 : 15 - lx - wv(y, tx * 2 + 402);
+    let e = Math.min(eN, eS, eW, eE);
+    const r0 = this.indoors ? 2.6 : 5.2;
+    for (const [a, b] of [[eN, eW], [eN, eE], [eS, eW], [eS, eE]]) if (a < r0 && b < r0) e = Math.min(e, r0 - Math.hypot(r0 - a, r0 - b));
+    if (e < 0) return 0;
     const R = this.ramp(t);
     // the lawn's blades reaching over the rim: down over the top edge, up
     // over the bottom edge
-    if (!N && ly < 3) {
+    if (!this.indoors && eN < 4) {
       const b = hash(x, ty * 7 + 1);
-      if (b < 0.32 && ly < 1 + Math.floor(b * 9)) return ly === 0 ? BLADE[1] : BLADE[0];
+      if (b < 0.34 && eN < 1 + Math.floor(b * 9)) return eN < 1 ? BLADE[1] : BLADE[0];
     }
-    if (!S && ly > 12) {
+    if (!this.indoors && eS < 4) {
       const b = hash(x * 3, ty * 5 + 2);
-      if (b < 0.28 && 15 - ly < 1 + Math.floor(b * 8)) return 15 - ly === 0 ? BLADE[0] : BLADE[1];
+      if (b < 0.28 && eS < 1 + Math.floor(b * 8)) return eS < 1 ? BLADE[0] : BLADE[1];
     }
-    // the step down from the lawn
-    if (!N && ly === 0) return R[0];
-    if (!N && ly === 1) return R[1];
-    if (!S && ly === 15) return R[4];
-    if (!S && ly === 14) return R[3];
-    if (!Wn && lx === 0) return R[1];
-    if (!E && lx === 15) return R[3];
+    // the step down from the lawn: shadow under the top edge, light on the
+    // lip along the bottom
+    if (e < 2) {
+      const low = Math.min(eS, eE) < Math.min(eN, eW);
+      if (e < 1) return low ? R[3] : R[0];
+      if (eN < 2.4 || eW < 2) return R[1];
+      if (eS < 2) return hash(x, y * 3) < 0.7 ? R[3] : R[4];
+    }
     // inner corners: the lawn's corner steps in, one pixel of shadow
-    if (N && Wn && !NW && lx === 0 && ly === 0) return R[0];
-    if (N && E && !NE && lx === 15 && ly === 0) return R[0];
+    if (N && Wn && !NW && lx < 2 && ly < 2 && lx + ly < 2) return R[0];
+    if (N && E && !NE && lx > 13 && ly < 2 && 15 - lx + ly < 2) return R[0];
     if (S && Wn && !SW && lx === 0 && ly === 15) return R[3];
     if (S && E && !SE && lx === 15 && ly === 15) return R[3];
     const h = hash(x, y);
@@ -260,7 +262,7 @@ export class Soil {
     const wob = Math.floor(vnoise(x, Math.floor(y / 5), 9) * 2.6 + vnoise(x, y, 3) * 0.9);
     const yy = y + wob;
     const fy = ((yy % 5) + 5) % 5;
-    const brk = vnoise(x, Math.floor(yy / 5) * 7, 4) < 0.3 || h > 0.92;
+    const brk = vnoise(x, Math.floor(yy / 5) * 7, 4) < 0.52 || h > 0.9;
     if (t.st !== 'harvested' && !brk) {
       if (fy === 4) return h < 0.75 ? R[1] : R[2];
       if (fy === 0 && vnoise(x, yy, 3) > 0.35) return h < 0.25 ? R[4] : R[3];

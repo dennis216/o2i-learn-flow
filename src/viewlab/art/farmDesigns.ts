@@ -27,7 +27,7 @@ function vol(v: Partial<HVol> & Pick<HVol, 'id' | 'r' | 'h' | 'roof'>): HVol {
  * on the lean-to.
  */
 export function coop(): House {
-  const shake = { mat: 'shake' as const, tone: 'roofBrown' as const, trim: 'cream' as const };
+  const shake = { mat: 'shake' as const, tone: 'roofRust' as const, trim: 'cream' as const };
   return {
     seed: 41,
     vols: [
@@ -42,7 +42,7 @@ export function coop(): House {
         r: [-36, -20, -24, -4],
         h: 24,
         tone: 'woodWarm',
-        roof: { kind: 'shed', axis: 'x', rise: 5, eave: 2, rake: 2, mat: 'shake', tone: 'roofBrown' },
+        roof: { kind: 'shed', axis: 'x', rise: 5, eave: 2, rake: 2, mat: 'shake', tone: 'roofOak' },
       }),
     ],
     opens: [{ vol: 'main', kind: 'door', x: -12, z: 6, w: 12, h: 23, color: 'woodDark' }],
@@ -128,7 +128,7 @@ export function barnH(): House {
  * Footprint 60 x 26.
  */
 export function stable(): House {
-  const roof = { mat: 'shake' as const, tone: 'roofBrown' as const, trim: 'cream' as const };
+  const roof = { mat: 'shake' as const, tone: 'roofOak' as const, trim: 'cream' as const };
   return {
     seed: 51,
     vols: [
@@ -170,7 +170,7 @@ export function toolshed(): House {
         h: 32,
         plinth: 3,
         tone: 'woodGrey',
-        roof: { kind: 'gable', axis: 'x', rise: 9, eave: 3, rake: 2, mat: 'shake', tone: 'roofBrown', trim: 'woodDark' },
+        roof: { kind: 'gable', axis: 'y', rise: 10, eave: 3, rake: 2, mat: 'shingle', tone: 'roofBlue', trim: 'woodDark' },
       }),
     ],
     opens: [
@@ -241,7 +241,7 @@ export function duckhouse(): House {
         h: 26,
         plinth: 4,
         tone: 'sage',
-        roof: { kind: 'gable', axis: 'x', rise: 8, eave: 3, rake: 2, mat: 'shake', tone: 'roofBrown', trim: 'cream' },
+        roof: { kind: 'gable', axis: 'x', rise: 6, eave: 3, rake: 2, mat: 'shake', tone: 'roofOak', trim: 'cream' },
       }),
     ],
     opens: [],
@@ -283,15 +283,15 @@ export function barnA(): House {
         h: 26,
         plinth: 7,
         tone: 'red',
-        roof: { kind: 'gable', axis: 'y', rise: 22, eave: 4, rake: 4, gambrel: [0.42, 0.62], mat: 'shingle', tone: 'roofSlate', trim: 'cream' },
+        roof: { kind: 'gable', axis: 'y', rise: 17, eave: 4, rake: 3, gambrel: [0.42, 0.64], mat: 'shingle', tone: 'roofBlue', trim: 'cream' },
       }),
       vol({
         id: 'lean',
         r: [-54, -28, -34, -2],
-        h: 17,
+        h: 18,
         plinth: 5,
         tone: 'red',
-        roof: { kind: 'shed', axis: 'x', rise: 6, eave: 3, rake: 2, mat: 'shingle', tone: 'roofSlate', trim: 'cream' },
+        roof: { kind: 'shed', axis: 'x', rise: 5, eave: 3, rake: 2, mat: 'shingle', tone: 'roofBlue', trim: 'cream' },
       }),
     ],
     opens: [
@@ -304,11 +304,11 @@ export function barnA(): House {
     decor: [
       // the cart doors: a white frame round them, X-braced leaves
       { vol: 'main', kind: 'beam', x: 0, z: 25, w: 30, h: 2, tone: 'cream' },
-      { vol: 'main', kind: 'xdoor', x: 0, z: 3, w: 26, h: 21, tone: 'cream', tone2: 'red' },
+      { vol: 'main', kind: 'xdoor', hardware: true, x: 0, z: 3, w: 26, h: 21, tone: 'cream', tone2: 'red' },
       // the hayloft door with its hoist beam, the vent at the peak
       { vol: 'main', kind: 'loft', x: 0, z: 29, w: 11, h: 10, tone: 'cream', tone2: 'woodDark' },
-      { vol: 'main', kind: 'beam', x: 0, z: 40, w: 4, h: 2, tone: 'woodDark' },
-      { vol: 'main', kind: 'vent', x: 0, z: 43, w: 6, h: 3 },
+      { vol: 'main', kind: 'beam', x: 0, z: 38, w: 4, h: 2, tone: 'woodDark' },
+      { vol: 'main', kind: 'vent', x: 0, z: 39, w: 6, h: 2 },
       // corner boards and the girt under the eaves, stone sill
       { vol: 'main', kind: 'beam', x: -33, z: 7, w: 2, h: 19, tone: 'cream' },
       { vol: 'main', kind: 'beam', x: 33, z: 7, w: 2, h: 19, tone: 'cream' },
@@ -356,7 +356,7 @@ export function barnB(): House {
     chims: [],
     decor: [
       { vol: 'main', kind: 'beam', x: -6, z: 23, w: 32, h: 2, tone: 'cream' },
-      { vol: 'main', kind: 'xdoor', x: -6, z: 3, w: 28, h: 20, tone: 'cream', tone2: 'red' },
+      { vol: 'main', kind: 'xdoor', hardware: true, x: -6, z: 3, w: 28, h: 20, tone: 'cream', tone2: 'red' },
       { vol: 'main', kind: 'vent', x: -30, z: 23, w: 8, h: 3 },
       { vol: 'main', kind: 'vent', x: 14, z: 23, w: 8, h: 3 },
       { vol: 'main', kind: 'beam', x: -41, z: 7, w: 2, h: 21, tone: 'cream' },
@@ -385,10 +385,10 @@ export function stableI(): House {
         h: 28,
         plinth: 4,
         tone: 'woodWarm',
-        roof: { kind: 'shed', axis: 'x', rise: 7, eave: 2, rake: 3, mat: 'shake', tone: 'roofBrown', trim: 'woodDark' },
+        roof: { kind: 'shed', axis: 'x', rise: 7, eave: 2, rake: 3, mat: 'shake', tone: 'roofOak', trim: 'woodDark' },
       }),
     ],
-    opens: [{ vol: 'main', x: 23, kind: 'door', z: 1, w: 9, h: 18, color: 'woodDark' }],
+    opens: [{ vol: 'main', x: 24, kind: 'door', z: 1, w: 8, h: 18, color: 'woodDark' }],
     porches: [
       {
         r: [-30, 0, 30, 9],
@@ -397,14 +397,14 @@ export function stableI(): House {
         rails: [],
         posts: [-29, -9, 11, 29],
         postTone: 'woodDark',
-        roof: { z: 20, rise: 6, eave: 2, mat: 'shake', tone: 'roofBrown', trim: 'woodDark' },
+        roof: { z: 26, rise: 5, eave: 2, mat: 'shake', tone: 'roofOak', trim: 'woodDark' },
       },
     ],
     chims: [],
     decor: [
-      { vol: 'main', kind: 'stall', x: -21, z: 1, w: 14, h: 18, tone: 'woodDark', tone2: 'woodHoney' },
-      { vol: 'main', kind: 'stall', x: -5, z: 1, w: 14, h: 18, tone: 'woodDark', tone2: 'woodHoney' },
-      { vol: 'main', kind: 'stall', x: 10, z: 1, w: 12, h: 18, tone: 'woodDark', tone2: 'woodHoney' },
+      { vol: 'main', kind: 'stall', x: -20, z: 1, w: 15, h: 21, tone: 'woodDark', tone2: 'woodHoney' },
+      { vol: 'main', kind: 'stall', openBay: true, x: 0, z: 1, w: 17, h: 21, tone: 'woodDark', tone2: 'woodHoney' },
+      { vol: 'main', kind: 'stall', x: 14, z: 1, w: 9, h: 20, tone: 'woodDark', tone2: 'woodHoney' },
       { vol: 'main', kind: 'beam', x: -29, z: 4, w: 2, h: 26, tone: 'woodDark' },
       { vol: 'main', kind: 'beam', x: 29, z: 4, w: 2, h: 26, tone: 'woodDark' },
       { vol: 'main', kind: 'beam', x: 0, z: 27, w: 58, h: 2, tone: 'woodDark' },
@@ -429,16 +429,16 @@ export function byreI(): House {
       vol({
         id: 'main',
         r: [-42, -30, 22, 0],
-        h: 30,
+        h: 38,
         plinth: 9,
         plinthTone: 'stoneWarm',
         tone: 'woodWarm',
-        roof: { kind: 'gable', axis: 'x', rise: 15, eave: 4, rake: 3, mat: 'shingle', tone: 'roofClay', trim: 'cream' },
+        roof: { kind: 'gable', axis: 'x', rise: 11, eave: 3, rake: 3, mat: 'shingle', tone: 'roofRust', trim: 'cream' },
       }),
     ],
     opens: [
       { vol: 'main', x: 14, kind: 'door', z: 2, w: 9, h: 18, color: 'woodDark' },
-      { vol: 'main', x: -36, kind: 'window', z: 15, w: 7, h: 7, color: 'cream' },
+      { vol: 'main', x: -36, kind: 'window', z: 13, w: 9, h: 10, color: 'cream' },
     ],
     porches: [
       {
@@ -448,13 +448,13 @@ export function byreI(): House {
         rails: [],
         posts: [23, 41],
         postTone: 'woodDark',
-        roof: { z: 20, rise: 8, eave: 3, depth: 26, mat: 'shingle', tone: 'roofClay', trim: 'cream' },
+        roof: { z: 24, rise: 7, eave: 3, depth: 26, mat: 'shingle', tone: 'roofRust', trim: 'cream' },
       },
     ],
     chims: [],
     decor: [
       { vol: 'main', kind: 'beam', x: -12, z: 25, w: 34, h: 2, tone: 'woodDark' },
-      { vol: 'main', kind: 'xdoor', x: -12, z: 2, w: 30, h: 22, tone: 'cream', tone2: 'red' },
+      { vol: 'main', kind: 'xdoor', hardware: true, x: -12, z: 2, w: 30, h: 24, tone: 'cream', tone2: 'red' },
       { vol: 'main', kind: 'vent', x: -34, z: 25, w: 8, h: 3 },
       { vol: 'main', kind: 'vent', x: 12, z: 25, w: 8, h: 3 },
       { vol: 'main', kind: 'beam', x: -41, z: 9, w: 2, h: 21, tone: 'woodDark' },

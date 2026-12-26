@@ -34,6 +34,7 @@ const IslandStart = lazy(() => import('@/pages/IslandSite'));
 const IslandSample = import.meta.env.DEV ? lazy(() => import('@/components/IslandSample')) : null;
 // Plan-D 6400x4800 graybox world: development only, never in the production build.
 const WorldD = import.meta.env.DEV ? lazy(() => import('@/components/worldD/WorldD')) : null;
+const InfinityIsland = lazy(() => import('@/pages/InfinityIsland'));
 const Arena = lazy(() => import('@/pages/Arena'));
 const NotFound = lazy(() => import('@/pages/NotFound'));
 
@@ -95,6 +96,7 @@ export default function App() {
                   <Route path="/review" element={<Review />} />
                   <Route path="/quiz" element={<Quiz />} />
                   <Route path="/arcade" element={<IslandStart />} />
+                  <Route path="/island" element={<InfinityIsland />} />
                   {IslandSample && <Route path="/arcade/sample" element={<IslandSample />} />}
                   {WorldD && <Route path="/arcade/world" element={<WorldD />} />}
                   <Route path="/arena" element={<Arena />} />

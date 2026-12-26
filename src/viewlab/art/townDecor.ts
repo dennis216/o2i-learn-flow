@@ -28,6 +28,13 @@ export type Icon =
   | 'house'
   | 'anchor'
   | 'sigma'
+  | 'flower'
+  | 'letter'
+  | 'leaf'
+  | 'bed'
+  | 'anvil'
+  | 'saw'
+  | 'pick'
   | 'none';
 
 export type DecorKind =
@@ -61,6 +68,8 @@ export type HDecor = {
   /** The volume whose front wall it hangs on. */
   vol: string;
   kind: DecorKind;
+  openBay?: boolean;
+  hardware?: boolean;
   x: number; // centre (world x)
   z: number; // bottom edge above the ground
   w: number;
@@ -82,6 +91,13 @@ const ramp = (t: BaseKey | RGBn | undefined, d: BaseKey) => R(t ?? d);
 // Pictures for signs (9 x 9). '1'..'4' steps of the ink ramp, letters fixed.
 
 const ICONS: Record<Exclude<Icon, 'none'>, string[]> = {
+  flower: ['...rrr...', '..rrrrr..', '.rr.y.rr.', '.r.yyy.r.', '.rr.y.rr.', '..rrrrr..', '...r1r...', '..11111..', '....1....'],
+  letter: ['.........', '111111111', '1t1ttt1t1', '1tt1t1tt1', '1ttt1ttt1', '1ttttttt1', '111111111', '.........', '.........'],
+  leaf: ['......11.', '....1111.', '..11111..', '.1111.11.', '.11.111..', '.1.1111..', '.11111...', '1.11.....', '1........'],
+  bed: ['.........', '1........', '1........', '1ttt.....', '1ttt11111', '111111111', '111111111', '1.......1', '1.......1'],
+  anvil: ['.........', '.11111111', '111111111', '..111111.', '...1111..', '....11...', '...1111..', '..111111.', '.........'],
+  saw: ['.........', '11.......', '1.1......', '1.111111.', '111111111', '..1111111', '..1.1.1.1', '.........', '.........'],
+  pick: ['..11111..', '.1111111.', '11..11.11', '1...11..1', '....11...', '....11...', '....11...', '....11...', '....11...'],
   book: [
     '.........',
     '.11...11.',
@@ -630,6 +646,13 @@ function stall(d: HDecor): Px {
     if (j < 2) return j === 0 ? fr[4] : fr[2]; // lintel
     if (i < 2 || i >= w - 2) return i === 0 || i === w - 1 ? fr[1] : fr[3]; // posts
     const fromBottom = h - 1 - j;
+    if (d.openBay) {
+      // Side jamb in shade, recessed back, scattered straw at the sill.
+      if (i === 2 || i === w - 3) return 0x493127;
+      if (fromBottom < 3) return (i * 5 + j * 7) % 9 < 3 ? 0xc18c42 : 0x76502a;
+      if (fromBottom === 3) return 0x553925;
+      return i % 4 === 0 || j <= 3 ? 0x251b1b : 0x332322;
+    }
     if (fromBottom < half) {
       // the lower door: boards and a Z brace
       if (fromBottom === half - 1) return dr[5];
@@ -652,6 +675,14 @@ function xdoor(d: HDecor): Px {
   return (i, j) => {
     const li = i < half ? i : i - half,
       lw = i < half ? half : w - half;
+    if (d.hardware) {
+      if (j === 0) return tr[5];
+      if (j === 1 || j === h - 1 || i === half) return bd[0];
+      if ((j === 4 || j === h - 5) && (i < 4 || i >= w - 4))
+        return i === 1 || i === w - 2 ? 0xb9a989 : 0x453432;
+      if (Math.abs(j - Math.floor(h / 2)) < 2 && Math.abs(i - half) === 2)
+        return j < h / 2 ? 0xd79847 : 0x51352c;
+    }
     if (j === 0 || j === h - 1 || li === 0 || li === lw - 1) return j === h - 1 ? tr[2] : tr[4];
     const u = (li - 1) / (lw - 3),
       v = (j - 1) / (h - 3);

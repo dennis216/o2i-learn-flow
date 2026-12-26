@@ -5,13 +5,27 @@
 // palette. Graybox ground: final tiles come later.
 import type { FarmGround } from './farmGround';
 import type { Grid, Road } from './world';
+import { shoreAt, waterPixel, bankPixel } from './water';
+import { underBridge } from './bridges';
 import { M, isFace } from './world';
+import { matPixel, woodPixel } from './ground12';
+import { Shade } from './play/grove';
+import { crag } from './play/rock';
 
 export const CHUNK = 640;
 
 // The home farm's own ground (farmGround.ts), laid over the island ground;
 // its rim eases into the island's grass pixel by pixel.
 let overlay: FarmGround | null = null;
+let woods: Shade | null = null;
+let cold: (x: number, y: number) => boolean = () => false;
+export const setWoods = (w: Shade, winter: (x: number, y: number) => boolean = () => false) => { woods = w; cold = winter; };
+/** What the trees make of the ground beneath them; 0 where none stand. */
+function beneath(x: number, y: number) {
+  if (!woods) return 0; const w = woods.at(x, y), o = (y >> 2) * woods.cw + (x >> 2), f = woods.foot[o]; if (w < 0.24 && !f) return 0;
+  if (cold(x, y)) return abgr(matPixel(f > 110 && vnoise(x, y, 9) > 0.45 ? 'litter' : 'snow', x, y, 3));
+  const c = woodPixel(x, y, w, f / 255, woods.kind[o]); return c < 0 ? 0 : abgr(c);
+}
 export function setOverlay(o: FarmGround | null) {
   overlay = o;
 }
@@ -47,6 +61,7 @@ const C = {
   stone: ramp('#5a5248', '#72685c', '#8e8474', '#aa9e8a', '#c4b8a2', '#dcd0b8'),
   heath: ramp('#5e6a2e', '#6e7a30', '#7c8434', '#8c9434', '#a0a848'),
   heather: ramp('#7a4a78', '#9a5e92', '#b47aa8'),
+  heathDry: ramp('#7a6656', '#93806c'),
   sand: ramp('#c9a868', '#d9bb7a', '#e8cf94', '#f1dca8', '#f8ead0'),
   wet: ramp('#9c7f4c', '#a8884e', '#b89458', '#c6a466'),
   shore: ramp('#3e3a36', '#4e4a44', '#625c54', '#7a7266', '#948a7c'),
@@ -69,6 +84,7 @@ const C = {
   plank: ramp('#5e3c1e', '#7a5028', '#946634', '#ad7c44'),
   // sea from deep to the clear shallows over sand
   sea: ramp('#16406e', '#1c4c80', '#225a90', '#2a6aa0', '#3580ae', '#3f97b8', '#55b0bf', '#74c6c3', '#97d6c6'),
+  seaDark: ramp('#133862')[0],
   reef: ramp('#2c6a7a', '#3a7e84', '#4f948a'),
   fresh: ramp('#2c6274', '#346f84', '#3c7f93', '#4a92a4', '#5aa6b0', '#78bcbc'),
 };
@@ -84,7 +100,24 @@ function hash(x: number, y: number) {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
-function vnoise(x: number, y: number, s: number) {
+/** Stone steps: each tread is laid from blocks of uneven length, joints
+ * staggered from step to step, worn light in front of a dark riser; moss
+ * sits in some of the joints. */
+function stepPixel(x: number, y: number) {
+  const row = Math.floor(y / 6), v = y - row * 6, off = Math.floor(hash(row, 5) * 22), W = 22;
+  let col = Math.floor((x + off) / W), u = x + off - col * W;
+  const cut = Math.floor(hash(col, row * 3 + 1) * 9);
+  if (u < cut) { col--; u += W; }
+  const from = Math.floor(hash(col, row * 3 + 1) * 9), k = hash(col, row + 91), joint = u === from;
+  if (v === 5) return C.stone[0];
+  if (v === 4) return C.stone[joint ? 0 : 1];
+  if (joint) return vnoise(x, y, 26) > 0.62 && v > 0 ? C.forest[3] : C.stone[1];
+  if (v === 0) return C.stone[k < 0.2 ? 4 : 5];
+  const base = k < 0.2 ? 2 : k > 0.86 ? 4 : 3;
+  if (v === 3 && hash(x >> 1, y) < 0.3) return C.stone[2];
+  return hash(x, y) < 0.035 ? C.stone[2] : C.stone[base];
+}
+export function vnoise(x: number, y: number, s: number) {
   const fx = x / s,
     fy = y / s,
     ix = Math.floor(fx),
@@ -170,7 +203,7 @@ const ROAD_ID: Record<string, number> = {
   street: 5,
   alley: 6,
   board: 7,
-  stairs: 8,
+  stairs: 3,
   rail: 3,
   tunnel: 3,
   rope: 7,
@@ -237,9 +270,9 @@ function roadDraw(cx: number, cy: number, roads: Road[], widths: Record<string, 
     if (bx1 < x0 || bx0 > x1 || by1 < y0 || by0 > y1) continue;
     const id = ROAD_ID[r.kind] ?? 3;
     g.strokeStyle = `rgb(${id * 20},0,0)`;
-    g.lineWidth = r.w ?? widths[r.kind] ?? 8;
+    g.lineWidth = r.w ?? (r.kind === 'trail' || r.kind === 'stairs' ? 15 : r.kind === 'hidden' ? 12 : r.kind === 'lane' ? 17 : r.kind === 'board' ? 14 : widths[r.kind]) ?? 8;
     g.beginPath();
-    curve(g, r.pts, r.kind === 'board' || r.kind === 'stairs' || r.kind === 'rail' || r.kind === 'rope');
+    curve(g, r.pts, r.kind === 'board' || r.kind === 'rail' || r.kind === 'rope');
     g.stroke();
   }
   return g;
@@ -323,12 +356,25 @@ export function chunkJob(grid: Grid, ccx: number, ccy: number, roads: Road[], wi
           const fe = flag[ce];
           const r = hash(x, y);
           const rd = road![ly * CHUNK + lx];
-          if (fe & 16) m = 255; // bridge
+          const sh = shoreAt(x, y);
+          if (sh > -7 && !((fe & 16) && !underBridge(x, y)) && !isFace(mat[ce]) && !isFace(mat[cell(x, y - 8)]) && !isFace(mat[cell(x, y + 8)]) && !(fe & 8)) {
+            // river and pond: a smooth edge with its bank and shallows
+            if (sh > 0) { px![ly * CHUNK + lx] = waterPixel(x, y, sh, mat[ce] === M.river || mat[ce] === M.lake ? val[ce] / 12 : 0); continue; }
+            const b = rd ? 0 : bankPixel(x, y, sh);
+            if (b && !ow) { px![ly * CHUNK + lx] = b; continue; }
+            if (m === M.river || m === M.lake) {
+              // land here, though its cell is water: take the bank's own ground
+              const ax = shoreAt(x + 3, y) - shoreAt(x - 3, y), ay = shoreAt(x, y + 3) - shoreAt(x, y - 3), al = Math.hypot(ax, ay) || 1;
+              m = mat[cell(Math.round(x - (ax / al) * 9), Math.round(y - (ay / al) * 9))];
+              if (m === M.river || m === M.lake || m <= M.reef || isFace(m)) m = M.grass;
+            }
+          } else if (fe & 16) m = 255; // bridge
           else if ((fe & 8) && mat[ce] !== M.river && mat[ce] !== M.lake) m = 254; // stairs
           else if (mat[ce] === M.field || m === M.field) m = mat[ce]; // fields keep straight edges
-          if ((fe & 64) && !rd && m > M.reef && m !== 255 && m !== 254 && m !== M.river && m !== M.lake && !isFace(m) && !isFace(mat[cell(x, y + 6)])) {
+          if ((fe & 64) && !rd && m > M.reef && m !== 255 && m !== 254 && m !== M.river && m !== M.lake && !isFace(m) && !isFace(mat[cell(x, y + 6)]) && !isFace(mat[cell(x, y + 11)]) && !isFace(mat[cell(x, y + 16)])) {
             // a steep edge with no rock face showing: a stony rim marks it
-            px![ly * CHUNK + lx] = C.stone[(y & 3) === 0 ? 1 : hash(x >> 1, y >> 2) < 0.5 ? 3 : 2];
+            const q = blockAt(x, y, 8, 6, 3);
+            px![ly * CHUNK + lx] = CE < 0.3 && m !== M.rock && m !== M.sand ? groundPixel(m, x, y, r, ce, val, hAt, mat, cell, fe) : q === 0 ? C.stone[0] : C.stone[Math.min(4, q)];
             continue;
           }
           if (ow) {
@@ -336,9 +382,9 @@ export function chunkJob(grid: Grid, ccx: number, ccy: number, roads: Road[], wi
               ? roadPixel(rd, x, y, r, lx, ly, road!, m, () => groundPixel(m, x, y, r, ce, val, hAt, mat, cell, fe))
               : groundPixel(m, x, y, r, ce, val, hAt, mat, cell, fe);
             const top = ov!.px[ok], w = ow / 255;
-            // old and new roads are never mixed: a road simply runs on
+            // two earths meet in broken grains, never in a line
             const a = green(base), b = green(top);
-            px![ly * CHUNK + lx] = a && b ? blend(base, top, w) : !b ? (w > 0.3 ? top : base) : w > 0.55 ? top : base;
+            px![ly * CHUNK + lx] = a && b ? blend(base, top, w) : !a && !b ? (w > 0.08 + 0.72 * (hash(x >> 1, y >> 1) * 0.6 + r * 0.4) ? top : base) : !b ? (w > 0.3 ? top : base) : w > 0.55 ? top : base;
             continue;
           }
           px![ly * CHUNK + lx] =
@@ -378,8 +424,34 @@ function edgeOf(road: Uint8Array, lx: number, ly: number) {
   return 0;
 }
 
+/** Trodden earth as in the finished zones (round 14): the same grain and the
+ * same soft brown, blades of the lawn hanging over its upper edge and
+ * standing up at its lower one, a thin shade where the ground drops to it. */
+const abgr = (c: number) => (0xff000000 | ((c & 255) << 16) | (c & 0xff00) | (c >> 16)) >>> 0;
+function trodden(rd: number, x: number, y: number, lx: number, ly: number, road: Uint8Array, m: number, ground: () => number) {
+  const at = (a: number, b: number) => (a < 0 || b < 0 || a >= CHUNK || b >= CHUNK ? 1 : road[b * CHUNK + a]);
+  const slow = vnoise(x, y, 19) * 2.4, f = Math.floor(slow + hash(x >> 1, 7) * 1.9), g = Math.floor(slow * 0.8 + hash(x >> 1, y >> 4) * 1.7), side = Math.floor(slow + hash(5, y >> 2) * 1.2);
+  if (!at(lx, ly - f - 1) || !at(lx, ly + g + 1) || !at(lx - side - 1, ly) || !at(lx + side + 1, ly)) return ground();
+  const near = !at(lx, ly - f - 3) ? 0.34 : !at(lx, ly + g + 2) || !at(lx - side - 2, ly) || !at(lx + side + 2, ly) ? 0.18 : 0;
+  const ice = cold(x, y);
+  let c = matPixel(rd === 1 ? 'sandy' : 'earth', x, y, ice ? 3 : 1, -6, 8);
+  const shade = m === M.forest || m === M.pine || m === M.jungle || m === M.marsh ? 0.2 : 0, k = Math.min(0.6, near + shade);
+  if (k && ice) return abgr(near ? 0xb4c3d8 : c);
+  if (k) { const q = (v: number, o: number) => Math.round(v * (1 - k) + o * k); c = (q(c >> 16, 0x4a) << 16) | (q((c >> 8) & 255, 0x3a) << 8) | q(c & 255, 0x26); }
+  return abgr(c);
+}
+
 function roadPixel(rd: number, x: number, y: number, r: number, lx: number, ly: number, road: Uint8Array, m: number, ground: () => number) {
-  const e = edgeOf(road, lx, ly);
+  if (rd < 5 && m !== M.rock && m !== M.scree && m !== M.alpine && m !== M.heath && m !== M.sand && m !== M.wetsand) return trodden(rd, x, y, lx, ly, road, m, ground);
+  let e = edgeOf(road, lx, ly);
+  if (rd < 5) {
+    // trodden earth has no ruled edge: grass creeps in by a pixel or four
+    const f = 1 + Math.floor(vnoise(x, y, 7) * 3.2 + hash(x, y) * 0.9);
+    const at = (a: number, b: number) => (a < 0 || b < 0 || a >= CHUNK || b >= CHUNK ? 1 : road[b * CHUNK + a]);
+    if (!at(lx - f, ly) || !at(lx + f, ly) || !at(lx, ly - f) || !at(lx, ly + f)) return ground();
+    const h = f + 1;
+    e = !at(lx - h, ly) || !at(lx + h, ly) || !at(lx, ly - h) || !at(lx, ly + h) ? 1 : 0;
+  }
   if (rd === 5 || rd === 6) {
     // town paving: irregular stones, rows offset, warm and cool areas
     const row = Math.floor(y / 5),
@@ -407,6 +479,7 @@ function roadPixel(rd: number, x: number, y: number, r: number, lx: number, ly: 
     const k = hash(x >> 1, y >> 1);
     return C.stone[k > 0.85 ? 4 : k > 0.45 ? 3 : 2];
   }
+  if (cold(x, y) && m !== M.sand && m !== M.wetsand) return e === 1 ? hex('#aebdd2') : abgr(matPixel(rd === 1 ? 'sandy' : 'earth', x, y, 3, -8, 10)); // trodden snow
   if (m === M.forest || m === M.pine || m === M.jungle || m === M.marsh) {
     // woodland earth: darker, leaf litter, roots across
     if (e === 1) return C.soil[0];
@@ -422,7 +495,7 @@ function roadPixel(rd: number, x: number, y: number, r: number, lx: number, ly: 
   if (rd === 1) {
     // a main road: packed gravelly earth, small stones in pairs
     if (e === 1) return C.mainRd[0];
-    const n = vnoise(x, y, 13);
+    const n = vnoise(x, y, 13) * 0.5 + vnoise(x + 31, y * 1.6, 5) * 0.5;
     if (r < 0.012 || hash(x - 1, y) < 0.012) return C.stone[r < 0.006 ? 4 : 3];
     return C.mainRd[n > 0.66 ? 4 : n > 0.4 ? 3 : 2];
   }
@@ -484,6 +557,34 @@ function lawnPixel(L: Lawn, x: number, y: number, slope: number, darken = 0) {
   return L.q[q];
 }
 
+// round 9: broken rock. Each block is a cell of its own, lit from the upper
+// left by where the pixel lies in it; returns 0 (crack) .. 5 (lit edge).
+let CE = 0, CX = 0, CY = 0;
+function blockAt(x: number, y: number, cw: number, ch: number, wob: number) {
+  const gx = Math.floor(x / cw), gy = Math.floor(y / ch);
+  let a = 1e9, b = 1e9, ax = 0, ay = 0, id = 0;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const h = hash((gx + i) * 7 + wob, (gy + j) * 13), h2 = (h * 977) % 1;
+    const px = (gx + i + 0.18 + h * 0.64) * cw, py = (gy + j + 0.18 + h2 * 0.64) * ch, dx = (x - px) / cw, dy = (y - py) / ch, d = dx * dx + dy * dy;
+    if (d < a) { b = a; a = d; ax = dx; ay = dy; id = (h * 131) % 1; CX = px; CY = py; } else if (d < b) b = d;
+  }
+  const e = (Math.sqrt(b) - Math.sqrt(a)) * Math.min(cw, ch);
+  CE = id;
+  if (e < 0.95) return 0;
+  const l = -ax * 0.9 - ay * 1.5 + (id - 0.5) * 0.9 + (e < 2 && ax + ay < 0 ? 0.35 : 0);
+  return l > 0.62 ? 5 : l > 0.24 ? 4 : l > -0.28 ? 3 : l > -0.7 ? 2 : 1;
+}
+/** Rock underfoot: wide plates, thin cracks, grit and a little moss. */
+function plates(x: number, y: number, r: number, light: (x: number, y: number) => number) {
+  // each plate takes the light of the slope once, at its middle: no seams run across it
+  const wx = vnoise(x, y, 17) * 8, wy = vnoise(y, x, 15) * 6, n = blockAt(x + wx, y + wy, 27, 17, 5), id = CE, k = light(CX - 4, CY - 3);
+  if (n === 0) return r < 0.35 ? C.alpine[1] : C.stone[1];
+  if (r > 0.985) return C.stone[1];
+  const damp = vnoise(x, y, 26); // moss grows in small cushions, lit on top
+  if (damp > 0.66) { const c = vnoise(x, y, 4) + (damp - 0.66) * 1.5; if (c > 0.6) return C.alpine[vnoise(x, y + 2, 4) + (damp - 0.66) * 1.5 <= 0.6 ? 1 : c > 0.8 ? 3 : 2]; if (vnoise(x, y - 1, 4) + (damp - 0.66) * 1.5 > 0.6) return C.stone[1]; }
+  return C.stone[Math.max(1, Math.min(5, 2 + k + (id > 0.7 ? 1 : 0) + (n === 5 ? 1 : 0) - (n === 1 ? 1 : 0)))];
+}
+
 function groundPixel(
   m: number,
   x: number,
@@ -500,7 +601,7 @@ function groundPixel(
   // light from the north-west on hills
   const shade = () => {
     const d = hAt(x - 8, y - 8) - hAt(x + 8, y + 8) + (vnoise(x, y, 3) - 0.5) * 1.2;
-    return d > 1.8 ? 1 : d < -1.8 ? -1 : 0;
+    return d > 3 ? 1 : d < -3 ? -1 : 0;
   };
   // the same light on hills, smooth (no grain): -1 .. 1
   const slope = () => Math.max(-1, Math.min(1, (hAt(x - 8, y - 8) - hAt(x + 8, y + 8)) / 3));
@@ -514,18 +615,27 @@ function groundPixel(
       return seam ? C.plank[0] : C.plank[2 + ((hash(Math.floor(y / 4), Math.floor(x / 30)) * 2) | 0)];
     }
     case 254:
-      return C.stone[y % 4 === 0 ? 0 : y % 4 === 1 ? 4 : y % 4 === 2 ? 3 : 2];
+      return stepPixel(x, y);
     case M.deep:
     case M.sea:
     case M.shallow:
     case M.reef: {
-      const d = val[ce] / 4; // cells from land
+      // currents bend the depth lines, so the open sea is never one flat tone
+      const d0 = val[ce] / 4, d = Math.max(0, d0 + (vnoise(x, y, 110) - 0.5) * Math.min(26, d0 * 1.1) + (vnoise(x, y * 2, 34) - 0.5) * Math.min(6, d0 * 0.3)); // cells from land
       const t = Math.min(1, d / 34);
       const f = (1 - Math.pow(t, 0.6)) * (C.sea.length - 1);
       let k = Math.floor(f) + (f - Math.floor(f) > bay ? 1 : 0);
       k = Math.max(0, Math.min(C.sea.length - 1, k));
       if (m === M.reef && d < 8 && vnoise(x, y, 7) > 0.55)
         return C.reef[vnoise(x, y, 3) > 0.6 ? 2 : (vnoise(x, y, 5) > 0.5 ? 1 : 0)];
+      // small crests, in drifts: a lit back with its shade beneath
+      if (d0 > 5) {
+        const gy = Math.floor(y / 9), gx = Math.floor((x + (gy & 1) * 13) / 27), h1 = hash(gx * 3 + 11, gy * 7 + 5);
+        if (h1 < 0.1 + vnoise(x, y, 70) * 0.5) {
+          const len = 5 + h1 * 26, lx = x + (gy & 1) * 13 - gx * 27 - 3 - hash(gx, gy) * 9, ly = y - gy * 9 - 2 - Math.floor(hash(gy, gx) * 4);
+          if (lx >= 0 && lx < len) { const arc = Math.round(Math.abs(lx / len - 0.5) * 2.6), v = ly - arc; if (v === 0) return C.sea[Math.min(C.sea.length - 1, k + 1)]; if (v === 1 && lx > 1 && lx < len - 2) return k > 0 ? C.sea[k - 1] : C.seaDark; }
+        }
+      }
       return C.sea[k];
     }
     case M.river:
@@ -557,23 +667,15 @@ function groundPixel(
         if ((x + Math.floor(vnoise(0, y, 20) * 4)) % 4 === 0) return C.basalt[0];
         return C.basalt[2 + ((hash(col, Math.floor(y / 11)) * 3) | 0) - (x % 4 === 3 ? 1 : 0)];
       }
-      if (m === M.face_granite) {
-        const bx = Math.floor((x + (Math.floor(y / 7) % 2) * 5) / 10), by = Math.floor(y / 7);
-        if (y % 7 === 0 || (x + (by % 2) * 5) % 10 === 0) return C.granite[r < 0.5 ? 0 : 1];
-        const lit = (x + (by % 2) * 5) % 10 < 3 || y % 7 === 1;
-        return C.granite[Math.min(5, 2 + ((hash(bx, by) * 2) | 0) + (lit ? 1 : 0))];
-      }
-      if (m === M.face_moss) {
-        if (vnoise(x, y, 5) > 0.6) return C.moss[r < 0.5 ? 4 : 5];
-        if (hash(x, Math.floor(y / 4)) < 0.03) return C.moss[0];
-        return C.moss[1 + ((vnoise(x, y, 3) * 3) | 0)];
-      }
-      const band = Math.floor((y + vnoise(x, 0, 13) * 6) / 5);
-      const crack = hash(Math.floor(x / 3), band) < 0.12;
-      if (crack) return C.face[1];
-      let k = 2 + ((hash(Math.floor(x / 4), band) * 3) | 0);
-      if ((y + Math.floor(vnoise(x, 0, 13) * 6)) % 5 === 0) k = Math.max(1, k - 2);
-      return C.face[Math.min(5, k)];
+// round 15: living rock (play/rock.ts), broken along its own cracks, lit
+      // on its upper left edges; how far below the lip and above the foot it is
+      // decides its shade. Granite is paler, the mossy walls are half grown over.
+      let up3 = 0, dn = 0; while (up3 < 26 && isFace(below(-up3 - 2))) up3 += 2; while (dn < 14 && isFace(below(dn + 2))) dn += 2;
+      const lip = Math.max(0, up3 - Math.round(vnoise(x, 7, 5) * 3)), P = m === M.face_granite ? C.granite : C.face;
+      let t = crag(x, y, lip, dn, m) + (m === M.face_granite ? 1 : 0);
+      if (Math.abs(vnoise(x + y * 0.35, y * 0.3, 19) - 0.5) < 0.012) t -= 2; // a long crack, nearly upright
+      if (m === M.face_moss || lip < 9) { const g = vnoise(x, y, 9) + (m === M.face_moss ? 0.12 : 0) - lip * 0.012; if (g > (m === M.face_moss ? 0.62 : 0.68)) return C.moss[t > 2 ? 5 : t > 1 || r < 0.6 ? 4 : 0]; }
+      return P[Math.max(0, Math.min(5, t))];
     }
     case M.sand:
     case M.wetsand: {
@@ -591,36 +693,32 @@ function groundPixel(
       return r < 0.3 ? C.weed[0] : C.shore[0];
     }
     case M.forest: {
-      // forest floor: darker lawn, ferns, a few fallen leaves
-      if (r < 0.006) return C.litter[(r * 600) % 4 | 0];
-      const fern = vnoise(x, y, 23) > 0.7 && hash(x >> 2, y >> 1) < 0.18;
-      if (fern) return C.forest[(y & 1) ? 1 : 3];
-      return lawnPixel(LAWN.forest, x, y, slope());
+      // forest floor (round 14: the finished zones' own)
+      return abgr(matPixel('forest', x, y, 1));
     }
     case M.jungle: {
-      const n = vnoise(x, y, 31);
-      if (n > 0.76) return C.mud[vnoise(x, y, 9) > 0.55 ? 4 : 3]; // wet hollows
-      if (n > 0.72) return C.mud[1];
-      return lawnPixel(LAWN.jungle, x, y, slope());
+      // the rainforest's floor: the wood's own, deeper and cooler; hollows of
+      // dark leaf mould with a ragged edge
+      const n = vnoise(x, y, 31) + (vnoise(x, y, 6) - 0.5) * 0.16, c = matPixel(n > 0.77 ? 'litter' : 'forest', x, y, 1), q = (v: number, o: number, k: number) => Math.round(v * (1 - k) + o * k), k = n > 0.77 ? 0.34 : n > 0.74 ? 0.5 : 0.3;
+      return abgr((q(c >> 16, 0x10, k) << 16) | (q((c >> 8) & 255, 0x46, k) << 8) | q(c & 255, 0x38, k));
     }
-    case M.pine: {
-      if (r < 0.02) return C.needles[(r * 150) % 3 | 0];
-      return lawnPixel(LAWN.pine, x, y, slope());
-    }
+    case M.pine:
+      return abgr(matPixel('forest', x, y, 1));
     case M.alpine: {
+      { const b = beneath(x, y); if (b) return b; }
       if (r < 0.006) return C.stone[4];
-      if (r > 0.9975) return C.flowers[(r * 1e4) % 4 | 0];
+      if (r > 0.9975 && !cold(x, y)) return C.flowers[(r * 1e4) % 4 | 0];
       return lawnPixel(LAWN.alpine, x, y, slope());
     }
     case M.rock:
+      return plates(x, y, r, (px, py) => { const d = hAt(px - 12, py - 12) - hAt(px + 12, py + 12); return d > 4 ? 1 : d < -4 ? -1 : 0; });
     case M.scree: {
-      const n = vnoise(x, y, m === M.scree ? 3 : 8);
-      const base = m === M.scree ? 3 : 2;
-      return C.stone[Math.max(0, Math.min(5, base + shade() + (n > 0.62 ? 1 : n < 0.3 ? -1 : 0)))];
+      const q = blockAt(x, y, 7, 5, 4);
+      return q === 0 ? C.stone[1] : C.stone[Math.max(1, Math.min(5, q - (CE < 0.3 ? 1 : 0)))];
     }
     case M.heath: {
       const clump = vnoise(x, y, 13);
-      if (clump > 0.74 && hash(x >> 1, y) < 0.55) return C.heather[vnoise(x - 1, y - 1, 3) > 0.6 ? 2 : 1];
+      if (clump > 0.74 && hash(x >> 1, y) < (cold(x, y) ? 0.2 : 0.55)) return cold(x, y) ? C.heathDry[vnoise(x - 1, y - 1, 3) > 0.6 ? 1 : 0] : C.heather[vnoise(x - 1, y - 1, 3) > 0.6 ? 2 : 1]; // in winter only bare stems stand above the snow
       return lawnPixel(LAWN.heath, x, y, slope());
     }
     case M.marsh: {
@@ -647,6 +745,7 @@ function groundPixel(
       // and dustier along the roads, a rare flower
       void fe;
       const lee = isFace(mat[cell(x, y - 3)]) ? 1.6 : isFace(mat[cell(x, y - 7)]) ? 0.8 : 0;
+      const b = lee ? 0 : beneath(x, y); if (b) return b;
       if (r > 0.9985 && !lee) return C.flowers[(r * 1e5) % 5 | 0];
       return lawnPixel(LAWN.plain, x, y, slope(), lee);
     }

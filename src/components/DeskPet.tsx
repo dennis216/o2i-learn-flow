@@ -241,5 +241,5 @@ function DraggableOwl() {
 export default function DeskPet() {
   // Arena includes its own owl; chat does not need a second launcher.
   const { pathname } = useLocation();
-  return pathname === '/ai-tutor' || pathname === '/arena' ? null : <DraggableOwl />;
+  return pathname === '/ai-tutor' || pathname === '/arena' || pathname === '/island' ? null : <DraggableOwl />;
 }

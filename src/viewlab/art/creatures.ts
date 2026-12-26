@@ -60,9 +60,9 @@ function horse(p: Pose): Model {
   const z0 = lying ? -7.2 : bob;
   const bz = (x: number, z: number) => z + z0 + x * pitch;
   // trunk
-  out.push({ k: 'e', a: [0, 0, bz(0, 12.4)], r: [8, 3.8, 3.4], m: 0 });
-  out.push({ k: 'e', a: [5.6, 0, bz(5.6, 12.1)], r: [3.4, 3.6, 3.9], m: 0, s: 2.4 });
-  out.push({ k: 'e', a: [-5.8, 0, bz(-5.8, 13.0)], r: [3.9, 3.9, 3.7], m: 0, s: 2.4 });
+  out.push({ k: 'e', a: [0, 0, bz(0, 12.4)], r: [8, 4.5, 3.4], m: 0 });
+  out.push({ k: 'e', a: [5.6, 0, bz(5.6, 12.1)], r: [3.6, 4.85, 4.1], m: 0, s: 2.4 });
+  out.push({ k: 'e', a: [-5.8, 0, bz(-5.8, 13.0)], r: [3.9, 4.65, 3.85], m: 0, s: 2.4 });
   out.push({ k: 'e', a: [4.4, 0, bz(4.4, 15.6)], r: [2.4, 2.0, 1.3], m: 0, s: 1.6 });
   // neck and head: up, grazing (down to the grass) or drinking
   const down = act === 'eat' ? 1 : act === 'drink' ? 0.7 : act === 'sleep' ? 0.45 : 0;
@@ -78,7 +78,7 @@ function horse(p: Pose): Model {
   // skull, cheek (jowl), and the long face down to the nose
   const tilt = lerp(0.95, 1.5, down);
   const nose: V3 = [headX + 0.4 + 4.0 * Math.sin(tilt), 0, hz - 4.0 * Math.cos(tilt) - 0.3];
-  out.push({ k: 'e', a: [headX, 0, hz], r: [2.3, 1.75, 2.0], m: 0, s: 1.2 });
+  out.push({ k: 'e', a: [headX, 0, hz], r: [2.3, 2.04, 2.0], m: 0, s: 1.2 });
   out.push({ k: 'e', a: [headX - 0.2, 0, hz - 1.2 - chew * 0.5], r: [2.0, 1.7, 1.4], m: 0, s: 1 });
   out.push({ k: 'c', a: [headX + 0.6, 0, hz - 0.4], b: nose, r: 1.75, r1: 1.3, m: 0, s: 0.9 });
   out.push({ k: 'e', a: [nose[0] + 0.1, 0, nose[2] - 0.2 - chew], r: [1.3, 1.25, 1.0], m: 4, s: 0.5 });
@@ -102,7 +102,7 @@ function horse(p: Pose): Model {
     const rad = lerp(seg ? 2.4 : 3.2, seg ? 1.7 : 2.4, u);
     const x = lerp(a[0], b[0], u) - (dz / dl) * rad * 0.82,
       z = lerp(a[2], b[2], u) + (dx / dl) * rad * 0.82;
-    out.push({ k: 'e', a: [x, 0, z], r: [1.2, 0.8, 1.0], m: 1, s: 0.3 });
+    out.push({ k: 'e', a: [x, 0, z], r: [1.38, 1.16, 1.16], m: 1, s: 0.3 });
   }
   out.push({ k: 'c', a: [headX - 0.6, 0, hz + 1.8], b: [headX + 0.8, 0, hz + 0.7], r: 0.75, r1: 0.4, m: 1 });
   // eyes, nostrils, a blaze down the face (seen head-on)
@@ -128,17 +128,17 @@ function horse(p: Pose): Model {
     const offs = run ? { LH: 0, RH: 0.1, LF: 0.42, RF: 0.52 } : { LH: 0, LF: 0.25, RH: 0.5, RF: 0.75 };
     const hoof = { m: 2, h: 0.9, r: 0.95 };
     for (const [k, hx, hy, front] of [
-      ['LF', 5.2, 2.2, true],
-      ['RF', 5.2, -2.2, true],
-      ['LH', -6.0, 2.4, false],
-      ['RH', -6.0, -2.4, false],
+      ['LF', 5.2, 2.86, true],
+      ['RF', 5.2, -2.86, true],
+      ['LH', -6.0, 2.94, false],
+      ['RH', -6.0, -2.94, false],
     ] as [keyof typeof offs, number, number, boolean][]) {
       const [gx, gz] = walkish ? gait(ph + offs[k], stride, lift, duty) : [0, 0];
       // a resting hind leg cocked on the toe in idle
       const cock = act === 'idle' && k === 'RH' ? 0.8 : 0;
       const hip: V3 = [hx, hy, bz(hx, front ? 10.4 : 11.6)];
       if (!front) out.push({ k: 'e', a: [hx + 0.2, hy * 0.9, bz(hx, 10.8)], r: [2.3, 1.5, 2.4], m: 0, s: 1.6 });
-      leg(out, hip, [hx + gx + (front ? 0.3 : -0.2) - cock * 0.5, hy, gz + cock], front ? 5.0 : 5.7, front ? 5.4 : 5.6, front ? [1.6, 0.95, 0.82] : [1.5, 0.9, 0.82], front ? 1 : -1, 0, hoof);
+      leg(out, hip, [hx + gx + (front ? 0.3 : -0.2) - cock * 0.5, hy, gz + cock], front ? 5.0 : 5.7, front ? 5.4 : 5.6, front ? [1.88, 1.06, 0.92] : [1.5, 0.9, 0.82], front ? 1 : -1, 0, hoof);
     }
   } else {
     // folded under: forelegs tucked, hind legs along the ground
@@ -198,26 +198,26 @@ function cow(p: Pose): Model {
   // neck, dewlap, head
   const down = act === 'eat' ? 1 : act === 'drink' ? 0.62 : act === 'sleep' ? 0.5 : 0;
   const chew = (act === 'eat' || act === 'chew') && f % 2 ? 0.35 : 0;
-  const hx = lerp(11.2, 12.0, down),
-    hz = lying ? lerp(10.6, 4.6, down) : lerp(12.8, 3.6, down) + z0 * 0.5;
+  const hx = lerp(11.8, 12.0, down),
+    hz = lying ? lerp(10.6, 4.6, down) : lerp(14.1, 3.6, down) + z0 * 0.5;
   out.push({ k: 'c', a: [7.2, 0, bz(10.6)], b: [hx - 0.8, 0, hz], r: 3.2, r1: 2.4, m: 0, s: 2.2 });
   out.push({ k: 'e', a: [lerp(8.6, 9.6, down), 0, lerp(bz(7.6), hz - 1.6, down * 0.6)], r: [1.7, 1.4, 1.9], m: 0, s: 1.6 });
   const tilt = lerp(0.62, 1.35, down);
   const mz = hz - 2.5 * Math.cos(tilt) - 0.5,
     mx = hx + 0.4 + 2.6 * Math.sin(tilt);
-  out.push({ k: 'e', a: [hx, 0, hz], r: [2.6, 2.4, 2.4], m: 0, s: 1.2 });
+  out.push({ k: 'e', a: [hx, 0, hz], r: [2.85, 3.24, 2.78], m: 0, s: 1.2 });
   out.push({ k: 'c', a: [hx + 0.4, 0, hz - 0.3], b: [mx, 0, mz], r: 2.3, r1: 1.85, m: 0, s: 1 });
-  out.push({ k: 'e', a: [mx + 0.45, 0, mz - 0.2 - chew * 0.6], r: [1.5, 1.9, 1.45], m: 3, s: 0.6 });
+  out.push({ k: 'e', a: [mx + 0.45, 0, mz - 0.2 - chew * 0.6], r: [1.75, 2.6, 1.64], m: 3, s: 0.6 });
   // ears out to the sides, short horns
   const flick = act === 'idle' && f === 3 ? 0.7 : 0;
   for (const s of [-1, 1]) {
-    out.push({ k: 'c', a: [hx - 0.5, s * 2.1, hz + 1.0], b: [hx - 0.7, s * 4.4, hz + 0.6 + (s > 0 ? flick : 0)], r: 1.0, r1: 0.6, m: 0, s: 0.3 });
+    out.push({ k: 'c', a: [hx - 0.5, s * 2.1, hz + 1.0], b: [hx - 0.7, s * 5.18, hz + 0.6 + (s > 0 ? flick : 0)], r: 1.0, r1: 0.6, m: 0, s: 0.3 });
     out.push({ k: 'c', a: [hx - 0.1, s * 1.3, hz + 1.8], b: [hx + 0.3, s * 2.2, hz + 3.0], r: 0.5, r1: 0.24, m: 4, s: 0.2 });
   }
   const blink = act === 'sleep' || (act === 'idle' && f === 1);
   for (const s of [-1, 1]) {
-    dec.push({ p: [hx + 0.8, s * 2.15, hz + 0.45], c: blink ? 0x5a4a44 : DARK_EYE, n: [0.3, s, 0.2] });
-    dec.push({ p: [mx + 1.4, s * 0.7, mz - 0.1], c: 0x5a2a30, n: [0.8, s * 0.4, 0.2] });
+    dec.push({ p: [hx + 1.96, s * 2.44, hz + 0.65], c: blink ? 0x5a4a44 : DARK_EYE, n: [0.3, s, 0.2] });
+    dec.push({ p: [mx + 2.01, s * 1.1, mz + 0.24], c: 0x5a2a30, n: [0.8, s * 0.4, 0.2] });
   }
   // udder
   if (!lying) out.push({ k: 'e', a: [-3.8, 0, bz(5.6)], r: [2.1, 2.0, 1.5], m: 3, s: 1 });
@@ -263,25 +263,36 @@ function sheep(p: Pose): Model {
   const bob = act === 'walk' ? 0.3 * S(ph * TAU * 2) : act === 'idle' && f % 2 ? 0.2 : 0;
   const z0 = lying ? -3.8 : bob;
   const W = 0.85;
-  out.push({ k: 'e', a: [0, 0, 8.5 + z0], r: [6.6, 4.4, 4.2], m: 0, bump: W });
-  out.push({ k: 'e', a: [3.8, 0, 8.4 + z0], r: [3.0, 3.9, 3.9], m: 0, s: 2.2, bump: W });
-  out.push({ k: 'e', a: [-4.0, 0, 8.8 + z0], r: [3.3, 4.1, 3.9], m: 0, s: 2.2, bump: W });
+  out.push({ k: 'e', a: [0, 0, 8.5 + z0], r: [7.1, 4.2, 3.57], m: 0, bump: W });
+  out.push({ k: 'e', a: [3.8, 0, 8.4 + z0], r: [3.1, 3.7, 3.5], m: 0, s: 2.2, bump: W });
+  out.push({ k: 'e', a: [-4.0, 0, 8.8 + z0], r: [3.65, 4.04, 3.64], m: 0, s: 2.2, bump: W });
   out.push({ k: 'e', a: [-6.6, 0, 9.6 + z0], r: [1.2, 1.0, 1.2], m: 0, s: 1, bump: 0.3 });
   const down = act === 'eat' ? 1 : act === 'sleep' ? 0.5 : 0;
   const chew = act === 'eat' && f % 2 ? 0.3 : 0;
-  const hx = lerp(8.2, 8.6, down),
+  const hx = lerp(8.65, 8.85, down),
     hz = lying ? lerp(9.4, 4.4, down) : lerp(10.9, 3.0, down) + z0 * 0.5;
-  out.push({ k: 'c', a: [5.2, 0, 9.4 + z0], b: [hx - 1.2, 0, hz + 0.4], r: 2.7, r1: 1.9, m: 0, s: 1.6, bump: 0.6 });
+  out.push({ k: 'c', a: [5.2, 0, 9.4 + z0], b: [hx - 1.2, 0, hz + 0.4], r: 2.45, r1: 2.12, m: 0, s: 1.6, bump: 0.6 });
+  // Two scalloped rows of locks frame the narrow face. The upper
+  // row follows the neck as it dips, the brisket follows the shoulders.
+  for (const side of [-1, 1]) {
+    for (const [x,z,size] of [[-4.7,9.3,1.72],[-2,7.6,1.56],[0.5,9,1.64],[2.65,7.9,1.48]]) {
+      out.push({k:'e',a:[x,side*3.24,z+z0],r:[size,1.36,size],m:0,s:0.32,bump:0.32});
+    }
+    out.push({ k: 'e', a: [5.0, side * 3.05, 8.9 + z0], r: [1.85, 1.52, 2.05], m: 0, bump: 0.55, s: 0.38 });
+    out.push({ k: 'e', a: [6.22, side * 1.92, 7.25 + z0], r: [1.7, 1.61, 1.65], m: 0, bump: 0.46, s: 0.34 });
+    out.push({ k: 'e', a: [hx - 1.52, side * 1.78, hz + 0.52], r: [1.4, 1.27, 1.55], m: 0, bump: 0.42, s: 0.23 });
+  }
+  out.push({ k: 'e', a: [6.8, 0, 6.32 + z0], r: [1.3, 1.5, 1.28], m: 0, bump: 0.43, s: 0.3 });
   const tilt = lerp(0.75, 1.4, down);
   const mx = hx + 0.3 + 1.9 * Math.sin(tilt),
     mz = hz - 1.9 * Math.cos(tilt) - 0.3;
-  out.push({ k: 'e', a: [hx, 0, hz], r: [1.8, 1.45, 1.6], m: 1, s: 0.8 });
+  out.push({ k: 'e', a: [hx, 0, hz], r: [1.97, 1.85, 1.88], m: 1, s: 0.8 });
   out.push({ k: 'c', a: [hx + 0.3, 0, hz - 0.3], b: [mx, 0, mz - chew * 0.4], r: 1.35, r1: 1.0, m: 1, s: 0.7 });
   out.push({ k: 'e', a: [hx - 0.5, 0, hz + 1.2], r: [1.5, 1.5, 0.95], m: 0, s: 0.6, bump: 0.35 });
   const flick = act === 'idle' && f === 3 ? 0.6 : 0;
   for (const s of [-1, 1]) out.push({ k: 'c', a: [hx - 0.3, s * 1.2, hz + 0.4], b: [hx - 0.6, s * 3.0, hz - 0.5 + (s > 0 ? flick : 0)], r: 0.6, r1: 0.36, m: 1, s: 0.2 });
   const blink = act === 'sleep' || (act === 'idle' && f === 1);
-  for (const s of [-1, 1]) dec.push({ p: [hx + 0.5, s * 1.35, hz + 0.3], c: blink ? 0x3a302c : 0x0c0a0a, n: [0.3, s, 0.2] });
+  for (const s of [-1, 1]) dec.push({ p: [hx + 1.17, s * 1.46, hz + 0.58], c: blink ? 0x3a302c : 0x0c0a0a, n: [0.3, s, 0.2] });
   if (!lying) {
     const walk = act === 'walk';
     const offs: Record<string, number> = { LH: 0, LF: 0.25, RH: 0.5, RF: 0.75 };
@@ -326,10 +337,10 @@ function goat(p: Pose): Model {
     mz = hz - 2.0 * Math.cos(tilt) - 0.3;
   out.push({ k: 'e', a: [hx, 0, hz], r: [1.6, 1.35, 1.55], m: 0, s: 0.8 });
   out.push({ k: 'c', a: [hx + 0.3, 0, hz - 0.3], b: [mx, 0, mz], r: 1.25, r1: 0.85, m: 0, s: 0.6 });
-  out.push({ k: 'c', a: [mx - 0.4, 0, mz - 0.7], b: [mx - 0.5, 0, mz - 2.2], r: 0.5, r1: 0.2, m: 3, s: 0.2 });
+  out.push({ k: 'c', a: [mx - 0.4, 0, mz - 0.7], b: [mx - 0.5, 0, mz - 3.1], r: 0.83, r1: 0.2, m: 3, s: 0.2 });
   for (const s of [-1, 1]) {
-    out.push({ k: 'c', a: [hx - 0.4, s * 0.7, hz + 1.2], b: [hx - 1.8, s * 1.0, hz + 2.8], r: 0.5, r1: 0.3, m: 1, s: 0.2 });
-    out.push({ k: 'c', a: [hx - 1.8, s * 1.0, hz + 2.8], b: [hx - 2.6, s * 1.1, hz + 2.2], r: 0.3, r1: 0.2, m: 1 });
+    out.push({ k: 'c', a: [hx - 0.4, s * 0.7, hz + 1.2], b: [hx - 1.8, s * 1.54, hz + 3.74], r: 0.72, r1: 0.44, m: 1, s: 0.2 });
+    out.push({ k: 'c', a: [hx - 1.8, s * 1.54, hz + 3.74], b: [hx - 3.4, s * 1.92, hz + 3.1], r: 0.3, r1: 0.2, m: 1 });
     out.push({ k: 'c', a: [hx - 0.2, s * 1.2, hz + 0.3], b: [hx - 0.2, s * 2.9, hz - 0.1], r: 0.55, r1: 0.3, m: 0, s: 0.2 });
     dec.push({ p: [hx + 0.5, s * 1.3, hz + 0.3], c: act === 'sleep' ? 0x4a3a2c : DARK_EYE, n: [0.3, s, 0.2] });
   }
@@ -344,7 +355,7 @@ function goat(p: Pose): Model {
       ['RH', -4.0, -1.9, false],
     ] as [string, number, number, boolean][]) {
       const [gx, gz] = walk ? gait(ph + offs[k], 3.4, 1.2, 0.68) : [0, 0];
-      leg(out, [x, y, 6.6 + z0], [x + gx, y, gz], 3.3, 3.5, [1.2, 0.72, 0.62], front ? 1 : -1, 0, { m: 2, h: 0.6, r: 0.66 }, 0.6);
+      leg(out, [x, y, 6.6 + z0], [x + gx, y, gz], 3.3, 3.5, [1.27, 0.86, 0.71], front ? 1 : -1, 0, { m: 2, h: 0.6, r: 0.66 }, 0.6);
     }
   } else for (const s of [-1, 1]) out.push({ k: 'c', a: [3.5, s * 2, 1.4], b: [6, s * 2.1, 0.6], r: 0.8, r1: 0.6, m: 0, s: 0.3 });
   return { prims: out, decals: dec, shadow: [0, 0, 7.5, 3.6] };
@@ -374,17 +385,18 @@ function pig(p: Pose, muddy = false): Model {
   // head: rooting nudges the snout into the dirt
   const root = act === 'root' ? (f % 2 ? 1 : 0.7) : act === 'eat' ? 0.8 : 0;
   const hx = 8.9 + root * 0.4,
-    hz = 7.0 + z0 - root * 3.2;
+    hz = 8.02 + z0 - root * 3.2;
   out.push({ k: 'e', a: [hx, 0, hz], r: [2.5, 2.6, 2.4], m: 0, s: 2.2 });
   out.push({ k: 'e', a: [hx + 0.4, 0, hz - 1.4], r: [2.0, 2.2, 1.5], m: 0, s: 1.6 });
   const sx = hx + 2.0,
     sz = hz - 0.6 - root * 0.8;
   out.push({ k: 'c', a: [sx, 0, sz + 0.2], b: [sx + 1.8, 0, sz - 0.2 - root * 0.4], r: 1.45, r1: 1.5, m: 0, s: 0.6 });
+  out.push({k:'e',a:[sx+1.88,0,sz-0.18-root*0.4],r:[0.83,2.08,1.47],m:1,s:0.21});
   // ears flop forward over the eyes
   for (const s of [-1, 1]) {
-    out.push({ k: 'e', a: [hx + 0.9, s * 1.9, hz + 2.3], r: [1.9, 1.0, 0.5], m: 1, rot: 0.55, s: 0.3 });
-    dec.push({ p: [hx + 1.3, s * 1.75, hz + 0.25], c: act === 'sleep' || (act === 'idle' && f === 1) ? 0x7a4a48 : DARK_EYE, n: [0.4, s, 0.1] });
-    dec.push({ p: [sx + 2.1, s * 0.55, sz - 0.3 - root * 0.4], c: 0x5a2a2e, n: [1, 0, 0] });
+    out.push({ k: 'e', a: [hx + 0.9, s * 2.55, hz + 2.85], r: [1.86, 1.32, 0.82], m: 1, rot: 0.55, s: 0.3 });
+    dec.push({ p: [hx + 1.87, s * 2.03, hz + 0.93], c: act === 'sleep' || (act === 'idle' && f === 1) ? 0x7a4a48 : DARK_EYE, n: [0.4, s, 0.1] });
+    dec.push({ p: [sx + 2.54, s * 0.94, sz + 0.39 - root * 0.4], c: 0x5a2a2e, n: [1, 0, 0] });
   }
   // the curl of the tail
   for (let i = 0; i < 6; i++) {
@@ -449,30 +461,37 @@ function chicken(p: Pose): Model {
   const bob = act === 'walk' ? 0.35 * Math.abs(S(ph * TAU)) : 0;
   const z0 = sit ? -2.4 : bob;
   const lean = peck * 0.5;
-  out.push({ k: 'e', a: [0, 0, 5.0 + z0], r: [3.3, 2.4, 2.5], m: 0, rot: -0.25 + lean });
+  out.push({ k: 'e', a: [0, 0, 5.0 + z0], r: [3.55, 2.62, 2.6], m: 0, rot: -0.25 + lean });
   out.push({ k: 'e', a: [1.6 + peck * 0.4, 0, 4.7 + z0 - peck * 0.6], r: [2.2, 2.2, 2.3], m: 0, s: 1.2 });
-  // the fanned tail
-  for (const [y, h] of [
-    [0, 1],
-    [0.8, 0.85],
-    [-0.8, 0.85],
-  ])
-    out.push({ k: 'c', a: [-2.2, y * 0.6, 5.6 + z0], b: [-3.8 - peck * 0.3, y, 5.6 + z0 + 3.0 * h - lean * 2], r: 1.15, r1: 0.45, m: 2, s: 0.5 });
-  // wings: folded, or flapping out
+  // Stagger the dark central rectrix and the shorter bronze coverts.
+  for (const side of [-1, 1]) {
+    for (const [spread, length, height, mat] of [[0.3, 4.3, 9.2, 2], [1.17, 5, 8.0, 1], [1.7, 4.9, 6.6, 2]]) {
+      out.push({ k: 'c', a: [-2.05, side * spread * 0.6, 5.3 + z0],
+        b: [-length - peck * 0.3, side * spread, height + z0 - lean], r: 1.06, r1: 0.68, m: mat, s: 0.16 });
+    }
+  }
   const flap = act === 'flap' ? [0.2, 1, 0.6, 0][f % 4] : 0;
-  for (const s of [-1, 1])
-    out.push({ k: 'e', a: [-0.3, s * (2.0 + flap * 1.4), 5.4 + z0 + flap * 1.8], r: [2.5, 0.65 + flap * 0.2, 1.45 + flap * 0.6], m: 1, rot: -0.2, s: 0.4 });
+  for (const side of [-1, 1]) {
+    const shoulder: V3 = [0.68, 2.22 * side, 5.65 + z0];
+    // Primaries hinge at the shoulder so an open wing stays attached.
+    for (let q = 0; q < 3; q++) {
+      const end: V3 = [-3.1 + q * 0.84, side * (2.08 + flap * (2.6 + q * 0.48)), 5.5 + z0 - q * 0.64 + flap * (2.3 + q)];
+      out.push({ k: 'c', a: shoulder, b: end, r: 0.87, r1: 0.53, m: q === 0 ? 2 : 1, s: 0.11 });
+    }
+    out.push({ k: 'e', a: [0.06, side * (2.3 + flap * 0.97), 5.61 + z0 + flap * 1.45],
+      r: [2.03, 0.88, 1.37], m: 0, rot: 0.31, s: 0.23 });
+  }
   // neck and head
   const hx = 2.9 + peck * 1.7,
     hz = (sit && act === 'sleep' ? 6.6 : 8.4) + z0 - peck * 5.2;
   out.push({ k: 'c', a: [1.8, 0, 6.2 + z0], b: [hx - 0.2, 0, hz - 0.4], r: 1.6, r1: 1.2, m: 0, s: 1 });
-  out.push({ k: 'e', a: [hx, 0, hz], r: [1.4, 1.2, 1.3], m: 0, s: 0.6 });
+  out.push({ k: 'e', a: [hx, 0, hz], r: [1.59, 1.48, 1.47], m: 0, s: 0.6 });
   for (const [dx, dz, r] of [
     [-0.4, 1.3, 0.55],
     [0.2, 1.55, 0.62],
     [0.8, 1.3, 0.5],
   ])
-    out.push({ k: 'e', a: [hx + dx, 0, hz + dz], r: [r, 0.32, r], m: 5, s: 0.15 });
+    out.push({ k: 'e', a: [hx + dx, 0, hz + dz], r: [r, 0.53, r], m: 5, s: 0.15 });
   out.push({ k: 'e', a: [hx + 0.9, 0, hz - 1.0], r: [0.42, 0.35, 0.6], m: 5, s: 0.1 });
   out.push({ k: 'c', a: [hx + 1.1, 0, hz], b: [hx + 2.0, 0, hz - 0.4 - peck * 0.3], r: 0.5, r1: 0.16, m: 6 });
   for (const s of [-1, 1]) dec.push({ p: [hx + 0.5, s * 1.05, hz + 0.3], c: act === 'sleep' ? 0x5a3a22 : 0x120c08, n: [0.3, s, 0.1] });
@@ -483,7 +502,7 @@ function chicken(p: Pose): Model {
       const hip: V3 = [0.4, s * 0.9, 3.0 + z0];
       const ft: V3 = [0.4 + gx, s * 0.9, gz];
       out.push({ k: 'c', a: hip, b: [ft[0], ft[1], ft[2] + 0.3], r: 0.42, r1: 0.32, m: 6, s: 0.3 });
-      out.push({ k: 'c', a: [ft[0], ft[1], ft[2] + 0.3], b: [ft[0] + 1.3, ft[1], ft[2] + 0.2], r: 0.3, r1: 0.22, m: 6 });
+      out.push({ k: 'c', a: [ft[0], ft[1], ft[2] + 0.3], b: [ft[0] + 1.62, ft[1], ft[2] + 0.22], r: 0.4, r1: 0.32, m: 6 });
     }
   }
   return { prims: out, decals: dec, shadow: [0.3, 0, 4.2, 2.6] };
@@ -525,21 +544,24 @@ function duck(p: Pose): Model {
   const dab = act === 'eat' ? 1 : 0;
   out.push({ k: 'e', a: [0, 0, 4.4 + z0], r: [4.2, 2.6, 2.2], m: 3, rot: -0.1, yaw: waddle });
   out.push({ k: 'e', a: [2.2, 0, 4.4 + z0], r: [2.2, 2.3, 2.2], m: 1, s: 1.4 });
-  out.push({ k: 'e', a: [-3.9, 0, 5.1 + z0], r: [1.6, 1.4, 0.9], m: 4, rot: -0.5, s: 0.8 });
+  out.push({ k: 'e', a: [-3.9, 0, 5.1 + z0], r: [2.02, 1.54, 0.98], m: 4, rot: -0.5, s: 0.8 });
   out.push({ k: 'e', a: [-1.8, 0, 3.8 + z0], r: [2.2, 2.4, 1.6], m: 0, s: 1.2 });
+  for (const side of [-1,1]) {
+    for (let i=0;i<3;i++) out.push({k:'c',a:[0.4,side*2.17,5.55+z0],b:[-4.4+i*0.84,side*2.26,5.84+z0-i*0.87],r:0.69,r1:0.44,m:i===1?4:0,s:0.14});
+  }
   for (const s of [-1, 1]) out.push({ k: 'e', a: [-0.8, s * 1.95, 5.2 + z0], r: [3.0, 0.6, 1.25], m: 3, rot: -0.15, s: 0.4 });
   const hx = 3.5 + dab * 1.6,
     hz = (act === 'sleep' ? 6.0 : 8.3) + z0 - dab * 5.0;
   out.push({ k: 'c', a: [2.8, 0, 5.8 + z0], b: [hx - 0.2, 0, hz - 0.5], r: 1.3, r1: 1.05, m: 2, s: 0.8 });
-  out.push({ k: 'e', a: [hx, 0, hz], r: [1.6, 1.25, 1.35], m: 2, s: 0.6 });
-  out.push({ k: 'e', a: [hx + 1.6, 0, hz - 0.4 - dab * 0.4], r: [1.25, 0.66, 0.42], m: 6, rot: 0.25 + dab * 0.8, s: 0.2 });
+  out.push({ k: 'e', a: [hx, 0, hz], r: [1.84, 1.55, 1.53], m: 2, s: 0.6 });
+  out.push({ k: 'e', a: [hx + 1.6, 0, hz - 0.4 - dab * 0.4], r: [1.61, 1.05, 0.49], m: 6, rot: 0.25 + dab * 0.8, s: 0.2 });
   for (const s of [-1, 1]) dec.push({ p: [hx + 0.55, s * 1.1, hz + 0.35], c: act === 'sleep' ? 0x2a3a2a : 0x080808, n: [0.3, s, 0.1] });
   if (!swim && !sit) {
     const walk = act === 'walk';
     for (const s of [-1, 1]) {
       const [gx, gz] = walk ? gait(ph + (s > 0 ? 0 : 0.5), 1.8, 0.8, 0.6) : [0, 0];
       out.push({ k: 'c', a: [0.5, s * 1.0, 2.6 + z0], b: [0.5 + gx, s * 1.0, gz + 0.3], r: 0.4, r1: 0.32, m: 5, s: 0.2 });
-      out.push({ k: 'e', a: [1.2 + gx, s * 1.0, gz + 0.22], r: [0.95, 0.65, 0.22], m: 5 });
+      out.push({ k: 'e', a: [1.2 + gx, s * 1.0, gz + 0.22], r: [1.22, 0.87, 0.34], m: 5 });
     }
   }
   return { prims: out, decals: dec, shadow: swim ? undefined : [0.3, 0, 4.6, 2.6], clipZ: swim ? 0 : undefined };
@@ -559,13 +581,13 @@ const withCommon = (v: Record<string, Record<number, Mat>>, c: Record<number, Ma
   Object.fromEntries(Object.entries(v).map(([k, m]) => [k, { ...c, ...m }]));
 
 export const FARM: Record<FarmKind, Def> = {
-  horse: { w: 44, h: 42, ox: 22, oy: 34, acts: { idle: 4, walk: 6, run: 6, eat: 4, drink: 4, rest: 2, sleep: 2 }, variants: HORSE_COATS, build: (p) => horse(p) },
-  cow: { w: 40, h: 32, ox: 20, oy: 26, acts: { idle: 4, walk: 6, eat: 4, chew: 4, drink: 4, rest: 2, sleep: 2 }, variants: withCommon(COW_COATS, COW_COMMON), build: (p) => cow(p) },
-  sheep: { w: 30, h: 28, ox: 15, oy: 22, acts: { idle: 4, walk: 6, eat: 4, rest: 2, sleep: 2 }, variants: { cream: SHEEP_MATS }, build: (p) => sheep(p) },
-  goat: { w: 30, h: 30, ox: 15, oy: 24, acts: { idle: 4, walk: 6, eat: 4, rest: 2, sleep: 2 }, variants: { tan: GOAT_MATS }, build: (p) => goat(p) },
-  pig: { w: 34, h: 26, ox: 17, oy: 20, acts: { idle: 4, walk: 6, eat: 4, root: 4, wallow: 4, rest: 2, sleep: 2 }, variants: { pink: PIG_MATS, muddy: { ...PIG_MATS, 0: { ...PIG_MATS[0], pat: (p) => (p[0] > 12.4 ? 1 : PIG_MUD(p)) } } }, build: (p) => pig(p) },
-  chicken: { w: 20, h: 20, ox: 10, oy: 16, acts: { idle: 4, walk: 6, peck: 4, flap: 4, rest: 2, sleep: 2 }, variants: withCommon(HEN_COATS, BIRD_COMMON), build: (p) => chicken(p) },
-  duck: { w: 22, h: 18, ox: 11, oy: 14, acts: { idle: 4, walk: 6, eat: 4, swim: 4, rest: 2, sleep: 2 }, variants: withCommon(DUCK_COATS, DUCK_COMMON), build: (p) => duck(p) },
+  horse: { w: 46, h: 50, ox: 23, oy: 37, acts: { idle: 4, walk: 6, run: 6, eat: 4, drink: 4, rest: 2, sleep: 2 }, variants: HORSE_COATS, build: (p) => horse(p) },
+  cow: { w: 42, h: 40, ox: 21, oy: 29, acts: { idle: 4, walk: 6, eat: 4, chew: 4, drink: 4, rest: 2, sleep: 2 }, variants: withCommon(COW_COATS, COW_COMMON), build: (p) => cow(p) },
+  sheep: { w: 32, h: 36, ox: 16, oy: 25, acts: { idle: 4, walk: 6, eat: 4, rest: 2, sleep: 2 }, variants: { cream: SHEEP_MATS }, build: (p) => sheep(p) },
+  goat: { w: 32, h: 38, ox: 16, oy: 27, acts: { idle: 4, walk: 6, eat: 4, rest: 2, sleep: 2 }, variants: { tan: GOAT_MATS }, build: (p) => goat(p) },
+  pig: { w: 36, h: 34, ox: 18, oy: 23, acts: { idle: 4, walk: 6, eat: 4, root: 4, wallow: 4, rest: 2, sleep: 2 }, variants: { pink: PIG_MATS, muddy: { ...PIG_MATS, 0: { ...PIG_MATS[0], pat: (p) => (p[0] > 12.4 ? 1 : PIG_MUD(p)) } } }, build: (p) => pig(p) },
+  chicken: { w: 22, h: 28, ox: 11, oy: 19, acts: { idle: 4, walk: 6, peck: 4, flap: 4, rest: 2, sleep: 2 }, variants: withCommon(HEN_COATS, BIRD_COMMON), build: (p) => chicken(p) },
+  duck: { w: 24, h: 26, ox: 12, oy: 17, acts: { idle: 4, walk: 6, eat: 4, swim: 4, rest: 2, sleep: 2 }, variants: withCommon(DUCK_COATS, DUCK_COMMON), build: (p) => duck(p) },
 };
 
 export function farmFrame(kind: FarmKind, variant: string, act: FarmAct, face: Facing, f: number): Frame {
@@ -573,5 +595,5 @@ export function farmFrame(kind: FarmKind, variant: string, act: FarmAct, face: F
   const n = d.acts[act] ?? 1;
   const pose: Pose = { act, f: f % n, n, ph: (f % n) / n };
   const model = d.build(pose, variant);
-  return renderModel(model, d.variants[variant], face, { w: d.w, h: d.h, ox: d.ox, oy: d.oy, ky: KY });
+  return renderModel(model, d.variants[variant], face, { w: d.w, h: d.h, ox: d.ox, oy: d.oy, ky: face === "down" || face === "up" ? (kind === "horse" ? 0.46 : 0.53) : KY });
 }

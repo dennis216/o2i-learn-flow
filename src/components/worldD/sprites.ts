@@ -9,7 +9,12 @@
 //    so its use reads, and a yellow-black "灰盒" tag. Not final art.
 import { treeSprites, type TreeKind, TREE_BOX } from '../islandTrees';
 import type { PropKind } from '@/viewlab/art/townProps';
-import { houseSprite, greenhouseSprite, farmSprite, townSprite } from '../islandHouseArt';
+import { farmFinish } from './farmFinish';
+import { houseSprite, greenhouseSprite, farmSprite, townSprite, volumeSprite } from '../islandHouseArt';
+import { WILD } from './play/wild.ts';
+import { ISLE } from './play/isles.ts';
+import { MARK_IDS, markArt, weather, type Mark } from './play/marks.ts';
+import { FARM_DESIGNS } from '@/viewlab/art/farmDesigns';
 import type { TownId } from '@/viewlab/art/townDesigns';
 import type { KitSprite } from '../islandKitHouses';
 import type { Building } from './world';
@@ -53,177 +58,8 @@ function shadeOf(img: HTMLCanvasElement) {
   return c;
 }
 
-// ------------------------------------------------------------- new plants
-const J = ['#071f1a', '#0b2a22', '#12402f', '#1b5a3e', '#2c7a4c', '#4e9a52', '#7ab85a'];
-const BARK_J = ['#3e3a30', '#5a5446', '#78705c', '#948a72'];
-
-function jungleGiant(v: number): Sprite {
-  const c = canvas(104, 120), p = pen(c, 52, 114);
-  // buttress roots and a pale trunk
-  for (let y = -60; y <= 0; y++) {
-    const flare = y > -10 ? Math.round((y + 10) * 1.1) : 0;
-    p(-4 - flare, y, 9 + flare * 2, 1, BARK_J[1]);
-    p(-4, y, 3, 1, BARK_J[3]);
-    p(3, y, 2, 1, BARK_J[0]);
-    if (flare > 2) for (const k of [-1, 1]) p(k * (2 + flare * 0.5), y, 1, 1, BARK_J[0]);
-  }
-  for (let y = -58; y < -8; y += 7) p(-3, y, 1, 3, BARK_J[2]);
-  // canopy in layers: dark underside first, lit tops last
-  const clumps: [number, number, number, number][] = [
-    [0, -64, 32, 14], [-26, -58, 18, 11], [26, -60, 19, 11], [-12, -78, 21, 12], [13, -80, 19, 11], [0, -92, 14, 9],
-    [-30, -70, 12, 8], [32, -72, 11, 7],
-  ];
-  clumps.forEach(([x, y, rx, ry], i) => blob(p, x, y + 3, rx, ry, J[1], v * 31 + i));
-  clumps.forEach(([x, y, rx, ry], i) => blob(p, x, y, rx - 1, ry - 1, J[3], v * 31 + i + 9));
-  clumps.forEach(([x, y, rx, ry], i) => blob(p, x - rx * 0.25, y - ry * 0.35, rx * 0.6, ry * 0.5, J[4], v * 31 + i + 19));
-  clumps.forEach(([x, y, rx, ry], i) => blob(p, x - rx * 0.35, y - ry * 0.55, rx * 0.28, ry * 0.25, J[5], v * 31 + i + 29, 1));
-  // lianas hanging from the crown
-  for (let k = 0; k < 7; k++) {
-    const x = -30 + k * 10 + Math.round(hash(v, k) * 5), len = 10 + Math.round(hash(k, v) * 26);
-    for (let y = 0; y < len; y++) {
-      p(x + Math.round(Math.sin(y * 0.4 + k) * 0.6), -54 + y, 1, 1, J[3]);
-      if (y % 4 === 1) p(x + 1, -54 + y, 1, 1, J[5]);
-    }
-  }
-  for (let k = 0; k < 5; k++) p(-26 + hash(v, k + 40) * 52, -86 + hash(k, v + 3) * 34, 2, 1, k % 2 ? '#d04a3a' : '#f0a040');
-  return { img: c, ox: 52, oy: 114 };
-}
-
-function frond(p: Pen, x0: number, y0: number, ang: number, len: number, droop: number, cols: string[], leaflet = 4) {
-  let x = x0, y = y0, a = ang;
-  for (let i = 0; i < len; i++) {
-    x += Math.cos(a);
-    y += Math.sin(a);
-    a += droop * (Math.cos(a) > 0 ? 1 : -1) * 0.02;
-    const t = i / len, l = Math.round(leaflet * Math.sin(Math.PI * Math.min(1, t * 1.2 + 0.1)));
-    const nx = -Math.sin(a), ny = Math.cos(a);
-    for (let s = 1; s <= l; s++) {
-      p(x + nx * s, y + ny * s + s * 0.4, 1, 1, cols[s === l ? 2 : 1]);
-      p(x - nx * s, y - ny * s + s * 0.4, 1, 1, cols[s === l ? 3 : 2]);
-    }
-    p(x, y, 1, 1, cols[0]);
-  }
-}
-
-function palm(v: number): Sprite {
-  const c = canvas(84, 96), p = pen(c, 42, 92);
-  const lean = v % 2 ? 1 : -1, h = 48 + (v % 3) * 4;
-  let tx = 0, ty = 0;
-  for (let i = 0; i <= h; i++) {
-    const t = i / h;
-    tx = lean * 10 * t * t;
-    ty = -i;
-    p(tx - 2, ty, 5, 1, i % 4 === 0 ? '#6a5236' : '#8a6c46');
-    p(tx - 2, ty, 1, 1, '#a88a5a');
-  }
-  const cols = ['#1a4a26', '#2e7a3a', '#4e9a44', '#7aba5a'];
-  for (let k = 0; k < 8; k++) {
-    const a = -Math.PI / 2 + (k - 3.5) * 0.42 + (hash(v, k) - 0.5) * 0.2;
-    frond(p, tx, ty, a, 20 + Math.round(hash(k, v) * 6), 7, cols);
-  }
-  p(tx - 3, ty + 1, 3, 3, '#5a3e1e');
-  p(tx + 1, ty + 2, 3, 3, '#6e4a24');
-  return { img: c, ox: 42, oy: 92 };
-}
-
-function banana(v: number): Sprite {
-  const c = canvas(60, 56), p = pen(c, 30, 52);
-  for (let y = -16; y <= 0; y++) p(-2, y, 5, 1, y % 3 ? '#5a7a36' : '#4a6a2e');
-  const L = ['#2a6a2a', '#3a8a3a', '#5aaa48', '#8ac85a'];
-  for (let k = 0; k < 6; k++) {
-    const a = -Math.PI / 2 + (k - 2.5) * 0.55, len = 16 + (k % 3) * 3;
-    let x = 0, y = -16, ang = a;
-    for (let i = 0; i < len; i++) {
-      x += Math.cos(ang); y += Math.sin(ang); ang += (Math.cos(ang) > 0 ? 1 : -1) * 0.05;
-      const w = Math.round(4 * Math.sin((Math.PI * i) / len));
-      const nx = -Math.sin(ang), ny = Math.cos(ang);
-      for (let s = -w; s <= w; s++) {
-        const torn = hash(i + k * 40, v) < 0.12 && Math.abs(s) > 1;
-        if (!torn) p(x + nx * s, y + ny * s, 1, 1, L[s < 0 ? 2 : 1]);
-      }
-      p(x, y, 1, 1, L[3]);
-    }
-  }
-  return { img: c, ox: 30, oy: 52 };
-}
-
-function fern(v: number): Sprite {
-  const c = canvas(36, 22), p = pen(c, 18, 19);
-  const cols = ['#173f28', '#265e34', '#3a7a3e', '#5a9a48'];
-  for (let k = 0; k < 7; k++) frond(p, 0, 0, -Math.PI / 2 + (k - 3) * 0.48 + (hash(v, k) - 0.5) * 0.2, 10 + (k % 3) * 2, 9, cols, 3);
-  return { img: c, ox: 18, oy: 19 };
-}
-
-function liana(v: number): Sprite {
-  const c = canvas(80, 96), p = pen(c, 40, 92);
-  for (let y = -44; y <= 0; y++) p(-3, y, 6, 1, y % 5 ? '#3a3226' : '#2a241c');
-  blob(p, 0, -50, 26, 14, J[1], v);
-  blob(p, -4, -54, 21, 11, J[3], v + 5);
-  blob(p, -9, -58, 11, 6, J[4], v + 9);
-  // a curtain of vines down one side
-  for (let k = 0; k < 14; k++) {
-    const x = (v % 2 ? 4 : -24) + k * 1.6, len = 22 + Math.round(hash(k, v) * 24);
-    for (let y = 0; y < len; y++) p(x, -40 + y, 1, 1, y % 3 ? J[3] : J[5]);
-  }
-  return { img: c, ox: 40, oy: 92 };
-}
-
-function birch(v: number): Sprite {
-  const c = canvas(56, 76), p = pen(c, 28, 72);
-  const h = 40 + (v % 3) * 4;
-  for (let y = -h; y <= 0; y++) {
-    p(-1, y, 3, 1, '#e6e2d6');
-    p(1, y, 1, 1, '#b8b4a8');
-    if (hash(y, v) < 0.14) p(-1, y, 2, 1, '#2a2a2a');
-  }
-  const L = ['#3e6a28', '#5a8a34', '#7aaa42', '#a8cc5e'];
-  const cl: [number, number, number, number][] = [[0, -h - 2, 12, 9], [-9, -h + 8, 9, 7], [9, -h + 6, 9, 7], [0, -h + 14, 10, 6]];
-  cl.forEach(([x, y, a, b], i) => blob(p, x, y + 2, a, b, L[0], v * 7 + i, 2.4));
-  cl.forEach(([x, y, a, b], i) => blob(p, x - 1, y, a - 2, b - 2, L[1], v * 7 + i + 3, 2.4));
-  cl.forEach(([x, y, a, b], i) => blob(p, x - 3, y - 2, a * 0.45, b * 0.4, L[2], v * 7 + i + 6, 1.5));
-  for (let k = 0; k < 10; k++) p(-12 + hash(k, v) * 24, -h - 8 + hash(v, k) * 26, 1, 1, L[3]);
-  return { img: c, ox: 28, oy: 72 };
-}
-
-function willow(v: number): Sprite {
-  const c = canvas(80, 80), p = pen(c, 40, 76);
-  for (let y = -34; y <= 0; y++) p(-3, y, 6, 1, y % 4 ? '#5a4630' : '#4a3a28');
-  const L = ['#365e2e', '#4a7a3a', '#6a9a4a', '#8ab85a'];
-  blob(p, 0, -42, 26, 12, L[0], v);
-  blob(p, -2, -45, 22, 9, L[1], v + 1);
-  for (let k = 0; k < 34; k++) {
-    const x = -26 + k * 1.6, len = 14 + Math.round(hash(k, v) * 22);
-    for (let y = 0; y < len; y++) p(x, -40 + y, 1, 1, y % 5 === 0 ? L[3] : k % 3 ? L[1] : L[2]);
-  }
-  return { img: c, ox: 40, oy: 76 };
-}
-
-function shrub(v: number): Sprite {
-  const c = canvas(26, 20), p = pen(c, 13, 18);
-  const L = ['#1e4a2a', '#2e6a34', '#4a8a3c', '#74b04e'];
-  blob(p, 0, -6, 10, 6, L[0], v);
-  blob(p, -1, -7, 8, 5, L[1], v + 1);
-  blob(p, -3, -9, 4, 2, L[2], v + 2, 1);
-  if (v % 3 === 0) for (let k = 0; k < 6; k++) p(-7 + hash(k, v) * 14, -11 + hash(v, k) * 8, 1, 1, '#c8303a');
-  if (v % 3 === 1) for (let k = 0; k < 6; k++) p(-7 + hash(k, v) * 14, -11 + hash(v, k) * 8, 1, 1, '#f4f0e0');
-  return { img: c, ox: 13, oy: 18 };
-}
-
-function mushroom(v: number): Sprite {
-  const c = canvas(20, 14), p = pen(c, 10, 12);
-  const red = v % 2 === 0;
-  for (const [x, s] of [[-4, 1], [2, 0.8], [6, 0.6]] as const) {
-    p(x - 1, -4 * s, 2, 4 * s, '#e8dcc0');
-    p(x - 3 * s - 1, -5 * s - 2, 6 * s + 2, 3 * s, red ? '#c0402e' : '#9a6a3a');
-    p(x - 3 * s, -5 * s - 3, 6 * s, 1, red ? '#e0604a' : '#b8844a');
-    if (red) p(x - 1, -5 * s - 2, 1, 1, '#ffffff');
-  }
-  return { img: c, ox: 10, oy: 12 };
-}
-
-const NEW: Record<string, (v: number) => Sprite> = {
-  jbig: jungleGiant, palm, banana, fern, vine: liana, birch, willow, shrub, mushroom,
-};
+// the plants of the wild: play/wild.ts (round 9)
+const NEW: Record<string, (v: number) => Sprite> = WILD;
 /** Trunk box for walking into a plant (null: walk through). */
 export const TRUNK: Record<string, [number, number] | null> = {
   oak: [8, 5], maple: [8, 5], dark: [8, 5], fruit: [7, 4], pine: [7, 4], birch: [4, 3], willow: [7, 4],
@@ -281,7 +117,7 @@ const AWNING: Record<string, string> = {
   store: '#c8a040', bakery: '#e8a0a0', cafe: '#6a4a3a', florist: '#e88aa8', pets: '#6aa0d8', restaurant: '#3a6aa8', tackle: '#d8d0b0',
 };
 
-export type Built = { img: HTMLCanvasElement; ox: number; oy: number; kit?: KitSprite; foot: [number, number, number, number][]; top: number; dy?: number; town?: TownId };
+export type Built = { img: HTMLCanvasElement; ox: number; oy: number; kit?: KitSprite; foot: [number, number, number, number][]; top: number; dy?: number; town?: TownId; mark?: Mark };
 
 /** The first formal town buildings (round F): kind (or id) to design. */
 export const TOWN_OF: Record<string, TownId> = {
@@ -316,10 +152,30 @@ export const TOWN_DECOR: Record<TownId, [number, number, PropKind, number][]> = 
  * eight are drawn by the same painter. A town building's record gives the
  * centre of its plot; dy moves the front wall so its steps end at the
  * plot's front edge. */
-export function formal(b: Building): Built | null {
+/** What the kiln calls a building's painting; null: not a painted house. */
+export function artName(b: Building): string | null {
+  if (MARK_IDS.has(b.id)) return null;
+  if (ISLE[b.id]) return `isle-${b.id}`;
   const town = TOWN_OF[b.id] ?? TOWN_OF[b.kind];
-  const kit = b.id === 'F01' ? houseSprite('A', 2) : b.id === 'F02' ? greenhouseSprite() : b.id.startsWith('F') && farmSprite(b.id) ? farmSprite(b.id) : town ? townSprite(town) : null;
-  if (!kit) return null;
+  return b.id === 'F01' ? 'A2' : b.id === 'F02' ? 'greenhouse' : b.id.startsWith('F') && FARM_DESIGNS[b.id] ? `farm-${b.id}` : town ? `town-${town}` : null;
+}
+export function formal(b: Building): Built | null {
+  const m = markArt(b.id);
+  if (m) return { img: m.img, ox: m.ox, oy: m.oy, foot: m.foot, top: m.oy, dy: Math.round(b.d / 2), mark: m };
+  if (ISLE[b.id]) {
+    let k = volumeSprite(`isle-${b.id}`, ISLE[b.id], false, 0, false);
+    if (b.id === 'F10' || b.id === 'N05') {
+      const c = document.createElement('canvas'); c.width = k.img.width; c.height = k.img.height; c.getContext('2d')!.drawImage(k.img, 0, 0);
+      weather(c, k.ox, k.oy, b.id === 'F10' ? 3 : 4);
+      const w0 = k.winter; let cold: KitSprite | undefined;
+      k = { ...k, img: c, winter: w0 && (() => { if (!cold) { const w = w0(), d = document.createElement('canvas'); d.width = w.img.width; d.height = w.img.height; d.getContext('2d')!.drawImage(w.img, 0, 0); weather(d, w.ox, w.oy, b.id === 'F10' ? 3 : 4); cold = { ...w, img: d }; } return cold; }) };
+    }
+    return { img: k.img, ox: k.ox, oy: k.oy, kit: k, foot: k.foot, top: k.top, dy: b.kind === 'r14' ? 0 : Math.round(b.d / 2 - k.anchors.steps.y) };
+  }
+  const town = TOWN_OF[b.id] ?? TOWN_OF[b.kind];
+  const baseKit = b.id === 'F01' ? houseSprite('A', 2) : b.id === 'F02' ? greenhouseSprite() : b.id.startsWith('F') && farmSprite(b.id) ? farmSprite(b.id) : town ? townSprite(town) : null;
+  if (!baseKit) return null;
+  const kit = farmFinish(b.id,baseKit);
   const dy = town ? Math.round(b.d / 2 - kit.anchors.steps.y) : 0;
   return { img: kit.img, ox: kit.ox, oy: kit.oy, kit, foot: kit.foot, top: kit.top, dy, town };
 }
