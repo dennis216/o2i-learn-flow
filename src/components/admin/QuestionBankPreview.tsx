@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { lazy, useMemo, useRef, useState } from "react";
 import { FileSpreadsheet, Loader2 } from "lucide-react";
 import MarkdownWithMath from "@/components/MarkdownWithMath";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,6 +15,8 @@ import { QuestionBankManualEntry } from "./QuestionBankManualEntry";
 import { QuestionBankMetadataFields } from "./QuestionBankMetadataFields";
 import type { QuestionBankReferences } from "@/lib/questionBankImportPlan";
 import { FIELD_LABELS, applyQuestionFieldEdit, getQuestionEditChanges, revertQuestionEdits, type EditableQuestionField } from "@/lib/questionBankPreviewEdits";
+
+const UnitBankPreview = lazy(() => import("./UnitBankPreview"));
 
 export function QuestionBankPreview() {
   const requestId = useRef(0);
@@ -308,6 +310,7 @@ export function QuestionBankPreview() {
         })}
       </section>}
 
+      <UnitBankPreview />
       <QuestionBankLibrary refreshKey={libraryRefresh} />
 
       {report && <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 px-4 py-3 shadow-lg" aria-label="Draft save actions">
