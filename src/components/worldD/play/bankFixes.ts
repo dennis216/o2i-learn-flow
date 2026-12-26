@@ -1,5 +1,6 @@
-// Corrections to the site's question bank found by the round-9 check. They
-// apply to the sandbox's own copy only; the bank itself is not changed.
+// Corrections to the site's question bank found by the round-9 check, applied
+// to the game's own copy. The three errors in TEXT are also corrected in the
+// bank itself since 2026-12-26; the Chinese prompts in FIXES are not.
 import type { IslandCard } from '@/lib/islandBank';
 import { ALONE, STEPS } from './bankSteps.ts';
 import { STEPS_EN } from './bankStepsEn.ts';

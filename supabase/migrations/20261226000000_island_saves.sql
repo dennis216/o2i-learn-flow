@@ -1,5 +1,5 @@
 -- Infinity Island: one saved farm per account, and the record of the
--- problems answered in the game. (Not deployed; see docs/island/SITE_ZH.md.)
+-- problems answered in the game. See docs/island/SITE_ZH.md.
 --
 -- Both tables live in a schema of their own that the API does not expose.
 -- Students reach them only through the four functions below, which always
@@ -7,7 +7,6 @@
 -- courses, practice or Arena. The tables are outside `public` so that the
 -- account-deletion check, which reviews every public table pointing at an
 -- account, is not blocked by a game save: the rows go with the account.
-BEGIN;
 
 CREATE SCHEMA island;
 REVOKE ALL ON SCHEMA island FROM PUBLIC;
@@ -106,4 +105,4 @@ END $$;
 REVOKE ALL ON FUNCTION public.island_load(), public.island_save(jsonb, integer), public.island_answer(jsonb), public.island_record() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.island_load(), public.island_save(jsonb, integer), public.island_answer(jsonb), public.island_record() TO authenticated;
 
-COMMIT;
+NOTIFY pgrst, 'reload schema';

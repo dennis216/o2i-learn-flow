@@ -41,11 +41,13 @@
 
 ## 6. 部署顺序
 
-1. 在 Issue 里占迁移版本号 `20261226000000`（被占用就改文件名）。
-2. 预检：确认没有 `island` schema，也没有 `public.island_load / island_save / island_answer / island_record`。
-3. 由 Reeva 在单个事务里执行迁移。
-4. 只读验收：未登录调用被拒；测试账号读到 `null`。
-5. 再把前端合进 `test-work`，用测试账号试：存档、换设备、断网、删号。
+部署包和操作说明在 [`deploy/`](deploy/README_ZH.md)，迁移版本号 `20261226000000`（2026-12-26 查过，所有分支都没有重复）。
+
+1. 由能执行 SQL 的人在 Supabase SQL Editor 运行 `deploy/all_in_one.sql`，结果里要有 `"all_checks_pass": true`。
+2. 在测试站用测试账号试：存档、换设备、断网。
+3. 再把 `test-work` 合进 `main`。
+
+2026-12-26 为了先看效果，前端已经先合进 `test-work`，和"先部署数据库"的约定不同；没有部署时页面只用本机存档。
 
 回滚：前端回滚到上一个版本即可，本机存档还在。确定不要这些数据时才执行：
 
