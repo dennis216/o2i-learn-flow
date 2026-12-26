@@ -67,7 +67,7 @@ export const WHO: Record<string, Who> = {
   n14: w(49, 'hills', 'Claire', '克莱尔', 'f', 38, ['Mineralogist', '矿物学家'], { formal: ['Ms. Claire', '克莱尔女士'] }),
   n15: w(50, 'hills', 'Blazer', '布雷泽', 'm', 36, ['Runs the mountain lodge; climbing guide', '山屋主人兼登山向导']),
   // ---- the isles
-  n16: w(51, 'isles', 'Amelia', '阿米莉亚', 'f', 31, ['Looks after the turtles', '海龟保护员']),
+  n16: w(51, 'isles', 'Jolene', '乔琳', 'f', 31, ['Looks after the turtles', '海龟保护员']),
   n17: w(52, 'isles', 'Allen', '艾伦', 'm', 40, ['Runs a stall and a ferry on Star Sand', '小岛摊主，兼开摆渡船']),
   // ---- two of whom little is said
   n18: w(53, 'special', 'Audrey', '奥黛丽', 'f', 78, ['Founder of the academy; keeps the light on Mist Isle', '学院创办人，雾岛守灯人'], { formal: ['Professor Audrey', '奥黛丽教授'], warm: ['Grandma Audrey', '奥黛丽奶奶'] }),

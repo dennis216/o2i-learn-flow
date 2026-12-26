@@ -7,7 +7,7 @@ import { fill } from './names.ts';
 import { TIES } from './ties.ts';
 import { LIFE } from './town.ts';
 const ids = Object.keys(WHO), here = new URL('.', import.meta.url);
-const NAMES = 'Dennis Olivia Hannah Chloe Kai Noni Brian Barnett Danny Michelle Oscar Eleanor Henry Piero Emily Calista Alex Chandler Kelly Lucy Alice George Oneil Nora Monica Ruby Ben Maya Wolliamson Celine Mikel Kate Rose Stella Martin Lily - Nick Sophie Stevie Hazel David Joseph Coco Jackson Justin Iris Bruno Claire Blazer Amelia Allen Audrey Ezri'.split(' ').concat('Uncle Jiang');
+const NAMES = 'Dennis Olivia Hannah Chloe Kai Noni Brian Barnett Danny Michelle Oscar Eleanor Henry Piero Emily Calista Alex Chandler Kelly Lucy Alice George Oneil Nora Monica Ruby Ben Maya Wolliamson Celine Mikel Kate Rose Stella Martin Lily - Nick Sophie Stevie Hazel David Joseph Coco Jackson Justin Iris Bruno Claire Blazer Jolene Allen Audrey Ezri'.split(' ').concat('Uncle Jiang');
 test('fifty-three residents and the player, in the order of the original table, and one more who is a surprise', () => {
   assert.equal(ids.length, 54); assert.deepEqual(ids.filter((i) => WHO[i].egg), ['n22']); assert.equal(PLAYER_NO, 37);
   for (const id of ids) assert.equal(WHO[id].name[0], NAMES[WHO[id].no - 1], id);
