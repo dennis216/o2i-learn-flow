@@ -7,6 +7,11 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { plainQuotes } from './names.ts';
 import { soundSettings, setSound, cue, enableIslandSound } from '../../islandAudio';
 import { PETS } from '@/viewlab/art/pets';
+import { PET_NAME } from './petnames.ts';
+import { PetShot } from './PetShot.tsx';
+import { PUZZLES } from './Puzzles.tsx';
+import { SceneUi, PetPick } from './SceneUi.tsx';
+import { adopt, petCalled, playScene } from './scenes16.ts';
 import { drawPetSheet, petActs } from '../beastAtlas';
 import * as S from './sim.ts';
 import { fitView, view } from './view.ts';
@@ -14,10 +19,13 @@ import type { Game, Panel, Tab } from './game.ts';
 import { NAME } from './game.ts';
 import { ITEMS, RECIPES, type Cat } from './items.ts';
 import { iconUrl } from './icons.ts';
-import { PEOPLE, personOf, portraitUrl } from './people.ts';
+import { portraitUrl } from './people.ts';
+import { PeopleTab } from './PeopleUi.tsx';
+import { WHO, call } from './who.ts';
 import { sideList } from './favours.ts';
-import { Board, ChapterCard, SidePage, Opening, StoryLine, StoryNext, StoryPage, Voyage } from './StoryUi.tsx';
+import { Board, ChapterCard, SidePage, StoryLine, StoryNext, StoryPage } from './StoryUi.tsx';
 import { openSteps } from './story.ts';
+import { setMe } from './names.ts';
 import Decor, { FurniShop } from './Decor.tsx';
 import { skin } from './skin.ts';
 import { bind, canon, KEYS, keyName, keyOf, type KeyId } from './keys.ts';
@@ -33,9 +41,8 @@ const SKY: Record<S.Weather, [string, [string, string]]> = { sun: ['sun', ['Clea
 // one sitting, one page of problems: a new asking never shows the last one's card
 const sittings = new WeakMap<object, number>(); let sitting = 0;
 const quizNo = (a: object) => { if (!sittings.has(a)) sittings.set(a, ++sitting); return sittings.get(a); };
-const TABS: [Tab, string, [string, string], string][] = [['bag', 'bagicon', ['Bag', '背包'], 'B'], ['map', 'mapicon', ['Map', '地图'], 'M'], ['quests', 'scroll', ['Tasks', '任务'], 'Q'], ['craft', 'hammer', ['Craft', '制作'], 'C'], ['pets', 'paw', ['Pets & people', '伙伴'], 'P'], ['learn', 'book', ['Learning', '学习'], 'K'], ['settings', 'gear', ['Settings', '设置'], 'Esc']];
+const TABS: [Tab, string, [string, string], string][] = [['bag', 'bagicon', ['Bag', '背包'], 'B'], ['map', 'mapicon', ['Map', '地图'], 'M'], ['quests', 'scroll', ['Tasks', '任务'], 'Q'], ['craft', 'hammer', ['Craft', '制作'], 'C'], ['pets', 'paw', ['Pet', '伙伴'], 'P'], ['people', 'heart', ['Neighbors', '居民'], 'N'], ['learn', 'book', ['Learning', '学习'], 'K'], ['settings', 'gear', ['Settings', '设置'], 'Esc']];
 type P = { g: Game; t: (en: string, zh: string) => string };
-const PET_NAME: Record<string, [string, string]> = { golden: ['Golden retriever', '金毛'], shiba: ['Shiba', '柴犬'], corgi: ['Corgi', '柯基'], collie: ['Border collie', '边牧'], orangecat: ['Orange cat', '橘猫'], tuxedo: ['Tuxedo cat', '奶牛猫'], rabbit: ['Rabbit', '兔子'] };
 const two = (n: number) => String(n).padStart(2, '0');
 export const clockText = (m: number) => two(Math.floor(m / 60) % 24) + ':' + two(Math.floor((m % 60) / 10) * 10);
 const Ico = ({ id, s = 32 }: { id: string; s?: number }) => <img src={iconUrl(id)} width={s} height={s} alt="" draggable={false} style={{ width: s, height: s, flex: 'none' }} />;
@@ -57,6 +64,9 @@ function Hud({ g, t, prompt, place, where, touch }: P & { prompt: string; place:
   const s = g.s, sel = s.bag[s.sel], narrow = view.w < 760, coarse = matchMedia('(pointer: coarse)').matches, low = view.h < 520;
   const [open_, show] = useState(!low), [slim, setSlim] = useState(true), [peek, setPeek] = useState(false), inside = where === 'room' || where === 'beds', shown = inside ? peek : open_;
   const story = openSteps(s).length, open = S.openQuests(s).slice(0, story ? 1 : 2), field = (where === 'farm' || where === 'beds') && !!sel && (['hoe', 'can', 'scythe', 'basket', 'fert'].includes(sel.id) || (ITEMS[sel.id].cat === 'seed' && !sel.id.startsWith('sapling_')));
+  // the words beside the nine squares: a moment after coming to the field or changing it, then only the squares
+  const [area, setArea] = useState(true);
+  useEffect(() => { if (!field) return; setArea(true); const id = setTimeout(() => setArea(false), 3500); return () => clearTimeout(id); }, [field, g.cfg.wide]);
   const size = narrow ? Math.min(44, Math.floor((view.w - 24) / S.BAR)) : 48;
   return (
     <>
@@ -76,7 +86,7 @@ function Hud({ g, t, prompt, place, where, touch }: P & { prompt: string; place:
           </div>
         </div>}
         <div style={{ display: 'flex', gap: 4 }}>
-          {TABS.filter(([k]) => k !== 'craft' && k !== 'pets').map(([k, ic, l, key]) => (
+          {TABS.filter(([k]) => k !== 'craft' && k !== 'pets' && k !== 'people').map(([k, ic, l, key]) => (
             <button key={k} className="ii-dark" style={{ width: 44, height: 44, display: 'grid', placeItems: 'center' }} title={t(...l) + ' (' + key + ')'} aria-label={t(...l)} onClick={() => g.toggle(k)}><Ico id={ic} s={narrow ? 16 : 24} /></button>
           ))}
         </div>
@@ -102,7 +112,10 @@ function Hud({ g, t, prompt, place, where, touch }: P & { prompt: string; place:
         {prompt && <button className="ii-tag" style={{ padding: '0 8px', whiteSpace: 'nowrap', minHeight: 40 }} onClick={touch.act}><span style={{ background: '#5a3620', color: '#fff4cc', padding: '1px 7px', marginRight: 8 }}>{keyName(keyOf('act', g.cfg.keys), t)}</span>{prompt}</button>}
         {sel && !prompt && <div key={sel.id} className="ii-name" style={{ color: '#fff', textShadow: '2px 2px #2a1608,-1px 0 #2a1608,0 -1px #2a1608' }}>{t(...NAME(sel.id))}</div>}
         <div className="ii-dark" style={{ display: 'flex', gap: 2, padding: 0, pointerEvents: 'auto', position: 'relative' }}>
-          {field && <button className="ii-tag" style={{ position: 'absolute', right: -2, bottom: '100%', marginBottom: 8, padding: '0 8px', color: 'var(--ink)', whiteSpace: 'nowrap' }} title={t('Area covered by each use', '一次干多大一片')} onClick={() => { g.setCfg({ wide: !g.cfg.wide }); cue('tick'); }}>{g.cfg.wide ? t('3×3 tiles', '九格') : t('1 tile', '一格')}{!coarse && <span style={{ color: 'var(--ink)' }}> {keyName(keyOf('wide', g.cfg.keys), t)}</span>}</button>}
+          {field && <button className="ii-tag" style={{ position: 'absolute', [coarse ? 'left' : 'right']: -2, bottom: '100%', marginBottom: 8, padding: area ? '0 8px' : 0, minWidth: coarse ? 40 : 30, minHeight: coarse ? 40 : 30, display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'center', color: 'var(--ink)', whiteSpace: 'nowrap' }} aria-label={g.cfg.wide ? t('Tools cover 3×3 tiles', '工具一次管九格') : t('Tools cover one tile', '工具一次管一格')} title={t('Area covered by each use', '一次干多大一片')} onClick={() => { g.setCfg({ wide: !g.cfg.wide }); cue('tick'); }}>
+            <svg width="17" height="17" viewBox="0 0 17 17" shapeRendering="crispEdges" aria-hidden="true">{[0, 6, 12].flatMap((y) => [0, 6, 12].map((x) => <rect key={x + '-' + y} x={x} y={y} width="5" height="5" fill={g.cfg.wide || (x === 6 && y === 6) ? '#a5622a' : '#dcc08c'} />))}</svg>
+            {area && <span>{g.cfg.wide ? t('3×3 tiles', '九格') : t('1 tile', '一格')}{!coarse && ' ' + keyName(keyOf('wide', g.cfg.keys), t)}</span>}
+          </button>}
           {s.bag.slice(0, S.BAR).map((b, i) => (
             <div key={i} style={{ width: size, height: size, display: 'grid', placeItems: 'center' }}><div style={{ transform: size < 48 ? `scale(${size / 48})` : undefined }}>
               <Slot b={b} on={s.sel === i} k={coarse ? undefined : String(i + 1)} label={b ? t(...NAME(b.id)) : t('Empty', '空')} onDown={() => { s.sel = i; cue('pick'); g.touch(); }} />
@@ -228,7 +241,7 @@ function QuestTab({ g, t }: P) {
   const [id, pick] = useState<string>('story'), q = S.QUESTS.find((x) => x.id === id) ?? list[0], st = s.quests[q.id]!;
   return (
     <div className="ii-cols" style={{ display: 'flex', gap: 16 }}>
-      <div style={{ width: 260 }}><button className="ii-row" data-on={id === 'story'} onClick={() => { pick('story'); cue('tick'); }}><Ico id="star" s={24} /><span style={{ flex: 1 }}>{t('The story', '主线故事')}</span></button><button className="ii-row" data-on={id === 'board'} onClick={() => { pick('board'); cue('tick'); }}><Ico id="heart" s={24} /><span style={{ flex: 1 }}>{t('Neighbor requests', '镇上的委托')}</span></button>{sideList(s).map((d) => <button key={d.id} className="ii-row" data-on={id === 'side_' + d.id} onClick={() => { pick('side_' + d.id); cue('tick'); }}><Ico id={d.icon} s={24} /><span style={{ flex: 1 }}>{t(...d.title)}</span></button>)}{list.map((x) => { const e = s.quests[x.id]!; return <button key={x.id} className="ii-row" data-on={x.id === id} onClick={() => { pick(x.id); cue('tick'); }}><Ico id={e.claimed ? 'star' : 'scroll'} s={24} /><span style={{ flex: 1, opacity: e.claimed ? 0.6 : 1 }}>{t(x.en, x.zh)}</span><span style={{ color: e.done ? 'var(--grn)' : 'var(--ink2)' }}>{e.claimed ? t('Done', '已完成') : e.n + '/' + x.goal}</span></button>; })}</div>
+      <div style={{ width: view.h < 520 && view.w > 600 ? 184 : 260 }}><button className="ii-row" data-on={id === 'story'} onClick={() => { pick('story'); cue('tick'); }}><Ico id="star" s={24} /><span style={{ flex: 1 }}>{t('The story', '主线故事')}</span></button><button className="ii-row" data-on={id === 'board'} onClick={() => { pick('board'); cue('tick'); }}><Ico id="heart" s={24} /><span style={{ flex: 1 }}>{t('Neighbor requests', '镇上的委托')}</span></button>{sideList(s).map((d) => <button key={d.id} className="ii-row" data-on={id === 'side_' + d.id} onClick={() => { pick('side_' + d.id); cue('tick'); }}><Ico id={d.icon} s={24} /><span style={{ flex: 1 }}>{t(...d.title)}</span></button>)}{list.map((x) => { const e = s.quests[x.id]!; return <button key={x.id} className="ii-row" data-on={x.id === id} onClick={() => { pick(x.id); cue('tick'); }}><Ico id={e.claimed ? 'star' : 'scroll'} s={24} /><span style={{ flex: 1, opacity: e.claimed ? 0.6 : 1 }}>{t(x.en, x.zh)}</span><span style={{ color: e.done ? 'var(--grn)' : 'var(--ink2)' }}>{e.claimed ? t('Done', '已完成') : e.n + '/' + x.goal}</span></button>; })}</div>
       <div className="ii-tag" style={{ flex: 1, padding: 10, minWidth: 260 }}>{id === 'story' ? <StoryPage g={g} t={t} /> : id === 'board' ? <Board g={g} t={t} /> : id.startsWith('side_') ? <SidePage g={g} t={t} d={sideList(s).find((d) => 'side_' + d.id === id)!} /> : <>
         <h2>{t(q.en, q.zh)}</h2><p style={{ margin: '10px 0' }}>{keyed(t(q.de, q.dz), g, t)}</p>
         <div className="ii-bar"><i style={{ width: (st.n / q.goal) * 100 + '%' }} /></div><p style={{ margin: '4px 0 12px' }}>{st.n} / {q.goal}</p>
@@ -252,22 +265,15 @@ function CraftTab({ g, t }: P) {
     </div>
   );
 }
-function PetShot({ k, act, big }: { k: string; act: string; big?: boolean }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => { let on = true, f = 0; const go = () => { if (!on) return; const c = ref.current!, x = c.getContext('2d')!; x.clearRect(0, 0, 48, 40); const acts = petActs(k as never) as Record<string, number>, a = acts[act] ? act : 'idle'; try { drawPetSheet(x, k as never, a as never, 'right', f % acts[a], 24, 34); } catch { /* sheet still loading */ } f++; setTimeout(go, 180); }; go(); return () => { on = false; }; }, [k, act]);
-  return <canvas ref={ref} width={48} height={40} style={{ width: big ? 144 : 72, height: big ? 120 : 60, imageRendering: 'pixelated' }} />;
-}
 function PetTab({ g, t }: P) {
-  const [act, set] = useState('idle');
+  const [act, set] = useState('idle'), [called, call] = useState(g.s.petName ?? '');
   const acts: [string, [string, string]][] = [['idle', ['Stand', '站立']], ['walk', ['Walk', '走']], ['run', ['Run', '跑']], ['sit', ['Sit', '坐']], ['lie', ['Lie', '趴']], ['sleep', ['Sleep', '睡']], ['eat', ['Eat', '进食']], ['drink', ['Drink', '喝水']], ['stretch', ['Stretch', '伸懒腰']], ['happy', ['Pet', '抚摸']]];
   return (
     <div>
-      <div className="ii-cols" style={{ display: 'flex', gap: 18 }}>
-        <div style={{ textAlign: 'center' }}><PetShot k={g.s.pet} act={act} big /><h2>{t(...PET_NAME[g.s.pet])}</h2><div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, maxWidth: 290, margin: '8px auto 0', justifyContent: 'center' }}>{acts.map(([k, l]) => <button key={k} className="ii-tag" style={{ padding: '0 4px', background: act === k ? '#f8d868' : undefined }} onClick={() => set(k)}>{t(...l)}</button>)}</div></div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(88px,1fr))', flex: 1, gap: 6, alignContent: 'start' }}>{PETS.map((k) => <button key={k} className="ii-tag" style={{ display: 'grid', placeItems: 'center', background: g.s.pet === k ? '#f8d868' : undefined }} onClick={() => { g.s.pet = k; g.on.pet?.(k); cue('loot'); g.touch(); }}><PetShot k={k} act="idle" /><span>{t(...PET_NAME[k])}</span></button>)}</div>
-      </div>
-      <h3 style={{ margin: '14px 0 6px' }}>{t('People you have met', '认识的人')}</h3>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{PEOPLE.map((p) => { const f = g.s.friends[p.id]; return <div key={p.id} style={{ width: 82, textAlign: 'center', fontSize: 14, opacity: f ? 1 : 0.45 }}><img src={portraitUrl(p.id)} alt="" style={{ width: 48, height: 48, margin: '0 auto', filter: f ? undefined : 'brightness(.25)' }} />{f ? t(p.en, p.zh) : '？'}<div style={{ color: 'var(--red)', height: 18 }}>{f ? '♥'.repeat(Math.min(5, Math.floor(f.pts / 40))) || '·' : ''}</div></div>; })}</div>
+      {!g.s.tale.pet ? <div style={{ display: 'grid', justifyItems: 'center', gap: 8 }}><p style={{ margin: 0 }}>{t('Somebody small has been sitting on your step every evening. Will you let it in?', '每天傍晚，都有个小家伙蹲在你家台阶上。要不要让它进来？')}</p><PetPick t={t} low={view.h < 520} value={g.s.pet} done={(k, v) => { adopt(g, k, v); cue('loot'); }} /></div> : <div className="ii-cols" style={{ display: 'flex', gap: 18 }}>
+        <div style={{ textAlign: 'center' }}><PetShot k={g.s.pet} act={act} big /><h2>{t(...petCalled(g.s))}</h2><input className="ii-in" maxLength={12} value={called} placeholder={t('Give it a name', '给它起个名字')} aria-label={t('Pet’s name', '宠物的名字')} onChange={(e) => { call(e.target.value); g.s.petName = e.target.value.replace(/[{}<>]/g, '').trim() || undefined; g.touch(); }} style={{ width: 170, textAlign: 'center', height: 40, marginTop: 4 }} /><div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, maxWidth: 290, margin: '8px auto 0', justifyContent: 'center' }}>{acts.map(([k, l]) => <button key={k} className="ii-tag" aria-pressed={act === k} style={{ padding: '0 4px' }} onClick={() => set(k)}>{t(...l)}</button>)}</div></div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(88px,1fr))', flex: 1, gap: 6, alignContent: 'start' }}>{PETS.map((k) => <button key={k} className="ii-tag" aria-pressed={g.s.pet === k} style={{ display: 'grid', placeItems: 'center' }} onClick={() => { g.s.pet = k; g.on.pet?.(k); cue('loot'); g.touch(); }}><PetShot k={k} act="idle" /><span>{t(...PET_NAME[k])}</span></button>)}</div>
+      </div>}
     </div>
   );
 }
@@ -350,19 +356,19 @@ function Book({ g, t, tab, narrow }: P & { tab: Tab; narrow: boolean }) {
       <div style={{ display: 'flex', paddingLeft: 14, alignItems: 'flex-end' }} role="tablist">{TABS.map(([k, ic, l]) => <button key={k} role="tab" aria-selected={k === tab} className="ii-tab" data-on={k === tab} title={t(...l)} aria-label={t(...l)} onClick={() => { cue('page'); g.open({ k: 'book', tab: k }); }}><Ico id={ic} s={28} /></button>)}</div>
       <div className="ii-wood ii-pop" key={tab} style={{ padding: 12, width: narrow ? '100%' : tab === 'map' ? 1040 : 880, maxWidth: '100%', minHeight: narrow || view.h < 600 ? 0 : 480 }}>
         <Head t={t} title={t(...T[2])} close={() => g.open(null)} />
-        {tab === 'bag' ? <BagTab g={g} t={t} narrow={narrow} /> : tab === 'map' ? <WorldMap g={g} t={t} /> : tab === 'quests' ? <QuestTab g={g} t={t} /> : tab === 'craft' ? <CraftTab g={g} t={t} /> : tab === 'pets' ? <PetTab g={g} t={t} /> : tab === 'learn' ? <LearnTab g={g} t={t} /> : <SetTab g={g} t={t} />}
+        {tab === 'bag' ? <BagTab g={g} t={t} narrow={narrow} /> : tab === 'map' ? <WorldMap g={g} t={t} /> : tab === 'quests' ? <QuestTab g={g} t={t} /> : tab === 'craft' ? <CraftTab g={g} t={t} /> : tab === 'pets' ? <PetTab g={g} t={t} /> : tab === 'people' ? <PeopleTab g={g} t={t} narrow={narrow} /> : tab === 'learn' ? <LearnTab g={g} t={t} /> : <SetTab g={g} t={t} />}
       </div>
     </div>
   );
 }
 const Head = ({ title, close, t, children }: { title: string; close: () => void; t: P['t']; children?: ReactNode }) => (
-  <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}><h2 style={{ flex: 1 }}>{title}</h2>{children}<button className="ii-btn" data-quiet="true" aria-label={t('Close', '关闭')} onClick={close} style={{ minWidth: 44, padding: '2px 6px' }}>✕</button></div>
+  <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: view.h < 520 ? 2 : 12 }}><h2 style={{ flex: 1 }}>{title}</h2>{children}<button className="ii-btn" data-quiet="true" aria-label={t('Close', '关闭')} onClick={close} style={{ minWidth: 44, padding: '2px 6px' }}>✕</button></div>
 );
 
 // ------------------------------------------------------------------ shops
 function Shop({ g, t, p, narrow }: P & { p: Extract<Panel, { k: 'shop' }>; narrow: boolean }) {
   const s = g.s, [mode, setMode] = useState<'buy' | 'sell'>('buy'), [id, pick] = useState<string>(p.kind === 'star' ? '0' : p.kind === 'smith' ? 'copperbar' : p.stock.find((x) => ITEMS[x].buy) ?? p.stock[0]), [n, setN] = useState(1), [slot, setSlot] = useState(-1);
-  const who = personOf(p.who);
+  const who = { name: call(p.who, 'me'), role: WHO[p.who].job };
   const bar = p.kind === 'smith' ? [['copperbar', 'copper'], ['ironbar', 'iron']] : [];
   const buyable = mode === 'buy' && p.kind !== 'star';
   const wrongSeason = id.startsWith('seed_') && !S.inSeason(id, s.day);
@@ -377,7 +383,7 @@ function Shop({ g, t, p, narrow }: P & { p: Extract<Panel, { k: 'shop' }>; narro
               : <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,48px)', gap: 4 }}>{s.bag.map((b, i) => <Slot key={i} b={b} on={slot === i} dim={!!b && (!ITEMS[b.id].sell || ITEMS[b.id].cat === 'tool')} label={b ? t(...NAME(b.id)) : t('Empty', '空')} onDown={() => { setSlot(b ? i : -1); setN(1); }} />)}</div>}
         </div>
         <div style={{ width: narrow ? '100%' : 300 }}>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 8 }}><img src={portraitUrl(p.who, 1)} alt="" style={{ width: 72, height: 72 }} /><div>{t(who.en, who.zh)}<br /><span style={{ color: 'var(--ink2)' }}>{t(...who.role)}</span></div></div>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 8 }}><img src={portraitUrl(p.who, 1)} alt="" style={{ width: 72, height: 72 }} /><div>{t(...who.name)}<br /><span style={{ color: 'var(--ink2)' }}>{t(...who.role)}</span></div></div>
           {p.kind === 'star' ? <Card id={S.PRIZES[+id].id} t={t}><Btn disabled={s.learn.stars < S.PRIZES[+id].stars} onClick={() => { if (g.tell(S.redeem(s, +id))) cue('coin'); }}>{t('Exchange', '兑换')}</Btn></Card>
             : buyable ? <Card id={id} t={t}>
               {wrongSeason && <span style={{ color: 'var(--red)', width: '100%' }}>{t('Out of season outdoors, but fine in the greenhouse.', '这个季节只能种在温室里。')}</span>}
@@ -407,7 +413,7 @@ function Bin({ g, t, narrow }: P & { narrow: boolean }) {
 
 // ----------------------------------------------------------- conversation
 function TalkBox({ g, t, p }: P & { p: Extract<Panel, { k: 'talk' }> }) {
-  const says = p.talk.by?.[p.i] ?? p.talk.who, seen = p.talk.by ? !says : false, who = personOf(says), line = t(...p.talk.lines[p.i]), last = p.i === p.talk.lines.length - 1;
+  const says = p.talk.by?.[p.i] ?? p.talk.who, seen = p.talk.by ? !says : false, who = call(says, 'me'), line = t(...p.talk.lines[p.i]), last = p.i === p.talk.lines.length - 1;
   const [n, setN] = useState(0);
   useEffect(() => { setN(0); const h = setInterval(() => setN((v) => { if (v >= line.length) { clearInterval(h); return v; } if (v % 3 === 0) cue('tick'); return v + 1; }), 28); return () => clearInterval(h); }, [line]);
   const next = () => { if (n < line.length) setN(line.length); else if (!last) g.open({ ...p, i: p.i + 1 }); else if (!p.talk.then?.length) g.open(null); };
@@ -415,8 +421,9 @@ function TalkBox({ g, t, p }: P & { p: Extract<Panel, { k: 'talk' }> }) {
   return (
     <div style={{ position: 'absolute', left: 0, right: 0, bottom: 12, display: 'grid', placeItems: 'center', pointerEvents: 'none', padding: '0 10px' }}>
       <div className="ii-wood ii-pop" style={{ width: 'min(820px,100%)', padding: 10, display: 'flex', gap: 14, cursor: 'pointer' }} onClick={next}>
-        <div style={{ textAlign: 'center', flex: 'none' }}>{(p.talk.note && !says) || seen ? <div style={{ width: view.w < 600 ? 72 : 120, height: view.w < 600 ? 72 : 120, outline: '4px solid #64381c', background: '#f3deb0', display: 'grid', placeItems: 'center' }}><Ico id={p.talk.note?.icon ?? 'scroll'} s={view.w < 600 ? 48 : 80} /></div> : <img src={portraitUrl(says, p.i % 2)} alt="" style={{ width: view.w < 600 ? 72 : 120, height: view.w < 600 ? 72 : 120, outline: '4px solid #64381c' }} />}<div style={{ marginTop: 8, maxWidth: view.w < 600 ? 72 : 120 }}>{(p.talk.note && !says) || seen ? (p.talk.note ? t(...p.talk.note.title) : '') : t(who.en, who.zh)}</div></div>
+        <div style={{ textAlign: 'center', flex: 'none' }}>{(p.talk.note && !says) || seen ? <div style={{ width: view.w < 600 ? 72 : 120, height: view.w < 600 ? 72 : 120, outline: '4px solid #64381c', background: '#f3deb0', display: 'grid', placeItems: 'center' }}><Ico id={p.talk.note?.icon ?? 'scroll'} s={view.w < 600 ? 48 : 80} /></div> : <img src={portraitUrl(says, p.i % 2)} alt="" style={{ width: view.w < 600 ? 72 : 120, height: view.w < 600 ? 72 : 120, outline: '4px solid #64381c' }} />}<div style={{ marginTop: 8, maxWidth: view.w < 600 ? 72 : 120 }}>{(p.talk.note && !says) || seen ? (p.talk.note ? t(...p.talk.note.title) : '') : t(...who)}</div></div>
         <div style={{ flex: 1, minHeight: 120, display: 'flex', flexDirection: 'column' }}>
+          {p.i === 0 && p.talk.hi && <p style={{ margin: '0 0 4px', fontSize: 15, lineHeight: 1.35, color: '#7a4a1c' }}>{g.s.me ?? t('You', '你')}{t(': ', '：')}{t(...p.talk.hi)}</p>}
           <p style={{ margin: 0, fontSize: 19, flex: 1 }}>{line.slice(0, n)}</p>
           {n >= line.length && (last && p.talk.then?.length ? <div style={{ display: 'grid', gap: 4 }}>{p.talk.then.map((o, i) => <button key={i} className="ii-row" onClick={(e) => { e.stopPropagation(); cue('pick'); o.run(); }}><span style={{ color: '#8c4a1c' }}>{i + 1}</span>{t(...o.label)}</button>)}</div> : <span style={{ alignSelf: 'flex-end', color: 'var(--ink2)' }}>{last ? t('E close', 'E 结束') : t('E next', 'E 继续')} ▾</span>)}
         </div>
@@ -437,6 +444,14 @@ function Night({ g, t, p }: P & { p: Extract<Panel, { k: 'night' }> }) {
     </div>
   );
 }
+/** The two things only the player can decide, for whoever went past the opening. */
+function Setup({ g, t }: P) {
+  const [step, set] = useState(g.s.tale.named ? 1 : 0), [name, type] = useState(g.s.me ?? '');
+  const named = () => { g.s.me = name.replace(/[{}<>]/g, '').trim().slice(0, 12) || undefined; g.s.tale.named = 1; setMe(g.s.me); if (g.s.tale.pet || g.s.tale.petlater) end(); else set(1); };
+  const end = () => { g.open(null); const x = openSteps(g.s)[0]; if (x) g.say(x.goal, { icon: 'scroll' }); };
+  return <div className="ii-veil">{step === 0 ? <div className="ii-wood ii-pop" style={{ padding: 18, textAlign: 'center', width: 'min(460px,100%)' }}><h2>{t('A letter with an ∞ brought you here', '一封画着 ∞ 的信，把你带到了这里')}</h2><p style={{ margin: '8px 0 12px' }}>{t('You came by ferry this morning, and the old farmhouse is yours now. What should people call you?', '你今早坐渡船上了岛，这间老农舍从此归你了。大家该怎么称呼你？')}</p><input className="ii-in" maxLength={12} value={name} placeholder={t('Your name', '你的名字')} aria-label={t('Your name', '你的名字')} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.nativeEvent.isComposing) named(); }} style={{ fontSize: 22, width: 'min(300px,100%)', textAlign: 'center', height: 50 }} /><div style={{ marginTop: 14 }}><Btn onClick={named}>{t('Next', '下一步')}</Btn></div></div>
+    : <div style={{ display: 'grid', justifyItems: 'center', gap: 8 }}><PetPick t={t} low={view.h < 520} value={g.s.pet} done={(k, v) => { adopt(g, k, v); end(); }} /><Btn quiet onClick={() => { g.s.tale.petlater ??= g.s.day; end(); }}>{t('No pet for now', '先不养宠物')}</Btn></div>}</div>;
+}
 /** Dawn over the sea, and how far along the painting of the island is. */
 function Loading({ t }: { t: P['t'] }) {
   const [k, set] = useState(0);
@@ -452,7 +467,7 @@ function Loading({ t }: { t: P['t'] }) {
 }
 function Title({ g, t, ready }: P & { ready: boolean }) {
   const [sure, ask] = useState(false);
-  const go = (fresh = false) => { enableIslandSound(); cue('morning'); g.open(fresh ? { k: 'opening' } : null); };
+  const go = (fresh = false) => { enableIslandSound(); cue('morning'); if (fresh || (!g.s.tale.opened && !g.s.tale.on)) playScene(g, 'opening'); else g.open(null); };
   return (
     <div style={{ position: 'absolute', inset: 0, pointerEvents: 'auto', background: 'linear-gradient(rgba(20,30,50,.25),rgba(20,30,50,.05) 40%,rgba(20,12,8,.6))', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'space-between', padding: `${Math.max(16, view.h * 0.05)}px 12px ${view.h * 0.04}px` }}>
       <div style={{ textAlign: 'center' }}>
@@ -485,7 +500,7 @@ export default function Ui({ g, ready, prompt, place, where, touch }: { g: Game;
     const f = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !ready || (e.target as HTMLElement)?.tagName === 'INPUT') return;
       const c = canon(e.key, g.cfg.keys), q = g.panel;
-      if (q && ['title', 'opening', 'chapter', 'quiz', 'night', 'talk'].includes(q.k)) { if (c === 'escape' && q.k === 'talk') shut(); return; }
+      if (q && ['title', 'scene', 'setup', 'chapter', 'quiz', 'night', 'talk', 'puzzle'].includes(q.k)) { if (c === 'escape' && (q.k === 'talk' || q.k === 'puzzle')) shut(); return; }
       const tab = TABS.find((x) => x[3].toLowerCase() === c);
       if (tab && (!q || q.k === 'book')) { e.preventDefault(); g.toggle(tab[0]); }
       else if (c === 'escape' || (q && q.k !== 'book' && c === 'e')) { e.preventDefault(); if (q) shut(); else g.toggle('settings' as never); }
@@ -500,14 +515,15 @@ export default function Ui({ g, ready, prompt, place, where, touch }: { g: Game;
     <div className={'ii' + (narrow ? ' ii-narrow' : '') + (g.cfg.calm ? ' ii-calm' : '')} style={{ zoom: k } as never}>
       <style>{css}</style>
       {!p && ready && <Feats g={g} t={t} />}
-      {!p && ready && !g.voyage && <Hud g={g} t={t} prompt={prompt} place={place} where={where} touch={touch} />}
+      {!p && ready && <Hud g={g} t={t} prompt={prompt} place={place} where={where} touch={touch} />}
       {p?.k === 'title' && <Title g={g} t={t} ready={ready} />}
       {p?.k === 'decor' && <div className="ii-veil" style={{ padding: 10 }}><Decor g={g} t={t} /></div>}
       {p?.k === 'board' && box(<Board g={g} t={t} close={shut} />)}
       {p?.k === 'furni' && box(<FurniShop g={g} t={t} close={shut} />)}
-      {p?.k === 'opening' && <Opening g={g} t={t} />}
+      {p?.k === 'scene' && g.stage && <SceneUi g={g} t={t} prompt={prompt} act={touch.act} />}
+      {p?.k === 'puzzle' && (() => { const Z = PUZZLES[p.id]; return <div className="ii-veil"><Z t={t} calm={!!g.cfg.calm} close={() => g.open(null)} done={p.done} /></div>; })()}
+      {p?.k === 'setup' && <Setup g={g} t={t} />}
       {p?.k === 'chapter' && box(<ChapterCard g={g} t={t} done={p.done} n={p.n} />, false)}
-      {!p && g.voyage && <Voyage g={g} t={t} />}
       {p?.k === 'book' && box(<Book g={g} t={t} tab={p.tab} narrow={narrow} />)}
       {p?.k === 'chest' && box(<div className="ii-wood ii-pop" style={{ padding: 12 }}><Head t={t} title={t('Chest', '储物箱')} close={shut} /><Grids g={g} t={t} narrow={narrow} boxes={[{ bag: g.s.placed[p.at]?.box ?? [], title: t('In the chest', '箱子里') }, { bag: g.s.bag, title: t('Bag', '背包'), hot: true }]}>{(c, clear) => { const box = g.s.placed[p.at]?.box ?? [], put = (from: (S.Stack | null)[], i: number) => { const q = from[i]!; const left = S.give(from === box ? g.s.bag : box, q.id, q.n); if (left) { q.n = left; full(g); } else from[i] = null; }; const crops = () => g.s.bag.map((q, i) => (q && ['crop', 'fruit', 'goods', 'fish', 'ore', 'material'].includes(ITEMS[q.id].cat) ? i : -1)).filter((i) => i >= 0); return c ? <Card id={c.bag[c.i]!.id} t={t}><Btn onClick={() => { put(c.bag, c.i); clear(); cue('pick'); g.touch(); }}>{c.bag === box ? t('Take it out', '拿回背包') : t('Put it in', '放进箱子')}</Btn></Card> : <><p style={{ color: 'var(--ink2)', marginBottom: 10 }}>{t('Tap an item, then tap the slot you want it in.', '点一样东西，再点要放的格子。')}</p><Btn quiet disabled={!crops().length} onClick={() => { for (const i of crops()) put(g.s.bag, i); cue('loot'); g.touch(); }}>{t('Put in the harvest', '收成全放进去')}</Btn></>; }}</Grids></div>)}
       {p?.k === 'bin' && box(<Bin g={g} t={t} narrow={narrow} />)}

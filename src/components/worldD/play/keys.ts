@@ -1,10 +1,10 @@
 // The keys a player may choose. The game itself always speaks in the usual
 // ones: whatever is pressed is turned into the usual key for that action.
-export type KeyId = 'up' | 'down' | 'left' | 'right' | 'run' | 'use' | 'act' | 'wide' | 'bag' | 'map' | 'quests' | 'craft' | 'pets' | 'learn';
+export type KeyId = 'up' | 'down' | 'left' | 'right' | 'run' | 'use' | 'act' | 'wide' | 'bag' | 'map' | 'quests' | 'craft' | 'pets' | 'people' | 'learn';
 export const KEYS: [KeyId, string, [string, string]][] = [
   ['up', 'w', ['Walk up', '向上走']], ['down', 's', ['Walk down', '向下走']], ['left', 'a', ['Walk left', '向左走']], ['right', 'd', ['Walk right', '向右走']],
   ['run', 'shift', ['Run', '跑']], ['use', ' ', ['Use the tool', '使用工具']], ['act', 'e', ['Talk, open, enter', '说话、打开、进门']], ['wide', 'r', ['One tile or nine', '工具范围：一格或九格']],
-  ['bag', 'b', ['Bag', '背包']], ['map', 'm', ['Map', '地图']], ['quests', 'q', ['Tasks', '任务']], ['craft', 'c', ['Craft', '制作']], ['pets', 'p', ['Pets & people', '伙伴']], ['learn', 'k', ['Learning', '学习']],
+  ['bag', 'b', ['Bag', '背包']], ['map', 'm', ['Map', '地图']], ['quests', 'q', ['Tasks', '任务']], ['craft', 'c', ['Craft', '制作']], ['pets', 'p', ['Pet', '伙伴']], ['people', 'n', ['Neighbors', '居民']], ['learn', 'k', ['Learning', '学习']],
 ];
 export type KeyMap = Partial<Record<KeyId, string>>;
 export const keyOf = (id: KeyId, m: KeyMap | undefined) => m?.[id] ?? KEYS.find((k) => k[0] === id)![1];

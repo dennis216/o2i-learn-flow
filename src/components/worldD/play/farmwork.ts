@@ -22,7 +22,8 @@ export type Drawn = { y: number; draw: (g: CanvasRenderingContext2D) => void; bo
 export type Fx = {
   burst: (x: number, y: number, n: number, col: string[], up?: number, spread?: number) => void;
   fly: (id: string, x: number, y: number, delay?: number) => void;
-  drip: (x: number, y: number) => void;
+  /** something thrown: from (x0, y0) at height z0 to the ground at (x1, y1) in `t` seconds */
+  toss: (x0: number, y0: number, z0: number, x1: number, y1: number, t: number, col: string) => void;
   water: (x: number, y: number) => boolean;
   free: (tx: number, ty: number) => boolean;
   solid: (b: { x0: number; y0: number; x1: number; y1: number }, on: boolean) => void;
@@ -47,6 +48,17 @@ export class FarmWork {
   /** the ground under the player now: the farm, a greenhouse bed, or none */
   here: Ground | null = null;
   private walls: { x0: number; y0: number; x1: number; y1: number }[] = [];
+  /** Where the hand is as it works, in the ground's own pixels: [x, y, height]. */
+  hand: [number, number, number] = [0, 0, 12];
+  /** The state of a tile changes at once; what is seen of it follows, tile
+   * by tile outward from where the tool struck. */
+  private lag = 0; private struck: [number, number] | null = null;
+  private due: { t: number; f: () => void }[] = [];
+  private after(t: number, f: () => void) { if (t <= 0) f(); else this.due.push({ t, f }); }
+  /** plants just taken: the picture stays a moment, shaken, while the hand takes the crop */
+  private taken = new Map<string, { t: number; at: number; crop: Crop; stage: number; v: number; jx: number }>();
+  private showAt = new Map<string, number>();
+  private now = 0;
   shaken = new Map<string, number>();
   brushed = new Map<string, number>();
   constructor(public g: Game, soil: Soil, public fx: Fx) {
@@ -59,7 +71,7 @@ export class FarmWork {
   start() {
     const s = this.g.s;
     if (!s.trees.length) s.trees = ORCHARD.map(([x, y, kind], i) => ({ x, y, kind, age: 30, fruit: [3, 1, 3, 2, 0, 3, 1, 2, 3, 0][i] }));
-    if (s.day === 1 && !Object.keys(s.debris).length && !Object.keys(s.tiles).length) { S.starter(s, 185, 168); this.litter(16, 7); }
+    if (s.day === 1 && !Object.keys(s.debris).length && !Object.keys(s.tiles).length) { S.starter(s, 184, 167); this.litter(16, 7); }
   }
   litter(n: number, seed: number) {
     const s = this.g.s, R = S.rng(seed), so = this.out.soil;
@@ -111,7 +123,13 @@ export class FarmWork {
     const st = t.st === 'wet' ? 'wet' : t.st === 'harvested' ? 'harvested' : t.crop && t.stage === 0 ? 'sown' : t.st === 'dry' || (t.crop && t.st === 'tilled') ? 'dry' : 'tilled';
     return { st, stage: 0, g: 0, dry: 1e9, seed: t.seed, still: true, sprinkler: false, wetT: st === 'wet' ? wetT : undefined };
   }
-  redo(gr: Ground, k: string, wetT = 1) { const [x, y] = S.un(k), t = gr.f[k]; gr.soil.set(x, y, t ? this.look(t, wetT) : null); }
+  redo(gr: Ground, k: string, dur = 0) {
+    const [x, y] = S.un(k), t = gr.f[k];
+    if (!t || !dur) { gr.soil.set(x, y, t ? this.look(t) : null); return; }
+    // from the point struck, or from the side of the tile that lies nearest to it
+    const X = x * TILE, Y = y * TILE, [ax, ay] = this.struck ?? [X + 8, Y + 8], cl = (v: number, a: number) => Math.min(a + 15, Math.max(a, v));
+    gr.soil.spread(x, y, this.look(t), this.lag, dur, cl(ax, X), cl(ay, Y));
+  }
 
   treeAt(x: number, y: number, r = 20) { let b: S.Tree | null = null, d = r; for (const t of this.g.s.trees) { const l = Math.hypot(t.x - x, (t.y - 4 - y) * 1.1); if (l < d) { d = l; b = t; } } return b; }
   shakeTree(t: S.Tree) { this.shaken.set(t.x + ',' + t.y, 0.55); this.fx.burst(t.x, t.y - 34, 7, ['#74bd48', '#46943a', '#b2e070'], 0.4, 2.4); }
@@ -123,14 +141,19 @@ export class FarmWork {
   }
   /** Take what is ripe here into the bag. */
   reap(gr: Ground, k: string): Did {
-    const t = gr.f[k], crop = t?.crop, [x, y] = S.un(k), d = S.harvest(this.g.s, gr.f, k);
-    if (d.ok) { this.fx.fly(crop!, x * TILE + 8, y * TILE + 8, 0.25); this.fx.burst(x * TILE + 8, y * TILE + 10, 7, ['#74bd48', '#805430', '#fff2a4'], 0.9, 0.8); this.redo(gr, k); }
+    const t = gr.f[k], crop = t?.crop, stage = t?.stage ?? 5, sd = t?.seed ?? 0.5, [x, y] = S.un(k), d = S.harvest(this.g.s, gr.f, k), at = this.lag;
+    if (d.ok) {
+      this.taken.set(k, { t: at + 0.2, at, crop: crop!, stage, v: Math.floor(sd * 7.99) % 4, jx: Math.round((sd - 0.5) * 2) });
+      this.after(at + 0.2, () => { this.fx.fly(crop!, x * TILE + 8, y * TILE + 8, 0.16); this.fx.burst(x * TILE + 8, y * TILE + 10, 6, ['#74bd48', '#805430', '#a67c48'], 0.8, 0.8); });
+      this.lag += 0.12; this.redo(gr, k, 0.16); this.lag = at;
+    }
     return d;
   }
   /** Everything ripe within a step of this tile. */
   reapAll(gr: Ground, tx: number, ty: number): Did {
     let any = false, last: Did = { ok: false, why: ['Nothing ripe here', '这里没有成熟的作物'] };
-    for (const [i, j] of AROUND) { const q = S.tk(tx + i, ty + j); if (!S.ripe(gr.f[q])) continue; const d = this.reap(gr, q); if (!d.ok) { last = d; break; } any = true; this.g.got(d.got); }
+    let n = 0;
+    for (const [i, j] of AROUND) { const q = S.tk(tx + i, ty + j); if (!S.ripe(gr.f[q])) continue; this.lag = n++ ? Math.hypot(i, j) * 0.085 + hash(tx + i, ty + j) * 0.05 : 0; const d = this.reap(gr, q); this.lag = 0; if (!d.ok) { last = d; break; } any = true; this.g.got(d.got); }
     return any ? { ok: true } : last;
   }
   /** What the thing in hand would do round tile (tx, ty): nine tiles at a
@@ -142,7 +165,10 @@ export class FarmWork {
     if (!list.length) return p;
     return { kind: list[0][2]!.kind, ok: true, wide: list.map((q) => [q[0], q[1]]), run: () => {
       let end: Did | void;
-      for (const q of list) { const d = q[2]!.run(); if (d && !d.ok) { end = d; break; } if (d) this.g.got(d.got); }
+      // the middle first, then its neighbours, then the corners, each a little after the last
+      this.struck = [tx * TILE + 8, ty * TILE + 9];
+      list.forEach((q, n) => { if (end) return; const d2 = Math.hypot(q[0] - tx, q[1] - ty); this.lag = n ? d2 * 0.085 + hash(q[0], q[1]) * 0.05 : 0; const d = q[2]!.run(); if (d && !d.ok) end = d; else if (d) this.g.got(d.got); });
+      this.lag = 0; this.struck = null;
       return end;
     } };
   }
@@ -155,8 +181,8 @@ export class FarmWork {
     if (!gr) return null;
     const t = gr.f[k], deb = gr.indoors ? undefined : s.debris[k], open = gr.indoors ? gr.soil.tillable(tx, ty) : this.lawn(tx, ty);
     const tree = gr.indoors ? null : this.treeAt(x, y, 14);
-    const done = (d: Did, wetT = 1) => { if (d.ok) this.redo(gr, k, wetT); return d; };
-    const dirt = ['#744f2c', '#523520', '#9c7344', '#5b9f35'];
+    const done = (d: Did, dur = 0) => { if (d.ok) this.redo(gr, k, dur); return d; };
+    const dirt = ['#76502c', '#4e311c', '#a67c48', '#5f9c44'], first = () => this.lag <= 0;
     if (deb && (id === 'hoe' || id === 'scythe' || id === 'axe' || id === 'pick')) {
       const need = S.DEBRIS_TOOL[deb], right = need === id || (id === 'hoe' && deb === 'weed');
       return { kind: id, ok: right, run: () => {
@@ -170,12 +196,22 @@ export class FarmWork {
       if (s.placed[k]?.k === 'stonepath') return { kind: 'hoe', ok: true, run: () => { delete s.placed[k]; S.give(s.bag, 'stonepath'); toolSound('clink'); } };
       const ok = t ? t.st === 'harvested' && !t.crop : open && !s.placed[k];
       if (!ok && !t && !open) return { kind: 'hoe', ok: false, run: () => { toolSound('dig'); fx.burst(x, y + 3, 4, ['#9c7344', '#744f2c'], 0.6); } };
-      return { kind: 'hoe', ok, run: () => { const d = done(S.till(s, gr.f, k)); if (d.ok) { toolSound('dig'); fx.burst(x, y + 3, 13, dirt); } return d; } };
+      return { kind: 'hoe', ok, run: () => {
+        const d = done(S.till(s, gr.f, k), 0.17);
+        // clods and torn grass jump where the blade goes in
+        if (d.ok) { if (first()) toolSound('dig'); this.after(this.lag + (first() ? 0 : 0.03), () => { fx.burst(x, y + 3, first() ? 9 : 5, dirt, 0.9, 0.9); }); if (first()) fx.burst(x, y + 5, 7, ['#8c6437', '#76502c', '#5f9c44'], 1.5, 1.5); }
+        return d;
+      } };
     }
     if (id === 'can') return { kind: 'can', ok: !!t && t.st !== 'wet', run: () => {
       const d = S.water(s, gr.f, k);
-      if (d.ok) { done(d, 0); for (let i = 0; i < 12; i++) fx.drip(x - 7 + Math.random() * 14, y - 5 + Math.random() * 10); }
-      if (d.ok) toolSound('splash');
+      if (d.ok) {
+        // drops leave the rose, fall in an arc, strike the ground; it darkens from there
+        const [hx, hy, hz] = this.hand, lag = this.lag, n = this.lag ? 7 : 12;
+        for (let i = 0; i < n; i++) this.after(lag + i * 0.02, () => fx.toss(hx + (Math.random() - 0.5) * 3, hy, hz, x - 7 + Math.random() * 14, y - 6 + Math.random() * 12, 0.15 + Math.random() * 0.06, i % 3 ? '#8ac8e8' : '#e4f6ff'));
+        this.lag += 0.15; done(d, 0.3); this.lag = lag;
+      }
+      if (d.ok && first()) toolSound('splash');
       return d;
     } };
     if (id === 'scythe') return { kind: 'scythe', ok: !!t?.crop && (t.stage === 7 || (t.crop === 'wheat' && t.stage === 5)), run: () => {
@@ -199,9 +235,9 @@ export class FarmWork {
       return { kind: 'pick', ok: !!t && !t.crop, run: () => { if (t?.crop && t.stage !== 7) return { ok: false, why: ['A crop is growing here', '这里的作物还在长'] }; if (!t) { toolSound('clink'); return; } const d = done(S.clearTile(s, gr.f, k, 'pick')); if (d.ok) { toolSound('dig'); fx.burst(x, y + 3, 10, dirt); } return d; } };
     }
     if (id === 'basket') {
-      const row = this.face[0] ? [[0, -1], [0, 0], [0, 1]] : [[-1, 0], [0, 0], [1, 0]], hit = row.map(([a, b]) => S.tk(tx + a, ty + b)).filter((q) => S.ripe(gr.f[q]));
+      const row = this.g.cfg.wide ? [[0, 0]] /* plan() goes over all nine */ : this.face[0] ? [[0, -1], [0, 0], [0, 1]] : [[-1, 0], [0, 0], [1, 0]], hit = row.map(([a, b]) => S.tk(tx + a, ty + b)).filter((q) => S.ripe(gr.f[q]));
       if (tree) return { kind: 'hand', ok: S.treeStage(tree, s.day) === 5, run: () => this.pick(tree) };
-      return { kind: 'hand', ok: hit.length > 0, run: () => { if (!hit.length) return { ok: false, why: ['Nothing ripe here', '这里没有成熟的作物'] }; for (const q of hit) { const d = this.reap(gr, q); if (!d.ok) return d; this.g.got(d.got); } cue('pick'); } };
+      return { kind: 'hand', ok: hit.length > 0, run: () => { if (!hit.length) return { ok: false, why: ['Nothing ripe here', '这里没有成熟的作物'] }; const at = this.lag; for (const [n, q] of hit.entries()) { this.lag = at + n * 0.08; const d = this.reap(gr, q); this.lag = at; if (!d.ok) return d; this.g.got(d.got); } if (at <= 0) cue('pick'); } };
     }
     if (id === 'rod') return null;
     if (id.startsWith('sapling_')) return { kind: 'hand', ok: this.roomForTree(tx, ty), run: () => {
@@ -213,8 +249,19 @@ export class FarmWork {
       this.g.say([FRUITS[id.slice(8) as Fruit].en + ' sapling planted', FRUITS[id.slice(8) as Fruit].zh + '树苗种下了'], { icon: id });
       return { ok: true };
     } };
-    if (it.cat === 'seed') return { kind: 'seed', ok: !!t && !t.crop && !t.sprinkler && t.st !== 'harvested', run: () => { const d = done(S.sow(s, gr.f, k, id)); if (d.ok) { cue('sow'); for (let i = 0; i < 4; i++) fx.drip(x - 4 + i * 2.6, y + 1 + (i & 1) * 3); } return d; } };
-    if (id === 'fert') return { kind: 'seed', ok: !!t && !t.fert && !t.sprinkler, run: () => { const d = done(S.fertilize(s, gr.f, k)); if (d.ok) { cue('sow'); fx.burst(x, y, 8, ['#5c3a20', '#3a2416', '#805430'], 0.5); } return d; } };
+    if (it.cat === 'seed') return { kind: 'seed', ok: !!t && !t.crop && !t.sprinkler && t.st !== 'harvested', run: () => {
+      const d = S.sow(s, gr.f, k, id);
+      if (d.ok) {
+        // seeds out of the hand, three or four to a tile; the earth closes over them
+        const [hx, hy, hz] = this.hand, lag = this.lag;
+        for (let i = 0; i < 4; i++) this.after(lag + i * 0.016, () => fx.toss(hx, hy, hz, x - 5 + i * 3.4, y - 3 + (i & 1) * 5, 0.17 + i * 0.012, i & 1 ? '#f0dca0' : '#c89a58'));
+        this.showAt.set(k, this.now + lag + 0.19); this.lag += 0.17; done(d, 0.16); this.lag = lag;
+        this.after(lag + 0.2, () => fx.burst(x, y + 2, 4, ['#8c6437', '#76502c', '#a67c48'], 0.4, 0.5));
+        if (first()) cue('sow');
+      }
+      return d;
+    } };
+    if (id === 'fert') return { kind: 'seed', ok: !!t && !t.fert && !t.sprinkler, run: () => { const d = done(S.fertilize(s, gr.f, k)); if (d.ok) { if (first()) cue('sow'); this.after(this.lag, () => fx.burst(x, y, 8, ['#5c3a20', '#3a2416', '#805430'], 0.5)); } return d; } };
     if (it.cat === 'place') {
       const ok = id === 'trellis' ? !!t && !t.trellis && !t.sprinkler : id === 'sprinkler' ? (t ? !t.crop : open) : !gr.indoors && open && !t && !s.placed[k] && !deb;
       return { kind: 'hand', ok, run: () => { if (!ok && !t && !open) return { ok: false, why: ['It can’t go here', '这里放不下'] }; const d = done(S.place(s, gr.f, k, id)); if (d.ok) { toolSound(id === 'stonepath' ? 'clink' : 'chop'); if (!gr.indoors) this.fence(); } return d; } };
@@ -229,7 +276,10 @@ export class FarmWork {
   face: [number, number] = [0, 1];
   begin(kind: ToolKind, id: string, hit: () => void) { const [dur, at] = TIMING[kind]; this.swing = { kind, id, t: 0, dur, hitT: at, hit }; }
   step(dt: number) {
-    const w = this.swing;
+    const w = this.swing; this.now += dt;
+    if (this.due.length) { const go = this.due.filter((q) => (q.t -= dt) <= 0); if (go.length) { this.due = this.due.filter((q) => q.t > 0); for (const q of go) q.f(); } }
+    for (const [k, q] of this.taken) { q.t -= dt; q.at -= dt; if (q.t <= 0) this.taken.delete(k); }
+    for (const [k, t] of this.showAt) if (t <= this.now) this.showAt.delete(k);
     if (w) { w.t += dt; if (w.hit && w.t >= w.hitT) { const h = w.hit; w.hit = undefined; h(); } if (w.t >= w.dur) this.swing = null; }
     for (const m of [this.shaken, this.brushed]) for (const [k, v] of m) { if (v - dt <= 0) m.delete(k); else m.set(k, v - dt); }
   }
@@ -241,19 +291,23 @@ export class FarmWork {
   items(gr: Ground, clock: number, ox: number, oy: number, W: number, H: number, wind: number, feet: [number, number][]): Drawn[] {
     const out: Drawn[] = [], s = this.g.s, season = S.seasonOf(s.day), see = (x: number, y: number, up: number, sd = 40) => x > ox - sd && x < ox + W + sd && y > oy - 20 && y < oy + H + up;
     for (const k of Object.keys(gr.f)) {
-      const t = gr.f[k], [tx, ty] = S.un(k), x = tx * TILE + 8, y = ty * TILE + 12;
+      const t = gr.f[k], [tx, ty] = S.un(k), x = tx * TILE + 8, y = ty * TILE + 12 + (t.crop ? Math.round((hash(tx * 3, ty * 5) - 0.5) * 2.4) : 0);
       if (!see(x, y, 50, 24)) continue;
       if (t.sprinkler) { out.push({ y, draw: (g) => sprinkler(g, x, y, clock, s.min < 6 * 60 + 90) }); continue; }
       if (t.trellis) { const a = standArt('trellis'); out.push({ y: y - 4, draw: (g) => g.drawImage(a.c, x - a.ox, y - a.oy + 1) }); }
       if (t.fert && !t.crop) out.push({ y: y - 9, draw: (g) => { g.fillStyle = '#2c1c12'; for (const [a, b] of [[-5, -6], [2, -3], [5, -8], [-1, -9], [-6, 0], [3, 1]]) g.fillRect(x + a, y + b, 2, 1); } });
-      if (!t.crop) continue;
+      const tk = this.taken.get(k);
+      if (tk) { // held by the hand: it shakes, gives, and is gone
+        const a = cropImg(tk.crop, tk.stage, tk.at > 0 ? 1 : Math.sin(clock * 60) > 0 ? 2 : 0, tk.v), up = tk.at > 0 ? 0 : Math.round((1 - tk.t / 0.2) * 3);
+        out.push({ y, draw: (g) => { foot(g, x + tk.jx, y); g.drawImage(a.c, x + tk.jx - a.ox, y - a.oy - up); } }); continue;
+      }
+      if (!t.crop || this.showAt.has(k)) continue;
       const jx = Math.round((t.seed - 0.5) * 2), v = Math.floor(t.seed * 7.99) % 4;
       // plants sway in the wind, and part when someone walks through
       const near = feet.some(([a, b]) => Math.abs(a - x) < 9 && Math.abs(b - y) < 8), ph = Math.sin(clock * (1.3 + wind) + x * 0.045 + y * 0.03) + Math.sin(clock * 0.7 + x * 0.02) * 0.5;
       const fr = this.brushed.has(k) || near ? (Math.sin(clock * 22) > 0 ? 2 : 0) : ph > 1.05 - wind * 0.5 ? 2 : ph < -1.25 + wind * 0.4 ? 0 : 1;
-      const a = cropImg(t.crop, t.stage, fr, v), tall = (TALL[t.crop] ?? 9) <= t.stage && t.stage !== 7, dry = !S.ripe(t) && t.st !== 'wet' && t.stage < 7 && !gr.indoors;
-      out.push({ y: y + (t.seed - 0.5), draw: (g) => { g.fillStyle = 'rgba(30,18,10,.28)'; if (t.stage > 1) g.fillRect(x + jx - 5, y - 1, 11, 2); g.drawImage(a.c, x + jx - a.ox, y - a.oy); }, box: tall ? [x - 8, y - 36, 16, 34] : undefined });
-      void dry;
+      const a = cropImg(t.crop, t.stage, fr, v), tall = (TALL[t.crop] ?? 9) <= t.stage && t.stage !== 7, ripe = t.stage === 5 && (clock * 0.21 + t.seed * 5) % 1 < 0.035;
+      out.push({ y: y + (t.seed - 0.5), draw: (g) => { if (t.stage > 0) foot(g, x + jx, y, t.stage === 1 ? 2 : t.stage === 2 ? 3 : 5); g.drawImage(a.c, x + jx - a.ox, y - a.oy); if (ripe) { g.fillStyle = '#fff6d0'; g.fillRect(x + jx - 2 + (v & 1) * 3, y - 6 - v, 1, 1); g.fillRect(x + jx - 1 + (v & 1) * 3, y - 7 - v, 1, 1); } }, box: tall ? [x - 8, y - 36, 16, 34] : undefined });
     }
     if (gr.indoors) return out;
     const cold = (c: HTMLCanvasElement) => (season === 3 ? snowed(c) : c);
@@ -273,6 +327,8 @@ export class FarmWork {
     return out;
   }
 }
+/** A plant's own shade on the earth at its foot, falling a little to the right. */
+function foot(g: CanvasRenderingContext2D, x: number, y: number, r = 5) { g.fillStyle = 'rgba(24,12,6,.34)'; g.fillRect(x - r + 1, y - 1, r * 2, 1); g.fillRect(x - r, y, r * 2 + 3, 1); g.fillRect(x - r + 2, y + 1, r * 2, 1); }
 function sprinkler(g: CanvasRenderingContext2D, x: number, y: number, clock: number, on: boolean) {
   const a = standArt('sprinkler');
   g.drawImage(a.c, x - a.ox, y - a.oy);

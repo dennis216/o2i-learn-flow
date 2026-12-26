@@ -106,11 +106,13 @@ export function rebuild15(all: Record<string, RoomDef>) {
     for (const s of d.spots ?? []) { const q = n.at?.[s.id]; if (q) { s.x = q[0]; s.y = q[1]; if (q[2]) s.r = q[2]; } }
     for (const p of d.people ?? []) { const q = n.who?.[p.who]; if (q) { p.x = q[0]; p.y = q[1]; if (q[2]) p.face = q[2]; if (q[3]) p.dir = q[3]; } }
   }
-  for (const d of Object.values(all)) if (!d.cave) hang(d);
 }
 const FIRE = new Set(['fireplace', 'forge', 'oven', 'candles', 'sconce', 'pendant', 'nightstand', 'lantern', 'floorlamp', 'walllamp', 'seatank', 'lens', 'smokerack']);
 /** Every room of any size has lamps on its wall, and they hang where the wall is free: about one to every hundred paces of it. */
-function hang(d: RoomDef) {
+const hung = new WeakSet<RoomDef>();
+/** Done when a room is first wanted: it measures every piece of furniture in it. */
+export function hang(d: RoomDef) {
+  if (d.cave || hung.has(d)) return; hung.add(d);
   for (const r of d.rects) {
     if (r.w < 48 || r.h < 34 || r.paper === 'glass') continue;
     const lit = d.put.filter((p) => FIRE.has(p[0]) && p[1] >= r.x && p[1] <= r.x + r.w && p[2] >= r.y - 8 && p[2] <= r.y + r.h).map((p) => p[1]), top = (x: number) => (r.round ? r.y + (r.h / 2) * (1 - Math.sqrt(Math.max(0, 1 - ((x - r.x - r.w / 2) / (r.w / 2)) ** 2))) : r.y);

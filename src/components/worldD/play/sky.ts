@@ -258,8 +258,9 @@ export function drawWeather(g: CanvasRenderingContext2D, w: Weather, season: Sea
 
 /** Where rain gathers: hollows in roads and paving, found once from the painted ground of a chunk. */
 export type Pool = { x: number; y: number; v: number };
-export function poolsIn(c: HTMLCanvasElement, X0: number, Y0: number, ok: (x: number, y: number) => boolean): Pool[] {
-  const W = c.width, d = c.getContext('2d')!.getImageData(0, 0, W, W).data, out: Pool[] = [];
+export function poolsIn(c: HTMLCanvasElement | ImageBitmap, X0: number, Y0: number, ok: (x: number, y: number) => boolean): Pool[] {
+  const W = c.width, n = document.createElement('canvas'); n.width = n.height = W; const q = n.getContext('2d', { willReadFrequently: true })!; q.drawImage(c, 0, 0);
+  const d = q.getImageData(0, 0, W, W).data, out: Pool[] = [];
   // bare ground: earth, sand, gravel or stone, never grass or water
   const bare = (x: number, y: number) => { if (x < 0 || y < 0 || x >= W || y >= W) return false; const i = (y * W + x) * 4, r = d[i], g = d[i + 1], b = d[i + 2]; return r > 84 && r >= g - 2 && g >= b - 4 && b < r + 6; };
   for (let j = 0; j < W / 26; j++) for (let i = 0; i < W / 36; i++) {

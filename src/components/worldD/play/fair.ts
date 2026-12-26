@@ -5,7 +5,9 @@ type T2 = [string, string];
 /** The middle of the square (the fountain); people who came to watch look this way. */
 export const SQUARE = { x: 3290, y: 3598 };
 /** The evening itself: from five on the day it can be held, and till the end of that night. */
-export const fairNight = (s: State) => s.min >= 17 * 60 && (s.tale.c6fair ? s.tale.c6fair === s.day : !!s.tale.c6works && !!s.tale.c6lark && !!s.tale.c6wen && s.day > (s.tale.c5keeper || 0));
+let held = false; /** the scene of that night keeps it going for as long as it lasts */
+export const holdFair = (v: boolean) => { held = v; };
+export const fairNight = (s: State) => held || s.min >= 17 * 60 && (s.tale.c6fair ? s.tale.c6fair === s.day : !!s.tale.c6works && !!s.tale.c6lark && !!s.tale.c6wen && !!s.tale.c6last && s.day > (s.tale.c5keeper || 0));
 /** The lamps, once hung, are never taken down. */
 export const strung = (s: State) => !!s.tale.c6fair || fairNight(s);
 /** Dark, and everyone here. */
@@ -20,22 +22,22 @@ const STAND: Record<string, string> = {
 const OLD = E(22, -31);
 export const fairPost = (s: State, id: string): string | null => {
   if (!fairNight(s) || s.min > 25 * 60) return null;
-  if (id === 'n18') return s.min >= DARK ? OLD : null;
+  if (id === 'n18') return s.min >= DARK && !held ? OLD : null;
   return s.min >= 17.5 * 60 ? STAND[id] ?? null : null;
 };
 export const fairFolk = [...Object.keys(STAND), 'n18'];
 /** What they say that night, whatever else is on their minds. */
 const SAY: Record<string, T2> = {
-  chen: ['Forty years I’ve had an argument ready. I got through one sentence.', '四十年了，我一直备着要跟他吵的话。结果只说了一句就说不下去了。'],
-  ada: ['He asked if there was any breakfast left. At eight in the evening!', '他问我早饭还有没有剩的。这可是晚上八点！'],
-  n02: ['I told him. I actually told him. My knees are still shaking.', '我跟他说了，我真的说出口了。腿到现在还是软的。'],
+  chen: ['Forty years I’ve had an argument ready. I got through one sentence.', '四十年了，我一直备着要跟她吵的话。结果只说了一句就说不下去了。'],
+  ada: ['She asked if there was any breakfast left. At eight in the evening!', '她问我早饭还有没有剩的。这可是晚上八点！'],
+  n02: ['I told her. I actually told her. My knees are still shaking.', '我跟她说了，我真的说出口了。腿到现在还是软的。'],
   hale: ['Don’t touch the hat. The hat has been approved.', '别碰我的帽子，这帽子是批准过的。'],
-  lys: ['How many flashes? Ask me when you’re older.', '一共闪了几下？等你再大一点来问我。'],
+  lys: ['Seven. I’ve checked. I’m going to check again.', '七颗，我核对过了。再核对一遍。'],
   fen: ['The tide’s waiting tonight. First time I’ve seen it do that.', '今晚的潮水在等人，我还是头一回见。'],
   n03: ['I counted the lamps. I counted them again. Then I stopped counting.', '我把灯数了一遍，又数了一遍，后来就不数了。'],
   mei: ['I had a speech. It’s in my pocket. It can stay there.', '我准备了讲话稿，就在口袋里。让它待着吧。'],
-  wen: ['Four times round, and it still drags. I may have misjudged his neck.', '绕了四圈还拖着地。我大概把他的脖子估长了。'],
-  mira: ['You were the last one off that ferry, remember? Look at the place now.', '还记得吗？那天下船，你是最后一个。你看现在这儿。'],
+  wen: ['Four times round, and it still drags. I may have misjudged her neck.', '绕了四圈还拖着地。我大概把她的脖子估长了。'],
+  mira: ['You came off that ferry all by yourself, remember? Look at the place now.', '还记得吗？那天下船的只有你一个人。你看现在这儿。'],
   lark: ['No letters tonight. Everybody they could be from is standing here.', '今晚没有信要送。能写信的人都站在这儿了。'],
   rosa: ['Soup by the café, till it’s gone. That’s an order.', '咖啡馆那边有热汤，喝完为止。这是命令。'],
   kit: ['I’m allowed up until the lamps go out. They’re not going to go out.', '我可以玩到灯灭了再睡。灯今晚不会灭的。'],

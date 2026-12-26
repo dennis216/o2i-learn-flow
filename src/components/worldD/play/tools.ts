@@ -4,7 +4,7 @@
 import { BLUE, CREAM, GREEN, Px, STEEL, STRAW, WOOD, toCanvas, ramp, type Ramp } from './pixel.ts';
 export type ToolKind = 'hoe' | 'pick' | 'axe' | 'scythe' | 'can' | 'seed' | 'hand' | 'rod' | 'eat';
 /** seconds of the whole move, and when it strikes */
-export const TIMING: Record<ToolKind, [number, number]> = { hoe: [0.5, 0.29], pick: [0.52, 0.3], axe: [0.52, 0.3], scythe: [0.42, 0.18], can: [0.72, 0.3], seed: [0.42, 0.2], hand: [0.4, 0.18], rod: [0.6, 0.35], eat: [0.9, 0.5] };
+export const TIMING: Record<ToolKind, [number, number]> = { hoe: [0.42, 0.22], pick: [0.45, 0.25], axe: [0.45, 0.25], scythe: [0.38, 0.16], can: [0.45, 0.13], seed: [0.34, 0.15], hand: [0.36, 0.16], rod: [0.6, 0.35], eat: [0.9, 0.5] };
 type Face = 'side' | 'down' | 'up';
 const S = 72, OX = 30, OY = 50, FR = 16;
 const SLEEVE = ramp(0x5a1c1c, 0x8a2a24, 0xb83c30, 0xd8584a, 0xf08a74), SKIN = 0xf2c8a0, SKIN2 = 0xc88a60;
@@ -75,10 +75,23 @@ export function toolFrame(kind: ToolKind, face: Face, k: number, id = ''): HTMLC
       if (t > 0.8) for (let i = 0; i < 16; i++) { const u = ((i * 5 + f * 3) % 16) / 16; p.set(x + 13 + u * 4 + (i % 3), y + 6 + u * 12 - (i % 2), i % 3 ? 0x8ad0f0 : 0xe4f6ff); }
       arm(lean, -12 + drop, x + 1, y - 1);
     } else {
-      const y = up ? -15 : -9;
-      p.box(-1, y - 2, 9, 8, BLUE); p.ball(3.5, y - 2, 4, 1.6, BLUE);
-      if (!up) { p.bar(3, y + 5, 3, y + 9, 1.4, BLUE).rect(1, y + 9, 5, 2, BLUE[4]); if (t > 0.8) for (let i = 0; i < 15; i++) { const u = ((i * 5 + f * 3) % 15) / 15; p.set((i % 6) + (u - 0.5) * 3, y + 11 + u * 8, i % 3 ? 0x8ad0f0 : 0xe4f6ff); } arm(-4, -12, -1, y); arm(6, -12, 7, y); }
-      else if (t > 0.8) for (let i = 0; i < 12; i++) { const u = ((i * 5 + f * 3) % 12) / 12; p.set((i % 6) + 1, y - 6 - Math.sin(u * 3) * 5, i % 3 ? 0x8ad0f0 : 0xe4f6ff); }
+      // seen from the front it is held out to the right: round body, brass band,
+      // open top, the handle over it, and the spout with its rose reaching down
+      if (up) { const y = -15, x = 4; // most of it is behind the body; the spout shows over the far side
+        p.bar(x + 2, y, x + 5, y - 5 - t * 2, 1.2, BLUE); p.rect(x + 3, y - 7 - t * 2, 5, 2, STRAW[3]).rect(x + 3, y - 7 - t * 2, 5, 1, STRAW[4]);
+        if (t > 0.8) for (let i = 0; i < 12; i++) { const u = ((i * 5 + f * 3) % 12) / 12; p.set(x + 2 + (i % 6), y - 8 - Math.sin(u * 3) * 5, i % 3 ? 0x8ad0f0 : 0xe4f6ff); }
+      } else {
+        // tipped forward and to the left: the round body low at the side, the spout across the knees
+        const d = Math.round(t * 2), x = 4, y = -9 + d, rx = -4, ry = y + 7;
+        p.bar(x, y + 4, rx + 1, ry - 1, 1.2, BLUE);
+        p.poly([[x - 1, y], [x + 7, y - 1], [x + 7, y + 5], [x + 5, y + 7], [x, y + 7], [x - 2, y + 4]], BLUE, 2);
+        p.line(x, y, x + 6, y - 1, BLUE[0]).line(x, y - 1, x + 6, y - 2, BLUE[4]);
+        p.line(x - 1, y + 4, x + 7, y + 3, STRAW[3]).set(x + 7, y + 3, STRAW[1]);
+        p.line(x + 1, y - 3, x + 5, y - 4, STEEL[4]).set(x, y - 2, STEEL[2]).set(x + 6, y - 3, STEEL[2]);
+        p.line(rx - 2, ry - 2, rx + 1, ry + 1, STRAW[4]).line(rx - 3, ry - 1, rx, ry + 2, STRAW[2]);
+        if (t > 0.8) for (let i = 0; i < 15; i++) { const u = ((i * 5 + f * 3) % 15) / 15; p.set(rx - 3 + (i % 5) + (u - 0.5) * 4, ry + 2 + u * 8, i % 3 ? 0x8ad0f0 : 0xe4f6ff); }
+        arm(6, -12, x + 4, y - 3); arm(-4, -12, x - 2, y + 1);
+      }
     }
   } else if (kind === 'seed') {
     const t = Math.sin(Math.PI * k), side = face === 'side';

@@ -187,6 +187,8 @@ export const ISLE: Record<string, () => House> = {
   F11: () => H(244, [vol({ id: 'main', r: [-30, -30, 30, 0], h: 32, wall: 'logs', tone: 'woodWarm', plinth: 7, plinthTone: 'cobble', roof: gx(20, rf('roofMoss', 'shake', 'woodDark'), 5) }), vol({ id: 'gab', r: [-10, -16, 14, 2], h: 38, wall: 'logs', tone: 'woodWarm', plinth: 7, plinthTone: 'cobble', roof: gy(13, rf('roofMoss', 'shake', 'woodDark')) })],
     [{ vol: 'gab', ...DOOR, x: 2, z: 5, color: 'green' }, { vol: 'main', ...WIN, x: -21, shutters: 'green', box: true }, { vol: 'main', ...WIN, x: 22, w: 10, shutters: 'green' }, { vol: 'gab', kind: 'round', x: 2, z: 36, w: 7, h: 7 }], [step(-7, 11, { r: [-7, 2, 11, 9], h: 5, steps: 2 })], [lamp('gab', 12, 18)], { chims: [ch(-20, -18, 64, 8, 'stone')] }),
   F13: () => beach(251, 'roofTeal', 'white'), I01: () => beach(252, 'roofBlue', 'cream', true), I02: () => beach(253, 'roofRed', 'white', true), I05: () => beach(254, 'roofOak', 'sage'),
+  /** The cottage at the end of Coconut Isle: Willow Lane 2 over again. */
+  I06: () => ISLE.H02(),
   /** The bird hide on Turtle Isle: a slit to watch through. */
   I03: () => H(255, [vol({ id: 'main', r: [-18, -20, 18, 0], h: 26, tone: 'woodGrey', plinth: 5, roof: shed(8, { tone: 'roofMoss', trim: 'woodDark' }) })], [{ vol: 'main', ...DOOR, x: -9, h: 20, w: 11, color: 'woodDark' }], [step(-16, -2, { tone: 'woodGrey', stepTone: 'woodGrey' })], [beam('main', 8, 15, 16, 1), { vol: 'main', kind: 'vent', x: 8, z: 11, w: 15, h: 4 }]),
   /** The west farm: red boards, white trim, a porch and a root cellar. */
@@ -232,7 +234,7 @@ export const ISLE_DECOR: Record<string, [number, number, PropKind, number][]> = 
   B12: [[-40, 10, 'bench', 1], [40, 10, 'bench', 1], [-22, 4, 'lamppost', 1], [22, 4, 'lamppost', 1]], B13: [[-32, 14, 'cafetable', 2], [32, 14, 'cafetable', 1], [16, 6, 'aboard', 2]],
   B14: [[34, 6, 'barrel', 1], [-26, 6, 'crates', 1], [22, 10, 'woodpile', 1]], B15: [[34, 8, 'woodpile', 1], [-42, 6, 'woodpile', 2], [-34, 12, 'crates', 1]],
   B17: [[-26, 6, 'fishbasket', 1], [-14, 8, 'crates', 2], [24, 6, 'barrel', 1]], B18: [[-108, 8, 'crates', 1], [-72, 8, 'barrel', 1], [-28, 6, 'crates', 2], [14, 6, 'ropecoil', 1]],
-  B19: [[-20, 5, 'buoy', 1], [18, 5, 'ropecoil', 1]], H01: [[20, 10, 'flowerbed', 2], [-22, 6, 'mailbox', 1]], H02: [[22, 6, 'mailbox', 1]], H04: [[-24, 6, 'flowerbed', 1], [30, 0, 'woodpile', 1]], H05: [[-12, 6, 'mailbox', 1], [30, 8, 'bench', 1]],
+  B19: [[-20, 5, 'buoy', 1], [18, 5, 'ropecoil', 1]], H01: [[20, 10, 'flowerbed', 2], [-22, 6, 'mailbox', 1]], H02: [[22, 6, 'mailbox', 1]], I06: [[23, 6, 'mailbox', 1], [-24, 7, 'flowerbed', 2]], H04: [[-24, 6, 'flowerbed', 1], [30, 0, 'woodpile', 1]], H05: [[-12, 6, 'mailbox', 1], [30, 8, 'bench', 1]],
   H06: [[24, 4, 'barrel', 1], [-26, 5, 'flowerbed', 3]], H07: [[-22, 4, 'planter', 1], [22, 4, 'planter', 2], [-34, 12, 'flowerbed', 1], [34, 12, 'flowerbed', 2]], H08: [[-24, 6, 'flowerbed', 2], [22, 6, 'mailbox', 1]],
   V01: [[-22, 6, 'fishbasket', 1], [22, 6, 'trap', 1]], V02: [[20, 6, 'ropecoil', 1], [-20, 6, 'buoy', 1]], V03: [[24, 6, 'netrack', 1], [-18, 6, 'barrel', 1]],
   F07: [[-28, 4, 'woodpile', 1], [30, 6, 'barrel', 1]], F17: [[-22, 4, 'crates', 1], [26, 6, 'woodpile', 1]], F11: [[-26, 6, 'woodpile', 1], [26, 6, 'signpost', 1]], F13: [[-24, 6, 'crates', 1]], N01: [[-26, 6, 'flowerbed', 1], [26, 4, 'wheelbarrow', 1]], N02: [[-24, 4, 'haybale', 1], [24, 6, 'haybale', 2]], N03: [[-28, 8, 'mailbox', 1]], F15: [[14, 4, 'crates', 1], [22, 8, 'barrel', 1]],

@@ -39,7 +39,9 @@ export function skin() {
 :where(.ii) button{font:inherit;color:inherit;pointer-events:auto;cursor:pointer;background:none;border:0;padding:0;touch-action:manipulation}
 .ii button:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
 .ii-wood{border:18px solid transparent;border-image:url(${frame(30, 9, WOOD, PAPER)}) 9 fill / 18px stretch;image-rendering:pixelated;background:url(${paper(PAPER)}) 0 0/96px padding-box;pointer-events:auto}
+.ii-plate.ii{inset:auto;left:0;top:0;padding:0 7px;font-size:15px;line-height:21px;white-space:nowrap;color:#fff4cc;background:rgba(52,30,18,.84);box-shadow:0 2px 0 rgba(30,16,8,.55),inset 0 1px 0 rgba(255,232,170,.28);opacity:0;transition:opacity .16s;will-change:transform}
 .ii-tag{border:10px solid transparent;border-image:url(${frame(18, 5, WOOD, PAPER, false)}) 5 fill / 10px stretch;image-rendering:pixelated}
+.ii-tag[aria-pressed=true]{border-image-source:url(${frame(18, 5, WOOD, ramp(0xa87030, 0xe8b850, 0xf8d878, 0xffe494, 0xfff0b8), false)})}
 .ii-dark{border:10px solid transparent;border-image:url(${frame(18, 5, WOOD, DARK, false)}) 5 fill / 10px stretch;image-rendering:pixelated;color:#fbeecb}
 .ii-board{border:14px solid transparent;border-image:url(${frame(22, 7, WOOD, board, false)}) 7 fill / 14px stretch;image-rendering:pixelated;color:#f4f6e8}
 .ii-slot{position:relative;width:48px;height:48px;border:6px solid transparent;border-image:url(${frame(14, 3, DARK, STRAW, false)}) 3 fill / 6px stretch;display:grid;place-items:center;flex:none}
@@ -53,6 +55,7 @@ export function skin() {
 .ii-btn:active:not(:disabled){transform:translateY(2px)}
 .ii-btn:disabled{filter:grayscale(.8) brightness(.92);cursor:default}
 .ii-btn[data-quiet=true]{border-image-source:url(${frame(16, 4, WOOD, PAPER, false)})!important}
+.ii-btn[data-slim=true]{padding:2px 5px!important}
 .ii-veil{position:absolute;inset:0;background:rgba(22,12,8,.55);display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;pointer-events:auto;animation:iiveil .16s;padding:10px}
 .ii-pop{animation:iipop .2s cubic-bezier(.3,1.5,.6,1);max-width:100%;max-height:100%;overflow:auto;scrollbar-width:thin;scrollbar-color:#8c5528 #ecd6a2}
 @keyframes iipop{from{transform:translateY(18px) scale(.94);opacity:0}}

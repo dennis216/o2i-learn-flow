@@ -65,12 +65,13 @@ export function drawSails(g: CanvasRenderingContext2D, x: number, y: number, t: 
 }
 const pxImg = (p: Px) => { const rgba = new Uint8ClampedArray(p.w * p.h * 4); p.buf.forEach((v, i) => { if (v >= 0) { rgba[i * 4] = v >> 16; rgba[i * 4 + 1] = (v >> 8) & 255; rgba[i * 4 + 2] = v & 255; rgba[i * 4 + 3] = 255; } }); return { w: p.w, h: p.h, ox: p.ox, oy: p.oy, rgba }; };
 /** The watermill's wheel, seen a little from the side. */
-export function drawWheel(g: CanvasRenderingContext2D, x: number, y: number, t: number) {
+export function drawWheel(g: CanvasRenderingContext2D, x: number, y: number, t: number, still = false) {
   const p = new Px(28, 62, 14, 31), rx = 9, ry = 26;
   for (let i = 0; i < 10; i++) { const a = t * 0.8 + (i * Math.PI) / 5, X = Math.cos(a) * rx, Y = Math.sin(a) * ry; p.line(0, 0, X, Y, 0x64381c, 2); const w = 6; for (let k = -w; k <= w; k++) { p.set(X * 0.95 + k * 0.7, Y * 0.95, Math.sin(a) > 0.6 ? 0x7ab8d8 : 0xb47a3c); p.set(X * 0.95 + k * 0.7, Y * 0.95 + 1, 0x64381c); } }
   for (let a = 0; a < 6.3; a += 0.03) for (const d of [-4, 4]) { p.set(Math.cos(a) * rx * 0.55 + d, Math.sin(a) * ry, d < 0 ? 0xdcae68 : 0x8c5528); p.set(Math.cos(a) * rx * 0.55 + d, Math.sin(a) * (ry - 1), 0x64381c); }
   p.ball(0, 0, 3, 3, STEEL); p.outline(0x2e1c12);
   g.drawImage(toCanvas(pxImg(p)), Math.round(x) - 14, Math.round(y) - 31);
+  if (still) return;
   g.fillStyle = '#d8f2ff'; for (let i = 0; i < 9; i++) { const q = (t * 1.6 + i / 9) % 1; g.fillRect(Math.round(x - 10 + rnd(i, 3) * 20), Math.round(y + 24 - q * 7 + q * q * 9), 2, 1); }
 }
 
@@ -360,6 +361,7 @@ function mouth(k: number): Mark {
 const MARKS: Record<string, () => Mark> = { X01: () => mouth(0), X02: () => mouth(1), X03: () => mouth(2), W01: observatory, W13: capeLight, S20: capeLight, F06: windmill, F08: () => lookout(false), N06: () => lookout(true), F09: lighthouse, F14: shrine, V04: racks, F16: mine, I04: seacave, F12: ruins };
 const made = new Map<string, Mark>();
 export const MARK_IDS = new Set(Object.keys(MARKS));
+export const stockMark = (id: string, m: Mark) => { if (!made.has(id)) made.set(id, m); };
 export function markArt(id: string): Mark | null {
   if (!MARKS[id]) return null;
   if (!made.has(id)) made.set(id, MARKS[id]());

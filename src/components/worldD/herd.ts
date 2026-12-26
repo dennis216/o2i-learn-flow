@@ -36,6 +36,8 @@ export type Beast = {
   sheet?: string;
   dist: number;
   stableStop?: number; // scenery only, never saved
+  /** a name he goes by, shown over his head */
+  tag?: [string, string];
 };
 
 const clearance = (k: AnimalKind) => k === 'horse' || k === 'cow' ? 16 : k === 'chicken' || k === 'duck' ? 7 : 11;
@@ -59,6 +61,7 @@ export const HERDS: [AnimalKind, number, number, number, number, string[]?][] = 
   ['butterfly', 3300, 3650, 50, 2],
   ['butterfly', 2872, 2760, 90, 3],
   ['seagull', 3640, 3860, 120, 3],
+  ['cat', 5322, 4544, 44, 1, ['shiba']], // a dog, and he knows it: he moves the way the cat does
 ];
 
 let seedN = 1;
@@ -72,7 +75,7 @@ export function makeHerd(canStand: (x: number, y: number) => number, wet: (x: nu
   for (const [kind, hx, hy, r, n, coats] of HERDS)
     for (let i = 0; i < n; i++) {
       const coat = coats?.[i] ?? { sheep: 'cream', goat: 'tan', pig: 'pink' }[kind as string];
-      const sheet = coat && hasFarm(`${kind}_${coat}`) ? `${kind}_${coat}` : kind === 'cat' ? 'pet:orangecat' : kind === 'rabbit' ? 'pet:rabbit' : undefined;
+      const sheet = coat && hasFarm(`${kind}_${coat}`) ? `${kind}_${coat}` : kind === 'cat' ? 'pet:' + (coat ?? 'orangecat') : kind === 'rabbit' ? 'pet:rabbit' : undefined;
       const b: Beast = { kind, x: hx, y: hy, hx, hy, r, dir: 'down', act: 'idle', t: 0, tx: hx, ty: hy, f: 0, seed: 1000 + seedN++ * 7919, lv: 0, sheet, dist: 0 };
       // Sample the area, rather than concentrating the herd at its centre.
       const space = clearance(kind);

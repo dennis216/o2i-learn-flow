@@ -1,32 +1,31 @@
-// The twenty-one who joined in round 14. Their names are not settled yet:
-// `zh`/`en` below hold what they do, and every line that speaks of them (or
-// of anyone else) writes {id}, filled in from PEOPLE by names.ts. To rename
-// someone, change them here (or in people.ts) and nowhere else.
+// The twenty-one who joined in round 14: looks, timetables and words. Their
+// names are in who.ts.
 import type { Look } from './people.ts';
 import type { Life } from './town.ts';
 type T2 = [string, string];
-export const CAST14: { id: string; zh: string; en: string; role: T2; look: Look }[] = [
-  { id: 'n01', zh: '学院助教', en: 'The assistant', role: ['Teaching assistant', '学院助教'], look: { skin: 'tan', hair: 'tail', hairC: 'red', top: 'navy', legs: 'cream', skirt: true, scarf: 'gold', freckles: true } },
-  { id: 'n02', zh: '船匠', en: 'The shipwright', role: ['Shipwright', '船匠'], look: { skin: 'deep', hair: 'short', hairC: 'brown', top: 'cream', legs: 'navy', apron: 'navy', hat: 'bandana', hatC: 'sky', scarf: 'orange' } },
-  { id: 'n03', zh: '海洋研究员', en: 'The marine scientist', role: ['Marine scientist', '海洋博物馆馆长'], look: { skin: 'fair', hair: 'curly', hairC: 'brown', top: 'teal', legs: 'navy', coat: true, glasses: true, hat: 'beanie', hatC: 'orange' } },
-  { id: 'n04', zh: '海边杂货店老板', en: 'The seaside grocer', role: ['Seaside store', '海边杂货店老板'], look: { skin: 'tan', hair: 'bob', hairC: 'brown', top: 'orange', legs: 'green', skirt: true, apron: 'green', scarf: 'cream' } },
-  { id: 'n05', zh: '画家', en: 'The painter', role: ['Artist; runs the souvenir shop', '纪念品商店店主'], look: { skin: 'fair', hair: 'long', hairC: 'blond', top: 'black', legs: 'violet', hat: 'beret', hatC: 'violet', freckles: true } },
-  { id: 'n06', zh: '老琴师', en: 'The old pianist', role: ['Seaside café', '海边咖啡馆老板'], look: { skin: 'deep', hair: 'bald', hairC: 'grey', top: 'violet', legs: 'black', beard: true, scarf: 'gold' } },
-  { id: 'n07', zh: '小水手', en: 'The little sailor', role: ['Wants to be a captain', '想当船长的小学生'], look: { skin: 'deep', hair: 'bob', hairC: 'black', top: 'navy', legs: 'cream', child: true, hat: 'captain', hatC: 'sky' } },
-  { id: 'n08', zh: '天文学家', en: 'The astronomer', role: ['Astronomer', '天文观测站'], look: { skin: 'tan', hair: 'long', hairC: 'violet', top: 'navy', legs: 'violet', skirt: true, coat: true, glasses: true, scarf: 'gold' } },
-  { id: 'n09', zh: '植物学家', en: 'The botanist', role: ['Botanist', '大型植物园'], look: { skin: 'deep', hair: 'curly', hairC: 'brown', top: 'green', legs: 'cream', glasses: true, hat: 'wide', hatC: 'cream', scarf: 'wine' } },
-  { id: 'n10', zh: '自然讲解员', en: 'The nature guide', role: ['Nature museum guide', '森林自然博物馆讲解员'], look: { skin: 'fair', hair: 'braids', hairC: 'brown', top: 'gold', legs: 'green', hat: 'wide', hatC: 'green', freckles: true } },
-  { id: 'n11', zh: '庄园主人', en: 'The master of the manor', role: ['Retired architect', '退休建筑师，湖畔庄园主人'], look: { skin: 'fair', hair: 'short', hairC: 'grey', top: 'black', legs: 'black', coat: true, scarf: 'wine', brow: true } },
-  { id: 'n12', zh: '气象员', en: 'The weather observer', role: ['Weather observer', '气象小站'], look: { skin: 'tan', hair: 'curly', hairC: 'black', top: 'sky', legs: 'leather', hat: 'hood', hatC: 'gold' } },
-  { id: 'n13', zh: '养蜂人', en: 'The beekeeper', role: ['Keeps bees and the flower field', '养蜂，兼管花田'], look: { skin: 'deep', hair: 'bun', hairC: 'grey', top: 'gold', legs: 'leather', skirt: true, scarf: 'orange', apron: 'leather' } },
-  { id: 'n14', zh: '矿物学家', en: 'The mineralogist', role: ['Mineralogist', '矿石研究所'], look: { skin: 'fair', hair: 'bob', hairC: 'black', top: 'leather', legs: 'teal', lens: true, scarf: 'teal' } },
-  { id: 'n15', zh: '登山向导', en: 'The mountain guide', role: ['Runs the mountain lodge', '山间木屋主人'], look: { skin: 'tan', hair: 'tail', hairC: 'blond', top: 'wine', legs: 'black', beard: true, hat: 'beanie', hatC: 'teal' } },
-  { id: 'n16', zh: '海龟保护员', en: 'The turtle keeper', role: ['Looks after the turtles', '龟岛保护员'], look: { skin: 'deep', hair: 'tail', hairC: 'red', top: 'teal', legs: 'cream', hat: 'cap', hatC: 'green', freckles: true } },
-  { id: 'n17', zh: '小岛摊主', en: 'The island peddler', role: ['Runs a stall on Star Sand', '星沙洲摊主'], look: { skin: 'tan', hair: 'curly', hairC: 'blond', top: 'orange', legs: 'sky', beard: true, scarf: 'green' } },
-  { id: 'n18', zh: '守灯的老人', en: 'The keeper of the light', role: ['Lives on Mist Isle', '住在雾岛'], look: { skin: 'tan', hair: 'long', hairC: 'grey', top: 'cream', legs: 'teal', coat: true, beard: true, scarf: 'teal', brow: true } },
-  { id: 'n19', zh: '云游制图人', en: 'The wandering mapmaker', role: ['Draws one map, slowly', '云游制图人'], look: { skin: 'fair', hair: 'short', hairC: 'black', top: 'leather', legs: 'black', coat: true, hat: 'hood', hatC: 'navy' } },
-  { id: 'n20', zh: '书店店主', en: 'The bookseller', role: ['Bookshop', '书店店主'], look: { skin: 'tan', hair: 'bob', hairC: 'grey', top: 'green', legs: 'brown', skirt: true, lens: true, scarf: 'violet' } },
-  { id: 'n21', zh: '学院餐厅老板', en: 'The academy cook', role: ['Academy restaurant', '学院餐厅老板'], look: { skin: 'fair', hair: 'bald', hairC: 'grey', top: 'wine', legs: 'cream', apron: 'cream', glasses: true, scarf: 'cream' } },
+export const CAST14: { id: string; look: Look }[] = [
+  { id: 'n01', look: { skin: 'tan', hair: 'tail', hairC: 'red', top: 'navy', legs: 'cream', skirt: true, scarf: 'gold', freckles: true } },
+  { id: 'n02', look: { skin: 'deep', hair: 'short', hairC: 'brown', top: 'cream', legs: 'navy', apron: 'navy', hat: 'bandana', hatC: 'sky', scarf: 'orange' } },
+  { id: 'n03', look: { skin: 'fair', hair: 'curly', hairC: 'brown', top: 'teal', legs: 'navy', coat: true, glasses: true, hat: 'beanie', hatC: 'orange' } },
+  { id: 'n04', look: { skin: 'tan', hair: 'bob', hairC: 'brown', top: 'orange', legs: 'green', skirt: true, apron: 'green', scarf: 'cream' } },
+  { id: 'n05', look: { skin: 'fair', hair: 'long', hairC: 'blond', top: 'black', legs: 'violet', hat: 'beret', hatC: 'violet', freckles: true } },
+  { id: 'n06', look: { skin: 'deep', hair: 'bald', hairC: 'grey', top: 'violet', legs: 'black', beard: true, scarf: 'gold' } },
+  { id: 'n07', look: { skin: 'deep', hair: 'bob', hairC: 'black', top: 'navy', legs: 'cream', child: true, hat: 'captain', hatC: 'sky' } },
+  { id: 'n08', look: { skin: 'tan', hair: 'short', hairC: 'grey', top: 'violet', legs: 'navy', coat: true, glasses: true, scarf: 'gold', stache: true, badge: 'star', lined: true } },
+  { id: 'n09', look: { skin: 'deep', hair: 'curly', hairC: 'brown', top: 'green', legs: 'cream', glasses: true, hat: 'wide', hatC: 'cream', scarf: 'wine' } },
+  { id: 'n10', look: { skin: 'fair', hair: 'braids', hairC: 'brown', top: 'gold', legs: 'green', hat: 'wide', hatC: 'green', freckles: true } },
+  { id: 'n11', look: { skin: 'fair', hair: 'short', hairC: 'grey', top: 'black', legs: 'black', coat: true, scarf: 'wine', brow: true } },
+  { id: 'n12', look: { skin: 'tan', hair: 'curly', hairC: 'black', top: 'sky', legs: 'leather', hat: 'hood', hatC: 'gold' } },
+  { id: 'n13', look: { skin: 'deep', hair: 'bun', hairC: 'grey', top: 'gold', legs: 'leather', skirt: true, scarf: 'orange', apron: 'leather' } },
+  { id: 'n14', look: { skin: 'fair', hair: 'bob', hairC: 'black', top: 'leather', legs: 'teal', lens: true, scarf: 'teal' } },
+  { id: 'n15', look: { skin: 'tan', hair: 'tail', hairC: 'blond', top: 'wine', legs: 'black', beard: true, hat: 'beanie', hatC: 'teal' } },
+  { id: 'n16', look: { skin: 'deep', hair: 'tail', hairC: 'red', top: 'teal', legs: 'cream', hat: 'cap', hatC: 'green', freckles: true } },
+  { id: 'n17', look: { skin: 'tan', hair: 'curly', hairC: 'blond', top: 'orange', legs: 'sky', beard: true, scarf: 'green' } },
+  { id: 'n18', look: { skin: 'tan', hair: 'plait', hairC: 'grey', top: 'cream', legs: 'teal', skirt: true, coat: true, scarf: 'teal', lined: true } },
+  { id: 'n19', look: { skin: 'fair', hair: 'short', hairC: 'black', top: 'leather', legs: 'black', coat: true, hat: 'hood', hatC: 'navy' } },
+  { id: 'n20', look: { skin: 'tan', hair: 'bob', hairC: 'grey', top: 'green', legs: 'brown', skirt: true, lens: true, scarf: 'violet' } },
+  { id: 'n22', look: { skin: 'fair', hair: 'shaved', hairC: 'grey', top: 'khaki', legs: 'khaki', lined: true, smile: true, lean: true, clipped: true, tunic: true } },
+  { id: 'n21', look: { skin: 'fair', hair: 'bald', hairC: 'grey', top: 'wine', legs: 'cream', apron: 'cream', glasses: true, scarf: 'cream' } },
 ];
 export const LIFE14: Record<string, Life> = {
   n01: { home: 'H09', job: ['Assists at the academy', '在数学学院当助教'], wet: 'B03#1', nature: ['Competitive, admits it when beaten', '好胜，嘴快，输了会认'], ties: ['mira', 'toby', 'ivy'], tale: ['Stayed on after graduating last year. Doesn’t say why.', '去年毕业后留了下来，问起原因就岔开话题。'],
@@ -43,7 +42,7 @@ export const LIFE14: Record<string, Life> = {
     work: [[0, '~S05'], [7, 'S05'], [22, '~S05']] },
   n07: { home: 'S11', job: ['Schoolchild; first mate', '小学生，自封大副'], wet: 'S11', nature: ['Bold, gives orders', '胆大，爱发号施令'], ties: ['suli', 'hale', 'kit'], tale: ['Every gull in the harbor has a rank.', '给港口每只海鸥都封了军衔。'],
     work: [[0, 'S11'], [8, '@S01,40,30'], [12, 'S11'], [14, '@B19,-40,26'], [18, 'S11']] },
-  n08: { home: 'W01', job: ['Watches the sky', '观测星空'], wet: 'W01', nature: ['Quiet, except about stars', '话少，看星星时像换了个人'], ties: ['chen', 'lys', 'n12'], tale: ['When the observatory closed, she didn’t leave.', '观测站停用以后，她一个人留了下来。'],
+  n08: { home: 'W01', job: ['Watches the sky', '观测星空'], wet: 'W01', nature: ['Quiet, except about stars', '话少，看星星时像换了个人'], ties: ['chen', 'lys', 'n12'], tale: ['When the observatory closed, he didn’t leave.', '观测站停用以后，他一个人留了下来。'],
     work: [[0, 'W01'], [15.5, '@W01,46,32'], [18, 'W01']] },
   n09: { home: 'W02', job: ['Runs the botanic garden', '照看植物园'], wet: 'W02', nature: ['More patient with plants than with people', '温和，对植物比对人耐心'], ties: ['xu', 'iris'], tale: ['Saved one seed from the storm and grew the garden back from it.', '风暴毁了温室，他带走一粒种子，后来又种了回来。'],
     work: [[0, 'W02'], [7, '@W02,-54,64'], [10, 'W02'], [16.5, '@W02,0,104'], [19, 'W02']] },
@@ -69,6 +68,8 @@ export const LIFE14: Record<string, Life> = {
     work: [[0, 'W12'], [9.5, '@W12,-40,34'], [13, 'W12'], [16, '@W12,40,44'], [19, 'W12']] },
   n20: { home: '~A02', job: ['Sells books', '开书店'], wet: 'A02', nature: ['No spoilers in the shop', '爱推荐冷门书，不许人剧透'], ties: ['lin', 'n02'], tale: ['Was a ship’s engineer; carried a hold of old books ashore and stayed.', '年轻时在船上修机器，把一船旧书搬上岸就不走了。'],
     work: [[0, '~A02'], [9, 'A02'], [18, '@A02,-30,24'], [20, '~A02']], off: [[0, '~A02'], [10, 'A02'], [15, 'B03#0'], [18, '~A02']] },
+  n22: { home: 'I06', job: ['Lives on Coconut Isle with his dog', '和狗一起住在椰林岛'], wet: 'I06', nature: ['Never leaves his island, glad of a visitor', '从不出岛，有人来坐坐就高兴'], tale: ['Came for a weekend, years ago. The dog liked it, so they stayed.', '好些年前来过一个周末，狗喜欢这儿，就住下了。'],
+    work: [[0, 'I06'], [7, '@I06,-26,22'], [11.5, 'I06'], [13, '@I06,30,46'], [18.5, 'I06']] },
   n21: { home: '~A01', job: ['Cooks for the academy', '开学院餐厅'], wet: 'A01', nature: ['His menu reads like lecture notes', '爱讲课，菜单像讲义'], ties: ['chen', 'rosa'], tale: ['Taught physics once, and found he preferred soup.', '从前教物理，后来发现自己更爱炖汤。'],
     work: [[0, '~A01'], [9, '@A01,34,26'], [10.5, 'A01'], [21.5, '~A01']] },
 };
@@ -97,7 +98,7 @@ export const SEATS14: Record<string, [number, number, 'side' | 'down' | 'up', (1
 /** Posts in rooms that had nobody in them. */
 export const POST_IN: Record<string, { who: string; x: number; y: number; face?: 'side' | 'down' | 'up' }[]> = { F07: [{ who: 'n15', x: 60, y: 56, face: 'down' }], I03: [{ who: 'n16', x: 50, y: 50, face: 'down' }], I01: [{ who: 'n17', x: 56, y: 52, face: 'down' }] };
 export const LIKES14: Record<string, string[]> = {
-  n01: ['strawberry', 'quartz'], n02: ['wood', 'ironbar'], n03: ['snapper', 'seaglass'], n04: ['pumpkin', 'pear'], n05: ['tulip', 'sunflower'], n06: ['peach', 'honey'], n07: ['seaglass', 'bread'], n08: ['topaz', 'soup'], n09: ['tulip', 'cabbage'], n10: ['ladybug', 'blueberry'], n11: ['grape', 'amethyst'], n12: ['orange', 'soup'], n13: ['sunflower', 'apple'], n14: ['amethyst', 'topaz'], n15: ['bread', 'potato'], n16: ['cabbage', 'seaglass'], n17: ['coconut', 'oldcoin'], n18: ['carrot', 'pear'], n19: ['oldcoin', 'bread'], n20: ['pear', 'milk'], n21: ['pumpkin', 'milk'],
+  n01: ['strawberry', 'quartz'], n02: ['wood', 'ironbar'], n03: ['snapper', 'seaglass'], n04: ['pumpkin', 'pear'], n05: ['tulip', 'sunflower'], n06: ['peach', 'honey'], n07: ['seaglass', 'bread'], n08: ['topaz', 'soup'], n09: ['tulip', 'cabbage'], n10: ['ladybug', 'blueberry'], n11: ['grape', 'amethyst'], n12: ['orange', 'soup'], n13: ['sunflower', 'apple'], n14: ['amethyst', 'topaz'], n15: ['bread', 'potato'], n16: ['cabbage', 'seaglass'], n17: ['coconut', 'oldcoin'], n18: ['carrot', 'pear'], n19: ['oldcoin', 'bread'], n20: ['pear', 'milk'], n21: ['pumpkin', 'milk'], n22: ['coconut', 'pear'],
 };
 export const WORDS14: Record<string, T2[]> = {
   n01: [['You solved it that way? Okay. Mine was shorter, though.', '你是这么做的？行吧。不过我的步骤更短。'], ['I grade forty papers a week. Thirty of them drop the same minus sign.', '我一周改四十份作业，有三十份丢的是同一个负号。'], ['Race me to the clock? Loser carries the books.', '比一比谁先跑到钟楼？输的人抱书。']],
@@ -120,5 +121,6 @@ export const WORDS14: Record<string, T2[]> = {
   n18: [['The fog here has edges. If you stand still long enough you can see it decide.', '这儿的雾是有边的。站久一点，能看出它在拿主意。'], ['A proof is a letter to someone you haven’t met.', '证明，就是写给没见过面的人的信。'], ['Do the carrots still come up first by the south wall?', '南墙根那块地，还是胡萝卜最先冒头吗？']],
   n19: [['North is easy. It’s the rest that moves.', '北边好画，会动的是别的地方。'], ['I leave one corner empty. Someone always has something to put there.', '我总留一个角不画，总有人有东西要放进去。'], ['You have been somewhere I haven’t. I can tell by the shoes.', '你去过我没去过的地方，看鞋就知道。']],
   n20: [['Page ninety. That’s all I’ll say. Page ninety.', '第九十页。我只能说这么多。第九十页。'], ['{lin} lends them, I sell them, and people read them on the steps between us.', '{lin}借书，我卖书，大家却坐在我们俩中间的台阶上看书。'], ['A book with a coffee ring has been loved. Half price.', '有咖啡印的书，说明有人真心喜欢过。半价。']],
+  n22: [['You rowed all this way? Sit down. The dog has already checked you.', '划这么远过来的？坐吧，狗已经查过你了。'], ['I don’t go over to the big island. Anyone who wants me knows where the boat is.', '大岛我不去。谁想找我，船就停在那儿。'], ['That’s Officer Woof. He guards the house, the boat, and the coconuts. He’s strictest about the coconuts.', '那是汪警卫，看家、看船、看椰子，椰子看得最严。'], ['We walk around the island every evening. One of my steps is four of his, and we still get home together.', '我们每天傍晚绕岛走一圈。我走一步，他走四步，到家还是一块儿到。']],
   n21: [['Observe: heat rises, so the lid stays on. This concludes the lecture. Eat.', '请看：热气往上走，所以要盖锅盖。本节课到此结束，吃饭。'], ['Twice the pot isn’t twice the time. Volume, my friend, and surface.', '锅大一倍，时间可不是多一倍。这里头是体积和表面积的事。'], ['{rosa} says I measure too much. {rosa} is right, by about eleven percent.', '{rosa}说我什么都要量。说得对，大概对了百分之十一。']],
 };

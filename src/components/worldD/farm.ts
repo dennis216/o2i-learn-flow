@@ -31,6 +31,10 @@ export type SoilTile = {
   sprinkler?: boolean;
   /** pre-laid scenery tile: it does not dry out or grow by itself */
   still?: boolean;
+  /** a change under way, spreading over the tile from (ax, ay) in world
+   * pixels: seconds still to wait, how far it has come (0..1), how long it
+   * takes, and what the tile was before (null: grass) */
+  turn?: { wait: number; k: number; dur: number; ax: number; ay: number; was: SoilTile | null };
 };
 
 const key = (tx: number, ty: number) => ty * 4096 + tx;
@@ -64,10 +68,10 @@ const ramp = (...c: string[]) => c.map(abgr);
 // under the golden path earth so the two never read as one material;
 // water darkens and cools it; dry soil pales toward the path colour.
 const SOIL: Record<SoilState, number[]> = {
-  tilled: ramp('#523520', '#634226', '#744f2c', '#866036', '#9c7344'),
-  sown: ramp('#523520', '#634226', '#744f2c', '#866036', '#9c7344'),
-  wet: ramp('#30221a', '#3c2a1e', '#483322', '#563e2a', '#6c5444'),
-  dry: ramp('#5e4230', '#6e5038', '#7e5e42', '#8e6c4c', '#a07e5a'),
+  tilled: ramp('#4e311c', '#623f23', '#76502c', '#8c6437', '#a67c48'),
+  sown: ramp('#4e311c', '#623f23', '#76502c', '#8c6437', '#a67c48'),
+  wet: ramp('#2c1c14', '#3a2618', '#48301e', '#573c28', '#6e523c'),
+  dry: ramp('#654830', '#775839', '#8a6843', '#9d7a50', '#b69465'),
   harvested: ramp('#5a3b22', '#6a4828', '#7a5530', '#8a633a', '#9c7548'),
 };
 const hexRGB = (h: string) => {
@@ -75,13 +79,15 @@ const hexRGB = (h: string) => {
   return [n >> 16, (n >> 8) & 255, n & 255];
 };
 const SOIL_RGB = {
-  tilled: ['#523520', '#634226', '#744f2c', '#866036', '#9c7344'].map(hexRGB),
-  wet: ['#30221a', '#3c2a1e', '#483322', '#563e2a', '#6c5444'].map(hexRGB),
+  tilled: ['#4e311c', '#623f23', '#76502c', '#8c6437', '#a67c48'].map(hexRGB),
+  wet: ['#2c1c14', '#3a2618', '#48301e', '#573c28', '#6e523c'].map(hexRGB),
 };
-const BLADE = ramp('#418b35', '#5b9f35');
+const BLADE = ramp('#4a8440', '#5f9c44', '#77b34c');
+/** earth thrown out over the edge and dried pale there */
+const RIM = ramp('#8a6438', '#a67e4a', '#be9860', '#cfac74'), RIM_WET = ramp('#6e4c2c', '#8a663c', '#a17c4c', '#b8925c');
 const STRAW = ramp('#9a7a40', '#c8a860', '#e0c880');
 const LEAFBIT = ramp('#3f7a3a', '#5a9a44');
-const GLINT = abgr('#8aa4b4');
+const GLINT = ramp('#7f929a', '#a9bcc0', '#5e6262');
 const SEED = abgr('#2a1a10');
 
 export class Soil {
@@ -175,8 +181,18 @@ export class Soil {
     if (x1 > x0) this.paintBox(x0 - 12, y0 - 12, x1 + 12, y1 + 12);
   }
   private occ(tx: number, ty: number) {
-    return this.tiles.has(key(tx, ty)) ? 1 : 0;
+    const t = this.tiles.get(key(tx, ty));
+    // ground still being broken joins its neighbours once most of it is open
+    return !t || (t.turn && !t.turn.was && (t.turn.wait > 0 || t.turn.k < 0.7)) ? 0 : 1;
   }
+  /** How the ground at a tile looks from now on, the change running out
+   * from where the tool struck. */
+  spread(tx: number, ty: number, t: SoilTile, wait: number, dur: number, ax: number, ay: number) {
+    const was = this.at(tx, ty) ?? null;
+    this.tiles.set(key(tx, ty), { ...t, turn: { wait, k: 0, dur, ax, ay, was: was && { ...was, turn: undefined } } });
+    this.moving.add(key(tx, ty)); this.touch(tx, ty);
+  }
+  private moving = new Set<number>();
   /** One pixel of soil (0: none, the grass shows).
    *
    * Round H: worked ground is laid tile by tile on the 16 px grid, as on a
@@ -191,8 +207,13 @@ export class Soil {
   pixel(x: number, y: number): number {
     const tx = Math.floor(x / TILE),
       ty = Math.floor(y / TILE);
-    const t = this.at(tx, ty);
+    let t = this.at(tx, ty);
     if (!t) return 0;
+    if (t.turn) {
+      const q = t.turn, d = Math.hypot(x + 0.5 - q.ax, (y + 0.5 - q.ay) * 1.15) + (vnoise(x, y, 3) - 0.5) * 7;
+      if (q.wait > 0 || d > q.k * 27) { if (!q.was) return 0; t = q.was; }
+      else if (!q.was && d > q.k * 27 - 2.2 && q.k < 0.95) return hash(x, y) < 0.5 ? SOIL.tilled[4] : SOIL.tilled[0]; // the lip of the cut
+    }
     const lx = x - tx * TILE,
       ly = y - ty * TILE;
     const N = this.occ(tx, ty - 1),
@@ -212,30 +233,31 @@ export class Soil {
     for (const [a, b] of [[eN, eW], [eN, eE], [eS, eW], [eS, eE]]) if (a < r0 && b < r0) e = Math.min(e, r0 - Math.hypot(r0 - a, r0 - b));
     if (e < 0) return 0;
     const R = this.ramp(t);
-    // the lawn's blades reaching over the rim: down over the top edge, up
-    // over the bottom edge
-    if (!this.indoors && eN < 4) {
-      const b = hash(x, ty * 7 + 1);
-      if (b < 0.34 && eN < 1 + Math.floor(b * 9)) return eN < 1 ? BLADE[1] : BLADE[0];
+    const wet = t.st === 'wet', h = hash(x, y);
+    if (!this.indoors) {
+      // the lawn's blades reaching over the rim: down over the top edge, up
+      // over the bottom one, in from the sides, a tuft here and there longer
+      const long = (u: number, k: number) => { const b = hash(u, k); return b < 0.42 ? 1 + Math.floor(b * 9) + (hash(u >> 2, k + 9) < 0.24 ? 2 : 0) : 0; };
+      if (eN < 6) { const n = long(x, ty * 7 + 1); if (eN < n) return BLADE[eN < 1 ? 1 : eN > n - 1.4 ? 0 : 1]; }
+      if (eS < 6) { const n = long(x + 77, ty * 5 + 2); if (eS < n) return BLADE[eS > n - 1.4 ? 2 : 1]; }
+      if (eW < 3 && hash(y >> 1, tx * 3 + 5) < 0.3 && eW < 1 + hash(y, tx) * 2) return BLADE[1];
+      if (eE < 3 && hash(y >> 1, tx * 3 + 9) < 0.3 && eE < 1 + hash(y, tx + 5) * 2) return BLADE[1];
     }
-    if (!this.indoors && eS < 4) {
-      const b = hash(x * 3, ty * 5 + 2);
-      if (b < 0.28 && eS < 1 + Math.floor(b * 8)) return eS < 1 ? BLADE[0] : BLADE[1];
+    // the outer edge: pale dried crumbs on the lawn's side, then the step
+    // down: shadow under the top and left edges, the far edge catching light
+    const lip = this.indoors ? 1 : 1.2 + vnoise(x, y, 4) * 2.1;
+    if (e < lip) {
+      const Q = wet ? RIM_WET : RIM;
+      if (eN < 1) return Q[0];
+      return Q[h < 0.16 ? 0 : h < 0.5 ? 1 : h < 0.88 ? 2 : 3];
     }
-    // the step down from the lawn: shadow under the top edge, light on the
-    // lip along the bottom
-    if (e < 2) {
-      const low = Math.min(eS, eE) < Math.min(eN, eW);
-      if (e < 1) return low ? R[3] : R[0];
-      if (eN < 2.4 || eW < 2) return R[1];
-      if (eS < 2) return hash(x, y * 3) < 0.7 ? R[3] : R[4];
-    }
+    if (e < lip + 1.1) { const low = Math.min(eS, eE) < Math.min(eN, eW); return low ? R[h < 0.5 ? 3 : 2] : R[0]; }
+    if (!wet && !this.indoors && e < lip + 3 && h < 0.16) return RIM[h < 0.07 ? 2 : 1];
     // inner corners: the lawn's corner steps in, one pixel of shadow
     if (N && Wn && !NW && lx < 2 && ly < 2 && lx + ly < 2) return R[0];
     if (N && E && !NE && lx > 13 && ly < 2 && 15 - lx + ly < 2) return R[0];
     if (S && Wn && !SW && lx === 0 && ly === 15) return R[3];
     if (S && E && !SE && lx === 15 && ly === 15) return R[3];
-    const h = hash(x, y);
     if (t.st === 'dry') {
       // pale and crumbly, fine cracks where it has dried out
       const cx = Math.floor(x / 7),
@@ -274,7 +296,11 @@ export class Soil {
       const sx = cx * 5 + Math.floor(hash(cx + 3, cy) * 3);
       if (x === sx || x === sx + 1) return fy === 1 ? R[4] : R[2];
     }
-    if (t.st === 'wet' && h < 0.014) return GLINT;
+    if (wet) { // water lying in the furrows takes the sky
+      if (fy === 0 && hash(x >> 1, Math.floor(yy / 5)) < 0.1) return GLINT[x & 1 ? 0 : 1];
+      if (h < 0.012) return GLINT[0];
+      if (fy === 1 && hash(x >> 2, yy) < 0.12) return GLINT[2];
+    }
     if (t.st === 'harvested') {
       // stubble and a few leaves left behind
       const sx = Math.floor(x / 3),
@@ -294,8 +320,9 @@ export class Soil {
         if (ly === hy - 1 && lx === jx) return R[4];
       }
     }
-    const n = vnoise(x, y, 6);
-    return R[n > 0.66 ? 3 : 2];
+    // the loose heart of the bed is darker than its edge
+    const n = vnoise(x, y, 6) - Math.min(0.12, e * 0.012);
+    return R[n > 0.62 ? 3 : n < 0.24 ? 1 : 2];
   }
   /** The ramp a tile shows now: a freshly watered tile darkens over a
    * moment (wetT runs 0..1). */
@@ -328,6 +355,14 @@ export class Soil {
   /** Growth and drying (demo speed: a stage every 1.6 s while wet; a
    * watered bed dries after 14 s). */
   step(dt: number, changed: (tx: number, ty: number) => void) {
+    for (const k of this.moving) {
+      const t = this.tiles.get(k), q = t?.turn;
+      if (!t || !q) { this.moving.delete(k); continue; }
+      const was = q.wait > 0 ? -1 : Math.floor(q.k * 9);
+      if (q.wait > 0) q.wait -= dt; else q.k = Math.min(1, q.k + dt / q.dur);
+      const tx = k % 4096, ty = Math.floor(k / 4096);
+      if (q.k >= 1) { t.turn = undefined; this.moving.delete(k); this.touch(tx, ty); } else if (was !== (q.wait > 0 ? -1 : Math.floor(q.k * 9))) this.touch(tx, ty);
+    }
     for (const [k, t] of this.tiles) {
       if (t.wetT !== undefined && t.wetT < 1) {
         t.wetT = Math.min(1, t.wetT + dt * 1.4);

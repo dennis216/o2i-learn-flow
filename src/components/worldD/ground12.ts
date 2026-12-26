@@ -56,6 +56,31 @@ function lawn(x: number, y: number, se: number, tone: number, lush: number, wood
   const co = vn(x, y, 84, 3), m = mark(x, y, TUFTS, 15, 12, co > 0.52 ? 0.5 : co > 0.4 ? 0.16 : 0.03, 7); if (!m) return base;
   return m > 0 ? mixc(base, P[clamp(tone + 1, 0, 4)], 0.85) : mixc(base, P[clamp(tone - 1, 0, 4)], 0.8);
 }
+// what grows wild in open grass: clover, bent dry blades, small flowers
+const CLOVER = [['.l.l', 'ldld', '.dd.'], ['l.l.', 'dldl', '.d.d'], ['.l.', 'ldl', '.d.']], BENT = [['l...', '.l.l', '..ld', '..d.'], ['...l', 'l.l.', 'dl..', '.d..'], ['.l..', '.l.l', 'd.l.', '.dd.']], BLOOM = [['l', 'd'], ['l.l', 'dd.'], ['.l', 'ld', 'd.']];
+const DRY: R = [0xc4bf62, 0xbdb858, 0xb0803c], FLOW: R[] = [[0xf6f2e4, 0xf4d95c, 0xf6f2e4, 0xe9a6bc], [0xf4d95c, 0xf6f2e4, 0xa9b8ec, 0xf4d95c], [0xe2a05a, 0xe8d8b0, 0xc88a94, 0xe2a05a]];
+/** Open grass nobody has turned over yet, on the same ground as every lawn:
+ * drifts of longer and of shorter grass that end in blades, clover in
+ * company, a few flowers and dry stalks, here and there thin earth showing.
+ * trod: how far from a way; bank: how far from water. */
+function meadow(x: number, y: number, se: number, tone: number, trod: number, bank: number): number {
+  const P = G4[se], tooth = (lat(x, y >> 2) - 0.5) * 0.05 + (lat(x >> 1, y >> 3) - 0.5) * 0.03;
+  const tall = vn(x, y, 62, 31) * 0.66 + vn(x, y, 19, 32) * 0.34 + tooth + clamp(1 - (bank - 14) / 26) * 0.16, thin = vn(x, y, 34, 41) * 0.62 + vn(x, y, 11, 42) * 0.38 - tooth + clamp(1 - trod / 20) * 0.17;
+  let c = P[tone];
+  if (tone === 2) {
+    if (tall > 0.72) c = mixc(P[2], P[1], 0.52); else if (tall > 0.61) c = mixc(P[2], P[1], 0.24); else if (tall < 0.31) c = mixc(P[2], P[3], 0.34);
+    if (thin > 0.81) { // earth between the roots
+      if (thin > 0.835) { const k = mark(x, y, TUFTS, 9, 7, 0.55, 13); return k > 0 ? P[3] : k < 0 ? P[1] : mark(x, y, PEB, 15, 11, 0.2, 57) > 0 ? EARTH[4] : mixc(EARTH[3], c, se === 2 ? 0.1 : 0.22); }
+      c = mixc(c, EARTH[4], 0.34);
+    }
+  }
+  if (tall > 0.66) { const t = mark(x, y, TALL, 13, 10, tall > 0.74 ? 0.62 : 0.34, 31); if (t) return mixc(c, P[t > 0 ? 3 : 0], t > 0 ? 0.6 : 0.5); }
+  const cl = vn(x, y, 27, 36); if (cl > 0.72 && tall < 0.66) { const t = mark(x, y, CLOVER, 6, 5, 0.72, 37); if (t) return t > 0 ? mixc(P[2], P[3], 0.5) : mixc(P[1], P[0], 0.25); }
+  const fl = vn(x, y, 44, 38); if (fl > 0.6) { const f = mark(x, y, BLOOM, 13, 11, (fl - 0.56) * 1.3, 39); if (f > 0) return FLOW[se][Math.floor(vn(x, y, 30, 40) * 4) & 3]; if (f < 0) return P[1]; }
+  const d = mark(x, y, BENT, 31, 23, tall < 0.42 ? 0.34 : 0.14, 47); if (d) return d > 0 ? mixc(c, DRY[se], 0.62) : mixc(c, P[1], 0.6);
+  const co = vn(x, y, 84, 3), m = mark(x, y, TUFTS, 12, 10, co > 0.52 ? 0.56 : co > 0.38 ? 0.36 : 0.2, 7); if (!m) return c;
+  return m > 0 ? mixc(c, P[clamp(tone + 1, 0, 4)], 0.8) : mixc(c, P[clamp(tone - 1, 0, 4)], 0.72);
+}
 /** Snow in layers. Long lips of drifts: white above, a blue step below. */
 function snow(x: number, y: number, tone: number): number {
   const S = G4[3], base = S[clamp(tone, 0, 4)], cw = 46, ch = 20;
@@ -141,7 +166,7 @@ function moulder(x: number, y: number, wood: number, se = 1): number {
 // --------------------------------------------------------------- the land
 export type Way = { k: Mat; w: number; pts: [number, number][]; rough?: number };
 export type Spot = { k: Mat; x: number; y: number; rx: number; ry: number; rough?: number; box?: boolean };
-export type Zone = { id: string; x0: number; y0: number; x1: number; y1: number; rim: number; ways: Way[]; spots: Spot[]; lush?: Spot[]; mown?: [number, number, number, number][]; woods?: [number, number, number, number, number][] };
+export type Zone = { id: string; x0: number; y0: number; x1: number; y1: number; rim: number; ways: Way[]; spots: Spot[]; lush?: Spot[]; /** open grass with things growing in it */ wild?: boolean; woods?: [number, number, number, number, number][] };
 export type Stand = { x: number; y: number; k: string; v: number };
 /** A built thing of stone in the ground: steps (way: 'y' down the page, 'x' across). */
 export type Steps = { x0: number; y0: number; x1: number; y1: number; way: 'x' | 'y' };
@@ -159,11 +184,14 @@ const Q = 2, RANK: Record<string, number> = { litter: 0, moss: 0, mud: 1, earth:
 export class Land {
   private W: number; private H: number; private kinds: Mat[]; private D: Float32Array[]; private half: Float32Array[]; private rough: Map<Mat, number> = new Map();
   private woodF: Float32Array; private cano: Float32Array; private floor: Float32Array; private pinef: Float32Array; private petal: Float32Array; private bank: Float32Array; private trod: Float32Array; private wall: Float32Array; private lushF: Float32Array; private open: Uint8Array; private rim: Float32Array;
-  constructor(public z: Zone, private c: Ctx) {
-    const W = (this.W = Math.ceil((z.x1 - z.x0) / Q) + 2), H = (this.H = Math.ceil((z.y1 - z.y0) / Q) + 2), n = W * H, F = (v = 0) => new Float32Array(n).fill(v);
+  private ox: number; private oy: number; private ey: number;
+  /** `win`: only this part of the zone is wanted (a chunk and a margin round it); what lies outside is not worked out. */
+  constructor(public z: Zone, private c: Ctx, win: { x0: number; y0: number; x1: number; y1: number } = z) {
+    const ox = (this.ox = z.x0 + Math.max(0, Math.floor((win.x0 - z.x0) / Q)) * Q), oy = (this.oy = z.y0 + Math.max(0, Math.floor((win.y0 - z.y0) / Q)) * Q), ex = Math.min(z.x1, win.x1), ey = (this.ey = Math.min(z.y1, win.y1));
+    const W = (this.W = Math.ceil((ex - ox) / Q) + 2), H = (this.H = Math.ceil((ey - oy) / Q) + 2), n = W * H, F = (v = 0) => new Float32Array(n).fill(v);
     this.kinds = [...new Set([...z.ways, ...z.spots].map((q) => q.k))].sort((a, b) => RANK[a] - RANK[b]); this.D = this.kinds.map(() => F(99)); this.half = this.kinds.map(() => F(14));
     this.woodF = F(); this.cano = F(); this.floor = F(); this.pinef = F(); this.petal = F(); this.bank = F(99); this.trod = F(99); this.wall = F(99); this.lushF = F(); this.open = new Uint8Array(n); this.rim = F();
-    const box = (x0: number, y0: number, x1: number, y1: number, f: (i: number, x: number, y: number) => void) => { const a = Math.max(0, Math.floor((x0 - z.x0) / Q)), b = Math.min(W - 1, Math.ceil((x1 - z.x0) / Q)), d = Math.max(0, Math.floor((y0 - z.y0) / Q)), e = Math.min(H - 1, Math.ceil((y1 - z.y0) / Q)); for (let j = d; j <= e; j++) for (let i = a; i <= b; i++) f(j * W + i, z.x0 + i * Q, z.y0 + j * Q); };
+    const box = (x0: number, y0: number, x1: number, y1: number, f: (i: number, x: number, y: number) => void) => { const a = Math.max(0, Math.floor((x0 - ox) / Q)), b = Math.min(W - 1, Math.ceil((x1 - ox) / Q)), d = Math.max(0, Math.floor((y0 - oy) / Q)), e = Math.min(H - 1, Math.ceil((y1 - oy) / Q)); for (let j = d; j <= e; j++) for (let i = a; i <= b; i++) f(j * W + i, ox + i * Q, oy + j * Q); };
     for (const w of z.ways) {
       const K = this.kinds.indexOf(w.k), D = this.D[K], HF = this.half[K], P = bend(w.pts), R0 = w.w / 2, rg = w.rough ?? 1; this.rough.set(w.k, Math.max(this.rough.get(w.k) ?? 0, rg));
       for (let s = 1; s < P.length; s++) { const [ax, ay] = P[s - 1], [bx, by] = P[s], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1, m = R0 + 26; box(Math.min(ax, bx) - m, Math.min(ay, by) - m, Math.max(ax, bx) + m, Math.max(ay, by) + m, (i, x, y) => { const t = clamp(((x - ax) * dx + (y - ay) * dy) / l2), d = Math.hypot(x - ax - dx * t, (y - ay - dy * t) * 1.1) - R0 * (1 + (vn(x, y, 70, 4) - 0.5) * 0.22 * rg); if (d < D[i]) { D[i] = d; HF[i] = R0; } if (d < this.trod[i]) this.trod[i] = d; }); }
@@ -182,12 +210,12 @@ export class Land {
     for (const t of c.trees) { const f = FLOOR_OF[t.k]; if (!f) continue; const [rc, rl] = f;
       box(t.x - rc * 1.4, t.y - rc, t.x + rc * 1.4, t.y + rc, (i, x, y) => { const d = Math.hypot((x - t.x) / (rc * 1.1), (y - t.y + 1) / (rc * 0.56)); if (d < 1) this.cano[i] = Math.max(this.cano[i], 1 - d); const l = Math.hypot((x - t.x) / rl, (y - t.y - 1) / (rl * 0.55)); if (l < 1) { this.floor[i] = Math.max(this.floor[i], 1 - l); if (t.k === 'cherry') this.petal[i] = Math.max(this.petal[i], 1 - l); if (NEEDLED.has(t.k)) this.pinef[i] = Math.max(this.pinef[i], 1 - l); } }); }
   }
-  private at(F: Float32Array, x: number, y: number) { const X = (x - this.z.x0) / Q, Y = (y - this.z.y0) / Q, i = Math.floor(X), j = Math.floor(Y), u = X - i, v = Y - j, k = j * this.W + i; return (F[k] * (1 - u) + F[k + 1] * u) * (1 - v) + (F[k + this.W] * (1 - u) + F[k + this.W + 1] * u) * v; }
-  isOpen(x: number, y: number) { const i = Math.floor((x - this.z.x0) / Q), j = Math.floor((y - this.z.y0) / Q); return i >= 0 && j >= 0 && i < this.W - 1 && j < this.H - 1 && !!this.open[j * this.W + i]; }
+  private at(F: Float32Array, x: number, y: number) { const X = (x - this.ox) / Q, Y = (y - this.oy) / Q, i = Math.floor(X), j = Math.floor(Y), u = X - i, v = Y - j, k = j * this.W + i; return (F[k] * (1 - u) + F[k + 1] * u) * (1 - v) + (F[k + this.W] * (1 - u) + F[k + this.W + 1] * u) * v; }
+  isOpen(x: number, y: number) { const i = Math.floor((x - this.ox) / Q), j = Math.floor((y - this.oy) / Q); return i >= 0 && j >= 0 && i < this.W - 1 && j < this.H - 1 && !!this.open[j * this.W + i]; }
   /** How near a way or yard: below 0 is on it. */
   way(x: number, y: number) { const { z } = this; return x < z.x0 || y < z.y0 || x >= z.x1 || y >= z.y1 ? 99 : this.at(this.trod, x, y); }
   /** An edge, a little uneven: long slow bends and a few small ones. */
-  private edge(F: Float32Array, x: number, y: number, r: number) { return this.at(F, x, clamp(y, this.z.y0, this.z.y1 - 1)) + ((vn(x, y, 26, 1) - 0.5) * 7 + (vn(x, y, 8, 2) - 0.5) * 3.4) * r; }
+  private edge(F: Float32Array, x: number, y: number, r: number) { return this.at(F, x, clamp(y, this.oy, this.ey - 1)) + ((vn(x, y, 26, 1) - 0.5) * 7 + (vn(x, y, 8, 2) - 0.5) * 3.4) * r; }
   pixel(x: number, y: number, se: number): number {
     const { z, c } = this;
     for (const s of c.steps ?? []) if (x >= s.x0 && x < s.x1 && y >= s.y0 && y < s.y1) return s.way === 'y' ? stepPixel(y - s.y0, Math.min(x - s.x0, s.x1 - 1 - x), x, se) : stepPixel(x - s.x0, Math.min(y - s.y0, s.y1 - 1 - y), y, se);
@@ -228,9 +256,10 @@ export class Land {
     // ---- grass, in the light it has here
     const sh = this.at(this.cano, x, y) + (vn(x, y, 5, 8) - 0.5) * 0.16, evergreenShade = se === 3 ? this.at(this.pinef, x, y) + (vn(x, y, 6, 8) - 0.5) * 0.2 > 0.22 : sh > (inWood ? 0.42 : 0.24);
     const worn = !inWood && trod < 7 && trod > 0 && se < 3 && trod + (vn(x, y, 7, 4) - 0.5) * 6 < 3.5, tone = se === 3 ? (lee ? 0 : evergreenShade ? 1 : 2) : lee ? 0 : evergreenShade ? 1 : worn ? 3 : 2;
-    if (se < 3 && trod > 0 && z.mown?.some((m) => { const w = (vn(x, y, 9, 4) - 0.5) * 6 + (vn(x, y, 46, 5) - 0.5) * 22 + 6, a = Math.max(0, m[0] + 34 - x, x - m[2] + 34), b = Math.max(0, m[1] + 34 - y, y - m[3] + 34); return Math.hypot(a, b) < 34 + w; })) { const G = G4[se], t = mark(x, y, TUFTS, 34, 26, 0.24, 77); return t && !lee ? (t > 0 ? G[4] : G[2]) : mixc(G[2], G[3], lee ? 0 : 0.55); }
+    const lushed = Math.max(this.at(this.lushF, x, y), wall < 11 ? 0.6 : 0);
+    if (z.wild && se < 3 && !inWood && wood <= 0.34 && lushed <= 0.45) return meadow(x, y, se, worn && trod + (vn(x, y, 5, 44) - 0.5) * 5 > 2.4 ? 2 : tone, trod, bk);
     if (!inWood && wood > 0.34 && se < 3) return mixc(lawn(x, y, se, tone, 0, false), WOOD4[se][2], 0.45);
-    return lawn(x, y, se, tone, Math.max(this.at(this.lushF, x, y), wall < 11 ? 0.6 : 0), inWood);
+    return lawn(x, y, se, tone, lushed, inWood);
   }
   /** Paint part of the zone (rows r0..r1) into a chunk's pixels; at its rim it
    * passes into the island's older ground in a few even steps. */

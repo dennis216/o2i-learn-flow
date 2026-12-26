@@ -1,14 +1,17 @@
 // The islanders (rounds 9 and 11): town.ts says where each one is at each
 // hour; here they walk there along the real roads, in and out of the doors,
 // and say what they have to say. They belong to the local trial.
+import { newsFrom } from './news.ts';
 import { SQUARE, fairSay } from './fair.ts';
 import { personArt, PERSON_O, type Face } from './people.ts';
 import { ROOMS, roomOf } from './rooms.ts';
 import { mind } from './favours.ts';
+import { NEAR, hello, invite } from './chat16.ts';
 import type { Room } from './room.ts';
 import { LIFE, SEATS, dayOf, groundOf, stopAt } from './town.ts';
 import { LIKES14, WORDS14 } from './cast14.ts';
 import routes from '../assets/routes.json';
+import { WHO } from './who.ts';
 import * as S from './sim.ts';
 import { ITEMS, CROP_RULES } from './items.ts';
 import type { Game, Talk } from './game.ts';
@@ -16,7 +19,7 @@ type T2 = [string, string];
 /** Someone's place on a seat: where they are, how high they are drawn, and the floor beside it. */
 type Seat = { key: string; x: number; y: number; lift: number; face: Face; dir: 1 | -1; fx: number; fy: number };
 /** Homes and the like, where the one who lives there sits down too; elsewhere only visitors and pupils do. */
-const AT_HOME = /^(H0[1246-9]|H10|N0|V0|F07|M0|S1[1-6]|W04)/, PUPILS = new Set(['toby', 'ivy', 'kit', 'wen']);
+const AT_HOME = /^(H0[1246-9]|H10|N0|V0|F07|M0|I06|S1[1-6]|W04)/, PUPILS = new Set(['toby', 'ivy', 'kit', 'wen']);
 type Pt = [number, number, number];
 const ROUTES = routes as unknown as Record<string, number[]>;
 const pointsOf = (a: string, b: string): Pt[] => {
@@ -26,7 +29,7 @@ const pointsOf = (a: string, b: string): Pt[] => {
 };
 /** One stretch of a walk: in a room, or (null) out of doors. */
 type Stretch = { room: string | null; pts: Pt[] };
-export type Folk = { id: string; room: string | null; x: number; y: number; lv: number; hx: number; hy: number; face: Face; dir: 1 | -1; step: number; dist: number; t: number; tx: number; ty: number; at: string | null; seat: boolean; alpha: number; on?: Seat | null; want?: string; busy?: number; stay: number; wait: number; trip: Stretch[] | null; leg: number };
+export type Folk = { id: string; /** in a room not looked into yet */ far?: boolean; room: string | null; x: number; y: number; lv: number; hx: number; hy: number; face: Face; dir: 1 | -1; step: number; dist: number; t: number; tx: number; ty: number; at: string | null; seat: boolean; alpha: number; on?: Seat | null; want?: string; busy?: number; stay: number; wait: number; trip: Stretch[] | null; leg: number };
 const rnd = Math.random, PACE = 34;
 /** A walk across a room's floor, 4 px at a time (breadth first). */
 function across(r: Room, x0: number, y0: number, x1: number, y1: number): Pt[] {
@@ -44,7 +47,7 @@ function across(r: Room, x0: number, y0: number, x1: number, y1: number): Pt[] {
 }
 export class People {
   all: Folk[];
-  private day = -1;
+  private day = -1; private inside: string | null = null;
   constructor(private ground: (at: string) => { x: number; y: number; level: number } | null) {
     this.all = Object.keys(LIFE).map((id) => ({ id, room: 'home', x: 0, y: 0, lv: 0, hx: 0, hy: 0, face: 'down', dir: 1, step: -1, dist: 0, t: 1 + rnd() * 4, tx: 0, ty: 0, at: null, seat: false, alpha: 1, stay: 0, wait: 0, trip: null, leg: 0 }));
   }
@@ -75,10 +78,13 @@ export class People {
   }
   /** Be there already. */
   private settle(p: Folk, at: string, offset: (id: string) => [number, number]) {
-    p.at = at; p.trip = null; p.step = -1; p.wait = 0; p.on = null; p.want = undefined; p.busy = 0;
+    p.at = at; p.trip = null; p.step = -1; p.wait = 0; p.on = null; p.want = undefined; p.busy = 0; p.far = false;
     if (at[0] === '~') { p.room = 'home'; return; }
     if (at[0] === '@' || at[0] === '=') { const q = this.ground(at); if (!q) { p.room = 'home'; return; } p.room = null; p.x = p.hx = p.tx = q.x; p.y = p.hy = p.ty = q.y; p.lv = q.level; p.seat = false; return; }
-    const r = at.split('#')[0], o = offset(r), q = this.post(p.id, at); p.room = r; p.x = p.hx = p.tx = q.x + o[0]; p.y = p.hy = p.ty = q.y + o[1]; p.face = q.face; p.dir = q.dir; p.seat = true;
+    const r = at.split('#')[0];
+    // in a room nobody is looking into: which chair they have is worked out when somebody does
+    if (r !== this.inside) { const q = this.post(p.id, at); p.room = r; p.x = p.hx = p.tx = q.x; p.y = p.hy = p.ty = q.y; p.seat = true; p.far = true; return; }
+    const o = offset(r), q = this.post(p.id, at); p.room = r; p.x = p.hx = p.tx = q.x + o[0]; p.y = p.hy = p.ty = q.y + o[1]; p.face = q.face; p.dir = q.dir; p.seat = true;
     const room = roomOf(r), on = room ? this.seat(p, at, { ...q, x: p.x, y: p.y }, room) : null;
     if (on) { p.on = on; p.x = p.hx = p.tx = on.x; p.y = p.hy = p.ty = on.y; p.face = on.face; p.dir = on.dir; }
   }
@@ -125,7 +131,8 @@ export class People {
     if ((p.t -= dt) < 0) { p.t = 3 + rnd() * 7; if (p.seat && p.room && !p.at?.includes('#') && rnd() < 0.55) { const q = this.post(p.id, p.at!); if (Math.hypot(p.x - p.hx, p.y - p.hy) < 6) { p.face = q.face; p.dir = q.dir; p.busy = 4 + rnd() * 5; } else { p.tx = p.hx; p.ty = p.hy; p.t = 0.5; } } else if (rnd() < 0.4) { p.face = (['down', 'side', 'down'] as Face[])[Math.floor(rnd() * 3)]; p.dir = rnd() < 0.5 ? 1 : -1; } else { p.tx = p.hx + (rnd() - 0.5) * rx; p.ty = p.hy + (rnd() - 0.5) * ry; } }
   }
   step(dt: number, now: { day: number; min: number; rain: boolean }, room: string | null, me: { x: number; y: number }, offset: (id: string) => [number, number], walk: (x: number, y: number, lv: number) => number, bout?: (id: string, min: number) => string | null) {
-    const fresh = now.day !== this.day; this.day = now.day;
+    const fresh = now.day !== this.day; this.day = now.day; this.inside = room;
+    if (room) for (const p of this.all) if (p.far && p.room === room && !p.trip) this.settle(p, p.at!, offset);
     for (const p of this.all) {
       const list = dayOf(p.id, now.day, now.rain), s = list[stopAt(list, now.min)], at = bout?.(p.id, now.min) ?? s[1];
       if (fresh || p.at === null) {
@@ -179,7 +186,7 @@ const W: Record<string, T2[]> = {
   nan: [['Watch the float, not the fish.', '盯浮漂，别盯鱼。'], ['Trout like the quick water by the mill. Snapper only from the pier.', '鳟鱼喜欢水磨坊边的急流，红鲷只在码头外头。']],
   wen: [['You walk like your grandfather. He also forgot to water on Tuesdays.', '你走路像你爷爷。他也总在周二忘了浇水。'], ['Leave one corner of the field to the flowers. The bees do the math.', '地里留一角种花，账让蜜蜂去算。'], ['I knitted this from your sheep. Don’t tell them.', '这是用你家羊的毛织的。别告诉它们。']],
   toby: [['I got four out of five! The fifth one was a trap.', '我五道对了四道！第五道是陷阱。'], ['If you hop on every third flagstone you reach the clock in exactly eleven hops.', '每隔三块石板跳一下，正好十一跳到钟楼。']],
-  ivy: [['The icosahedron is my favourite. Don’t tell the cube.', '我最喜欢二十面体。别告诉立方体。'], ['{mira} draws a perfect circle without looking. I counted.', '{mira}老师不看黑板也能画出正圆。我数过。']],
+  ivy: [['The icosahedron is my favourite. Don’t tell the cube.', '我最喜欢二十面体。别告诉立方体。'], ['{mira} draws a perfect circle without looking. I counted.', '{mira}不看黑板也能画出正圆。我数过。']],
   dov: [['Lamp, pick, lunch. In that order.', '灯、镐子、午饭。按这个顺序。'], ['There are doors down there with problems carved in them. I go around. You could go through.', '下面有些石门刻着题。我绕着走，你可以直接过。'], ['Carts run downhill by themselves. It’s the uphill that costs lunch.', '矿车下坡自己跑，上坡费的是午饭。']],
   fern: [['The old tree lost a branch in the storm. It has nine hundred more.', '老树在暴风雨里断了根枝。它还有九百根。'], ['Mushrooms after rain, berries after sun.', '雨后看蘑菇，晴天找浆果。'], ['Walk slowly in the jungle. Everything there’s watching politely.', '在雨林里走慢点，里头的家伙都在很有礼貌地看着你。']],
   pip: [['First loaves are out at six. I’ve been awake since something with a two in it.', '第一炉六点出。我从两点多就醒着了。'], ['Double the flour, double the water, not double the salt. Learned that one the hard way.', '面粉翻倍、水翻倍，盐不能翻倍。这是交过学费的。']],
@@ -240,10 +247,10 @@ const LATE: T2[] = [
 ];
 const nth = (id: string) => Object.keys(LIFE).indexOf(id), deal = (l: T2[], id: string, day: number) => l[(nth(id) * 3 + day * 5 + l.length) % l.length];
 export const LIKES: Record<string, string[]> = { chen: ['amethyst', 'pear'], mira: ['tulip', 'peach'], lin: ['tulip', 'grape'], bao: ['corn', 'potato'], rosa: ['pumpkin', 'cabbage', 'tomato'], gard: ['coal', 'iron'], ada: ['bread', 'apple'], hale: ['snapper', 'orange'], nan: ['trout', 'sardine'], wen: ['wool', 'cherry'], toby: ['strawberry', 'blueberry'], ivy: ['blueberry', 'quartz'], dov: ['soup', 'potato'], fern: ['blueberry', 'apple'], pip: ['wheat', 'egg'], iris: ['sunflower', 'tulip'], mei: ['tulip', 'pearl'], sol: ['bread', 'apple'], cora: ['milk', 'egg'], quill: ['ammonite', 'trilobite', 'oldcoin'], xu: ['apple', 'orange'], kit: ['strawberry', 'ladybug'], lark: ['peach', 'seaglass'], bram: ['wood', 'bread'], tang: ['wool', 'sunflower'], mok: ['snapper', 'potato'], fen: ['tuna', 'soup'], suli: ['seaglass', 'orange'], otto: ['corn', 'wheat'], june: ['sunflower', 'wheat'], milo: ['wheat', 'egg'], lys: ['lantern', 'starsand'] };
-Object.assign(W, WORDS14); Object.assign(LIKES, LIKES14);
+Object.assign(W, WORDS14); for (const [id, l] of Object.entries(NEAR)) W[id] = [...W[id], ...l]; Object.assign(LIKES, LIKES14);
 export function talkTo(g: Game, id: string, extra: { label: T2; run: () => void }[] = []): Talk {
   const s = g.s, f = (s.friends[id] ??= { talk: 0, pts: 0, gift: 0 }), first = !f.pts, l = W[id] ?? [deal(RAIN, id, s.day)], lines: T2[] = [];
-  const eve = fairSay(s, id); lines.push(eve ?? l[(s.day + f.talk + id.length) % l.length]);
+  const hi = f.talk ? undefined : hello(s, id, first), eve = fairSay(s, id) ?? newsFrom(s, id) ?? (first ? null : invite(s, id)); lines.push(eve ?? l[WHO[id]?.egg ? (first ? 0 : s.day + f.talk) % l.length : (s.day + f.talk + id.length) % l.length]);
   if (!f.talk) { f.pts += 2; if (first) S.bump(s, 'neighbors'); }
   if (f.talk === 1 && !eve) lines.push(s.min > 20.5 * 60 ? deal(LATE, id, s.day) : s.weather === 'rain' ? deal(RAIN, id, s.day) : S.seasonOf(s.day) === 3 ? deal(COLD, id, s.day) : l[(s.day + f.talk + 2) % l.length]);
   f.talk++;
@@ -254,6 +261,6 @@ export function talkTo(g: Game, id: string, extra: { label: T2; run: () => void 
     if (f.pts >= 30 && f.pts - (love ? 12 : 5) < 30) { S.give(s.bag, 'fert', 5); g.say(['A thank-you: compost ×5', '回礼：堆肥 ×5'], { icon: 'fert' }); }
   } });
   if (then.length) then.push({ label: ['Goodbye', '再见'], run: () => g.open(null) });
-  return { who: id, lines, then: then.length ? then : undefined };
+  return { who: id, hi, lines, then: then.length ? then : undefined };
 }
 void CROP_RULES;

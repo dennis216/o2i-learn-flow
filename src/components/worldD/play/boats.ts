@@ -9,7 +9,7 @@ const WHITE = ramp(0x545a72, 0x9aa4b4, 0xcdd6dc, 0xeff2ec, 0xffffff), TEAL = ram
 type Hull = { L: number; D: number; H: number; side: Ramp; trim: Ramp; bottom: Ramp; stern: number };
 export type BoatKind = 'ferry' | 'ferryRed' | 'ferryBlue' | 'ferryGold' | 'launch' | 'fishing' | 'rowboat' | 'trawler' | 'sail' | 'skiff';
 /** Which boat works which line (data.ferries order): each line has its own colours, the strait to the Mist Isle an open launch. */
-export const CRAFT: BoatKind[] = ['ferryRed', 'ferryGold', 'ferryBlue', 'ferryGold', 'launch', 'ferry'];
+export const CRAFT: BoatKind[] = ['ferryRed', 'ferryGold', 'ferryBlue', 'ferryGold', 'launch', 'ferry', 'rowboat'];
 const GRN = ramp(0x163a2c, 0x24583e, 0x387a52, 0x5aa070, 0x98d0a0), WINE = ramp(0x40141c, 0x6c2430, 0x983a42, 0xc05c58, 0xe89a88);
 export const BOAT: Record<BoatKind, Hull & { stand: [number, number]; pet: [number, number] }> = {
   ferry: { L: 62, D: 14, H: 15, side: WHITE, trim: TEAL, bottom: RED, stern: 10, stand: [18, 3], pet: [34, 5] },

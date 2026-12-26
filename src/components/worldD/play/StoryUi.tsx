@@ -1,11 +1,12 @@
 // The story's own panels (round 14): the letter that begins it, the name,
 // the crossing, the card between chapters, and the page of the task book.
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { view } from './view.ts';
 import type { Game } from './game.ts';
 import * as S from './sim.ts';
 import { iconUrl } from './icons.ts';
-import { personOf, portraitUrl } from './people.ts';
+import { portraitUrl } from './people.ts';
+import { call } from './who.ts';
 import { ITEMS } from './items.ts';
 import { beatOf, board, pay, why, type Side } from './favours.ts';
 const NAME = (id: string): [string, string] => [ITEMS[id].en, ITEMS[id].zh];
@@ -13,66 +14,14 @@ import { CHAPTERS, KEEPSAKE, openSteps, over, stageOf } from './story.ts';
 import { furniName } from './home.ts';
 import { fill, setMe } from './names.ts';
 import { cue } from '../../islandAudio';
+import { itemSize, itemUrl } from './art16.ts';
+import { PARCEL } from './scenes16.ts';
+import { playScene, SCENES } from './play.ts';
 type T = (en: string, zh: string) => string;
 const Ico = ({ id, s = 48 }: { id: string; s?: number }) => <img src={iconUrl(id)} alt="" style={{ width: s, height: s, flex: 'none' }} />;
 /** Ready for Enter, without rolling a long page down to the button. */
 const hold = (b: HTMLButtonElement | null) => b?.focus({ preventScroll: true });
 const Btn = ({ children, onClick, quiet, auto }: { children: React.ReactNode; onClick: () => void; quiet?: boolean; auto?: boolean }) => <button className="ii-btn" data-quiet={quiet || undefined} ref={auto ? hold : undefined} style={{ minHeight: 44, padding: '4px 18px' }} onClick={() => { cue('pick'); onClick(); }}>{children}</button>;
-const LETTER: [string, string][] = [
-  ['To whoever opens this,', '拆开这封信的人：'],
-  ['There is an island that most charts leave out. It has a school, a harbor, a mountain, and a farmhouse that has stood empty for forty years.', '有一座岛，大多数海图上都没有画。岛上有学院，有港口，有高山，还有一间空了四十年的农舍。'],
-  ['The house is yours, if you want it. The soil is best by the south wall. The people are kind, though they will not tell you everything at once.', '你要是愿意，那间房子就归你了。南墙根的土最好。岛上的人都很和气，只是有些事，他们不会一下子全告诉你。'],
-  ['I left a problem unfinished there. I would be glad if someone finished it.', '我在那里留了一道没算完的题。要是有人能把它算完，我会很高兴。'],
-  ['The boat leaves on Monday morning. Someone will meet you.', '船星期一早上开，会有人去接你。'],
-];
-const THINGS: [string, [string, string], [string, string]][] = [
-  ['postcard', ['A one-way ticket', '一张单程船票'], ['Harbor – Academy Pier', '港口 — 学院渡口']],
-  ['oldkey', ['Half an old key', '半截旧钥匙'], ['∞ is cut into the bow', '柄上刻着 ∞']],
-  ['page2', ['A hand-drawn map', '一张手绘地图'], ['One island is left blank', '有一座岛是空白的']],
-];
-export function Opening({ g, t }: { g: Game; t: T }) {
-  const [step, set] = useState(0), [name, type] = useState(g.s.me ?? ''), box = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (step === 2) box.current?.focus(); }, [step]);
-  const begin = (voyage: boolean) => {
-    const n = name.replace(/[{}<>]/g, '').trim().slice(0, 12); g.s.me = n || undefined; setMe(g.s.me); S.grant(g.s, 'oldkey', 1); g.s.tale.on = 1; g.save();
-    if (voyage) { g.on.voyage?.(); return; }
-    g.s.tale.c1meet = g.s.day; g.open(null); g.say(['The farmhouse is yours. Look inside when you like.', '这间农舍归你了，进去看看吧。'], { icon: 'heart' });
-  };
-  return (
-    <div style={{ position: 'absolute', inset: 0, pointerEvents: 'auto', background: 'linear-gradient(rgba(22,26,44,.82),rgba(28,18,14,.9))', display: 'grid', placeItems: 'center', padding: 12, overflow: 'auto' }}>
-      <div className="ii-pop" key={step} style={{ width: `min(${view.h < 520 ? 780 : 620}px,100%)` }}>
-        {step === 0 && <div style={{ background: '#f6e8c4', color: '#4a2c18', padding: view.h < 520 ? '14px 22px' : view.w < 560 ? 16 : 34, border: '4px solid #c8a468', boxShadow: '0 0 0 4px #64381c,0 12px 0 rgba(0,0,0,.35)', fontSize: view.h < 520 ? 16 : 18, lineHeight: view.h < 520 ? 1.45 : 1.75 }}>
-          {LETTER.map((l, i) => <p key={i} style={{ margin: view.h < 520 ? '0 0 6px' : '0 0 10px' }}>{t(...l)}</p>)}
-          <p style={{ textAlign: 'right', margin: '4px 0 0', fontSize: 30, lineHeight: 1 }}>∞</p>
-          <p style={{ textAlign: 'right', margin: 0, color: '#8c6a44', fontSize: 15 }}>{t('No name. Only this mark.', '没有署名，只有这个记号。')}</p>
-        </div>}
-        {step === 1 && <div className="ii-wood" style={{ padding: 18 }}>
-          <h2 style={{ textAlign: 'center' }}>{t('Also in the envelope', '信封里还有')}</h2>
-          <div style={{ display: 'grid', gap: 10, margin: '14px 0' }}>{THINGS.map(([id, n, d]) => <div key={id} className="ii-tag" style={{ display: 'flex', gap: 14, alignItems: 'center', padding: 8 }}><Ico id={id} /><div>{t(...n)}<div style={{ color: 'var(--ink2)', fontSize: 15 }}>{t(...d)}</div></div></div>)}</div>
-        </div>}
-        {step === 2 && <div className="ii-wood" style={{ padding: 18, textAlign: 'center' }}>
-          <h2>{t('The ferry captain asks your name', '船家问你叫什么名字')}</h2>
-          <p style={{ color: 'var(--ink2)' }}>{t('It’s for the passenger list. You can leave it blank.', '要写在乘客名单上。不填也可以。')}</p>
-          <input ref={box} className="ii-in" maxLength={12} value={name} placeholder={t('Your name', '你的名字')} aria-label={t('Your name', '你的名字')} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') begin(true); }} style={{ fontSize: 22, width: 'min(300px,100%)', textAlign: 'center', height: 48 }} />
-        </div>}
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: view.h < 520 ? 14 : 18, flexWrap: 'wrap' }}>
-          {step < 2 ? <Btn auto onClick={() => { set(step + 1); cue('page'); }}>{step ? t('Pack your bag', '收拾行李') : t('Look in the envelope', '看看信封里还有什么')}</Btn> : <Btn onClick={() => begin(true)}>{t('Get on board', '上船')}</Btn>}
-          {step > 0 && <Btn quiet onClick={() => set(step - 1)}>{t('Back', '返回')}</Btn>}
-          <Btn quiet onClick={() => begin(false)}>{t('Skip to the farm', '跳过，直接去农场')}</Btn>
-        </div>
-      </div>
-    </div>
-  );
-}
-/** While the boat is on its way over. */
-export function Voyage({ g, t }: { g: Game; t: T }) {
-  const [i, set] = useState(0), said: [string, string][] = [['Monday morning. The harbor is behind you.', '星期一早上，港口渐渐落在了身后。'], ['Everything you own is in one bag. The key is in your pocket.', '全部家当就一只背包，钥匙揣在兜里。'], ['A blue dome rises out of the haze. That must be the academy.', '薄雾里露出一个蓝色的圆顶，那一定就是学院了。']];
-  useEffect(() => { const h = setInterval(() => set((v) => Math.min(said.length - 1, v + 1)), 5200); return () => clearInterval(h); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return <>
-    <div key={i} className="ii-tag ii-pop" role="status" style={{ position: 'absolute', left: '50%', bottom: 40, translate: '-50% 0', padding: '8px 22px', fontSize: 20, maxWidth: '92%', textAlign: 'center' }}>{t(...said[i])}</div>
-    <button className="ii-btn" data-quiet style={{ position: 'absolute', right: 12, top: 12, minHeight: 44, padding: '4px 16px' }} onClick={() => g.on.skip?.()}>{t('Skip', '跳过')}</button>
-  </>;
-}
 /** Between two chapters, and at the very end. */
 export function ChapterCard({ g, t, done, n }: { g: Game; t: T; done: number; n: number }) {
   const c = CHAPTERS.find((x) => x.n === n), was = CHAPTERS.find((x) => x.n === done);
@@ -107,6 +56,33 @@ export function StoryLine({ g, t, all, short, alone }: { g: Game; t: T; all: boo
 export const StoryNext = ({ g, t }: { g: Game; t: T }) => { const x = openSteps(g.s)[0]; return x ? <>{t(...fill(x.goal))}</> : null; };
 /** The story in the task book: chapters told so far, and what comes next. */
 export function StoryPage({ g, t }: { g: Game; t: T }) {
+  const [part, turn] = useState<'now' | 'told' | 'kept'>('now');
+  return <div>
+    <div style={{ display: 'flex', gap: 6, marginBottom: view.h < 520 ? 6 : 12, flexWrap: 'wrap' }}>{([['now', 'Now', '眼下'], ['told', 'The story so far', '故事回顾'], ['kept', 'Keepsakes', '信物与过场']] as const).map(([k, e, z]) => <button key={k} className="ii-tag" aria-pressed={part === k} onClick={() => { cue('page'); turn(k); }} style={{ minHeight: 44, padding: view.w < 480 || view.h < 520 ? '2px 6px' : '2px 16px' }}>{t(e, z)}</button>)}</div>
+    {part === 'now' ? <StoryNow g={g} t={t} /> : part === 'told' ? <Told g={g} t={t} /> : <Kept g={g} t={t} />}
+  </div>;
+}
+/** Every step gone through, with what was said, newest chapter first. */
+function Told({ g, t }: { g: Game; t: T }) {
+  const s = g.s, [open, set] = useState<string | null>(null), L = CHAPTERS.map((c) => ({ c, st: c.stages.flat().filter((x) => s.tale[x.id]) })).filter((q) => q.st.length).reverse();
+  if (!L.length) return <p>{t('Nothing has happened yet. Give it a day.', '故事还没开始呢，过一天再来看看。')}</p>;
+  return <div style={{ display: 'grid', gap: 14 }}>{L.map(({ c, st }) => <section key={c.n}><h3 style={{ margin: '0 0 6px' }}>{t(`Chapter ${c.n}: ${c.title[0]}`, `第${'一二三四五六'[c.n - 1]}章 ${c.title[1]}`)}</h3><div style={{ display: 'grid', gap: 6 }}>{st.map((x) => <div key={x.id}>
+    <button className="ii-tag" aria-expanded={open === x.id} disabled={!x.lines} onClick={() => { cue('page'); set(open === x.id ? null : x.id); }} style={{ display: 'flex', width: '100%', gap: 10, alignItems: 'center', minHeight: 44, padding: '4px 10px', textAlign: 'left' }}>{x.who ? <img src={portraitUrl(x.who, 0)} alt="" style={{ width: 32, height: 32, outline: '2px solid #64381c', flex: 'none' }} /> : <Ico id={x.icon ?? 'star'} s={32} />}<span style={{ flex: 1 }}>{t(...fill(x.goal))}</span><span style={{ color: 'var(--ink2)', fontSize: 14, flex: 'none' }}>{t(`Day ${s.tale[x.id]}`, `第 ${s.tale[x.id]} 天`)}</span>{x.lines && <span aria-hidden>{open === x.id ? '▴' : '▾'}</span>}</button>
+    {open === x.id && <div style={{ padding: '8px 12px 4px', display: 'grid', gap: 6, lineHeight: 1.5 }}>{[...(x.ask ?? []), ...x.lines!].map((l, i) => { const who = l[2] === undefined ? x.who : l[2] || undefined, n = who ? call(who, 'me') : null; return <p key={i} style={{ margin: 0 }}>{n && <span style={{ color: 'var(--ink2)' }}>{t(...n)}{t(': ', '：')}</span>}{t(...fill([l[0], l[1]], who))}</p>; })}</div>}
+  </div>)}</div></section>)}</div>;
+}
+/** What came in the parcel, and the scenes that can be watched again. */
+function Kept({ g, t }: { g: Game; t: T }) {
+  const s = g.s, [at, look] = useState<string | null>(null), whole = !!s.tale.c6fair, things = s.tale.opened ? [...PARCEL.map((q) => (q.id === 'badge' && whole ? { ...q, id: 'badge7', text: [['Seven settings, seven lights. The seventh is a chip of the old lens.', '七个小孔，七点光。第七点是当年那块镜片上的一小角。'] as [string, string]] } : q)), ...(whole ? [{ id: 'cert', name: ['A graduation certificate', '毕业证书'] as [string, string], text: [['“Graduate of the Infinity School: {me}.” The paper is forty years old. The ink isn’t.', '「无穷学堂毕业生：{me}」。纸是四十年前的，墨不是。'] as [string, string]] }] : [])] : [], it = things.find((q) => q.id === at), L = Object.values(SCENES).filter((q) => s.tale['scene_' + q.id]);
+  if (it) return <div style={{ display: 'flex', gap: 18, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}><img src={itemUrl(it.id)} alt="" style={{ width: itemSize(it.id)[0] * 2, height: itemSize(it.id)[1] * 2, maxWidth: '100%', objectFit: 'contain' }} /><div style={{ flex: 1, minWidth: 220 }}><h3 style={{ margin: '0 0 6px' }}>{t(...it.name)}</h3>{it.text.map((x, i) => <p key={i} style={{ margin: '0 0 8px', lineHeight: 1.55 }}>{t(...fill(x))}</p>)}<Btn quiet onClick={() => look(null)}>{t('Back', '返回')}</Btn></div></div>;
+  return <div>
+    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{things.map((q) => <button key={q.id} className="ii-tag" onClick={() => { cue('page'); look(q.id); }} style={{ width: 122, minHeight: 112, padding: 4, display: 'grid', justifyItems: 'center', alignContent: 'space-between' }}><img src={itemUrl(q.id)} alt="" style={{ height: 76, maxWidth: 108, objectFit: 'contain' }} /><span style={{ lineHeight: 1.2 }}>{t(...q.name)}</span></button>)}</div>
+    <h3 style={{ margin: '18px 0 6px' }}>{t('Watch again', '重看过场')}</h3>
+    {L.length ? <div style={{ display: 'grid', gap: 6 }}>{L.map((q) => <button key={q.id} className="ii-tag" onClick={() => { cue('pick'); playScene(g, q.id); }} style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 48, padding: '4px 12px', textAlign: 'left' }}><Ico id="star" s={24} /><span style={{ flex: 1 }}>{t(...q.name)}</span><span style={{ color: 'var(--ink2)' }}>▸</span></button>)}</div> : <p style={{ color: 'var(--ink2)' }}>{t('Scenes you have seen will be listed here.', '看过的过场会列在这里。')}</p>}
+    <p style={{ color: 'var(--ink2)', fontSize: 14 }}>{t('Watching again changes nothing: the time, the place and your things stay as they are.', '重看不会改变任何进度，时间、位置和物品都不变。')}</p>
+  </div>;
+}
+function StoryNow({ g, t }: { g: Game; t: T }) {
   const s = g.s, at = stageOf(s), st = openSteps(s);
   const done = at?.c.stages.flat().filter((x) => s.tale[x.id]) ?? [], left = (at?.c.stages.flat().length ?? 0) - done.length - st.length;
   return <div>
@@ -135,10 +111,10 @@ export function Board({ g, t, close }: { g: Game; t: T; close?: () => void }) {
   return (
     <div className={close ? 'ii-wood ii-pop' : ''} style={close ? { padding: 14, width: 'min(620px,100%)', maxHeight: '100%', overflow: 'auto' } : {}}>
       <div style={{ display: 'flex', alignItems: 'center' }}><h2 style={{ flex: 1 }}>{t('Neighbor requests', '镇上的委托')}</h2>{close && <button className="ii-btn" data-quiet="true" aria-label={t('Close', '关闭')} style={{ minWidth: 44, minHeight: 44 }} onClick={close}>✕</button>}</div>
-      <div style={{ display: 'grid', gap: 8, margin: '10px 0' }}>{l.map((a) => { const p = personOf(a.who), n = S.count(g.s, a.item); return (
+      <div style={{ display: 'grid', gap: 8, margin: '10px 0' }}>{l.map((a) => { const n = S.count(g.s, a.item); return (
         <div key={a.id} className="ii-tag" style={{ display: 'flex', gap: 12, padding: 8, alignItems: 'center' }}>
           <img src={portraitUrl(a.who, 0)} alt="" style={{ width: 56, height: 56, outline: '3px solid #64381c', flex: 'none' }} />
-          <div style={{ flex: 1, minWidth: 0 }}><div>{t(p.en, p.zh)}<span style={{ color: 'var(--ink2)', fontSize: 14, marginLeft: 10 }}>{whereNow(g, a.who, t)}</span></div><div style={{ lineHeight: 1.4 }}>{t(...fill(why(a)))}</div></div>
+          <div style={{ flex: 1, minWidth: 0 }}><div>{t(...call(a.who, 'me'))}<span style={{ color: 'var(--ink2)', fontSize: 14, marginLeft: 10 }}>{whereNow(g, a.who, t)}</span></div><div style={{ lineHeight: 1.4 }}>{t(...fill(why(a), a.who))}</div></div>
           <div style={{ flex: 'none', textAlign: 'right' }}><span style={{ display: 'flex', gap: 5, alignItems: 'center', justifyContent: 'flex-end', color: n >= a.n ? 'var(--grn)' : undefined }}><Ico id={a.item} s={24} />{t(...NAME(a.item))} {Math.min(n, a.n)}/{a.n}</span><span style={{ display: 'flex', gap: 5, alignItems: 'center', justifyContent: 'flex-end', color: 'var(--ink2)' }}><Ico id="coin" s={16} />{pay(a)}</span></div>
         </div>); })}{!l.length && <p>{t('Nothing on the board today. Check again tomorrow.', '今天没有新的委托，明天再来看看。')}</p>}</div>
       <p style={{ color: 'var(--ink2)', fontSize: 14 }}>{t('Bring it to them and say hello. There’s no rush; a new note goes up every morning.', '带着东西去找对方说话就行，不限时间。每天早上会贴一张新的。')}</p>

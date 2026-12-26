@@ -55,22 +55,29 @@ npm run island:houses
 npm run island:houses -- --check
 ```
 
-开发模式不读这份数据，改动马上能看到。忘了重新生成的话，开发时是新样子，正式版还是旧样子。
+加了建筑、码头或地标，还要更新位置数据 `assets/facts.json`：
+
+```bash
+npm run island:facts
+```
+
+开发模式不读房子数据，改动马上能看到。忘了重新生成的话，开发时是新样子，正式版还是旧样子。
 
 ## 3. 代码在哪里
 
 | 想改什么 | 文件（都在 `src/components/worldD/` 下） |
 |---|---|
 | 主循环、镜头、走路、遮挡 | `WorldD.tsx` |
-| 地形、道路、海岸数据 | `assets/world.json`、`world.ts`、`land11.ts`～`land15.ts` |
+| 地形、道路、海岸数据 | `assets/world.json`、`world.ts`、`land11.ts`～`land16.ts`（16 是椰林岛的小屋和小船） |
 | 地面画法 | `paint.ts`、`ground11.ts`、`ground12.ts`、`farmGround.ts` |
 | 建筑外观 | `play/isles.ts`、`play/isles14.ts`，画法在 `src/viewlab/art/`；**改完要重新打包，见 2.1** |
 | 室内 | `play/rooms*.ts`（摆放）、`play/furn*.ts`（家具）、`play/room.ts`（规则） |
 | 树、岩石、野外 | `play/flora.ts`、`play/grove.ts`、`play/wild.ts`、`play/bluff.ts`、`play/rock.ts` |
 | 光照、四季、天气 | `play/sky.ts`、`light.ts` |
-| 人物资料和名字 | `play/people.ts`、`play/cast14.ts` |
+| 人物名字、编号、年龄、职业、称呼 | `play/who.ts`（对话里怎么称呼在 `play/names.ts`） |
+| 人物外观、住处、日常对话 | `play/people.ts`、`play/cast14.ts`、`play/chat16.ts`；人物关系在 `play/ties.ts` |
 | 人物日程 | `play/town.ts`；动作在 `play/folk.ts` |
-| 主线和小故事 | `play/story.ts`、`play/favours.ts` |
+| 主线和小故事 | `play/story.ts`、`play/favours.ts`；过场演出在 `play/scenes16.ts`、`play/scenes16b.ts` |
 | 种地规则、价格、存档格式 | `play/sim.ts`、`play/items.ts` |
 | 答题界面 | `play/Quiz.tsx` |
 | 其他界面 | `play/Ui.tsx`、`play/WorldMap.tsx`、`play/Decor.tsx`、`play/skin.ts` |
@@ -80,7 +87,7 @@ npm run island:houses -- --check
 ## 4. 规则
 
 - **比例**：1 个精灵像素 = 1 个世界像素，室外镜头固定 2 倍，地图 6400×4800。不要单独拉伸或压缩某个素材。
-- **人物 ID 不变**：只改 `people.ts`、`cast14.ts` 里的显示名。对话里写 `{id}`，会自动换成名字。
+- **人物 ID 不变**：只改 `who.ts` 里的显示名。对话里写 `{id}`，会自动换成名字。
 - **存档要能读旧的**：给存档加字段时，在 `sim.ts` 的读取函数里补默认值，不要改旧字段的意思。
 - **文字都写两种语言**：`t('English', '中文')`。英文按美国高中生的说法写，不逐字翻译。
 - **金币只在岛上用**，和网站积分没有关系。要兑换先定规则，见 SITE_ZH.md 第 4 节。

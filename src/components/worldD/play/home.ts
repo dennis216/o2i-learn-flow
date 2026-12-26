@@ -1,6 +1,7 @@
 // The player's own farmhouse: what stands where. The walls' things, the
 // kitchen fittings, the bed and whatever the story or a daily habit needs stay
 // put; everything else can be moved, changed or packed away.
+import { hang } from './rooms15.ts';
 import { Room, type Put } from './room.ts';
 import { ROOMS } from './rooms.ts';
 import { furn } from './furn.ts';
@@ -19,6 +20,7 @@ export const furniName = (k: string, _v = 0): T2 => PIECES[k]?.name ?? ['Furnitu
 export const PAPERS: [string, T2][] = [['rose', ['Rose', '蔷薇']], ['sage', ['Sage', '鼠尾草']], ['blue', ['Blue', '海蓝']], ['cream', ['Cream', '奶油']], ['plum', ['Plum', '梅紫']], ['hall', ['Hall', '学院绿']]];
 export const FLOORS: [string, T2][] = [['plank', ['Oak', '橡木']], ['darkplank', ['Dark oak', '深木']], ['pale', ['Pale pine', '浅松木']], ['parquet', ['Parquet', '拼花']], ['check', ['Tiles', '方砖']], ['carpet', ['Carpet', '地毯']]];
 // kept where they are, by kind or by place (desk and shelf have a use there)
+hang(ROOMS.F01);
 const base = ROOMS.F01, FIXED = new Set(['oldbox', 'bed', 'wardrobe', 'counter', 'stove', 'fridge', 'shelf', 'window', 'picture', 'clock', 'homebook', 'fireplace']);
 const stays = ([k, x, y]: Put) => FIXED.has(k) || !PIECES[k] || (k === 'desk' && x === 28) || (k === 'lowshelf' && x === 166) || (k === 'bookcase' && y === 12);
 const FIX = base.put.filter(stays), FREE: Stood[] = base.put.filter((q) => !stays(q)).map(([k, x, y, v = 0]) => ({ k, v, x, y }));

@@ -71,7 +71,7 @@ export type State = {
   works: Record<string, number>;
   certs: Record<string, number>;
   tale: Record<string, number>;
-  /** the name the player gave in the opening */ me?: string;
+  /** the name the player gave in the opening */ me?: string; /** and what they call their companion */ petName?: string;
   tips: Record<string, true>;
   house: House;
   /** what people have asked for on the board, and how many were ever pinned up */ asks?: { id: number; who: string; item: string; n: number; w: number }[]; asked?: number;
@@ -122,9 +122,28 @@ export function fresh(): State {
   };
 }
 
-/** What was left growing by the house: something to pick in the first minute. */
+/** What was left growing by the house: a few beds, each of its own size and
+ * shape and each at its own point in the year, with open lawn between and
+ * all round them. The first is ripe: something to pick in the first minute.
+ * C ripe carrot, c one still growing, S/s strawberry, P/p potato sprouting,
+ * T turned earth, H a bed already lifted; '.' grass. */
+const BEDS: [number, number, string[]][] = [
+  [0, 0, ['.CCC.', 'CCCCC', 'cCCC.']], // the kitchen bed
+  [8, 1, ['.SSs', 'SSSs', 'sSS.']], // strawberries
+  [0, 7, ['pPpP...', 'PpPpTT.', '..pTTTT']], // potatoes, half planted
+  [10, 7, ['.TT', 'HTT', 'HH.']], // lifted already, partly turned again
+];
+const LEFT: Record<string, Tile> = {
+  C: { st: 'wet', crop: 'carrot', stage: 5, d: 0, bare: 0, seed: 0 }, c: { st: 'dry', crop: 'carrot', stage: 3, d: 0, bare: 0, seed: 0 },
+  S: { st: 'wet', crop: 'strawberry', stage: 3, d: 0, bare: 0, seed: 0 }, s: { st: 'dry', crop: 'strawberry', stage: 2, d: 0, bare: 0, seed: 0 },
+  P: { st: 'dry', crop: 'potato', stage: 2, d: 0, bare: 0, seed: 0 }, p: { st: 'dry', crop: 'potato', stage: 1, d: 0, bare: 0, seed: 0 },
+  T: { st: 'tilled', stage: 0, d: 0, bare: 0, seed: 0 }, H: { st: 'harvested', stage: 0, d: 0, bare: 0, seed: 0 },
+};
 export function starter(s: State, tx: number, ty: number) {
-  for (let j = 0; j < 3; j++) for (let i = 0; i < 5; i++) { const ripe = i < 3; s.tiles[tk(tx + i, ty + j)] = { st: 'wet', crop: ripe ? 'carrot' : 'strawberry', stage: ripe ? 5 : 3, d: 0, bare: 0, seed: ((i * 7 + j * 3) % 10) / 10 }; delete s.debris[tk(tx + i, ty + j)]; }
+  for (const [bx, by, map] of BEDS) map.forEach((row, j) => [...row].forEach((ch, i) => {
+    const q = LEFT[ch]; if (!q) return; const k = tk(tx + bx + i, ty + by + j);
+    s.tiles[k] = { ...q, seed: (((bx + i) * 7 + (by + j) * 3) % 10) / 10 }; delete s.debris[k];
+  }));
 }
 
 // ------------------------------------------------------------------ bag
@@ -524,8 +543,10 @@ export function read(raw: string | null): State | null {
     const base = fresh();
     const out = { ...base, ...s, learn: { ...base.learn, ...s.learn }, animals: { ...base.animals, ...s.animals }, compost: { ...base.compost, ...s.compost }, stats: { ...base.stats, ...s.stats }, mine: { ...base.mine, ...s.mine }, house: { ...base.house, ...s.house } };
     out.quests = Object.fromEntries(Object.entries(out.quests).filter(([k]) => QUESTS.some((q) => q.id === k))) as State['quests'];
-    out.me = typeof s.me === 'string' ? s.me.slice(0, 12) : undefined;
-    if (!out.tale.on) out.tale.on = 1; // a farm from before the story: it begins with the next visit to town
+    out.me = typeof s.me === 'string' ? s.me.slice(0, 12) : undefined; out.petName = typeof s.petName === 'string' ? s.petName.slice(0, 12) : undefined;
+    if (!out.tale.on && !out.tale.begun) out.tale.on = 1; // a farm from before the story: it begins with the next visit to town
+    if (!out.tale.begun) out.tale.opened ??= out.day; // or from before the opening was played out: its companion is already home
+    if (!out.tale.begun && !out.tale.petlater) out.tale.pet ??= 1;
     if (!Object.keys(out.quests).length) out.quests = { harvest: { n: 0 } };
     for (const q of QUESTS) if (q.after && out.quests[q.after]?.claimed && !out.quests[q.id]) out.quests[q.id] = { n: 0 };
     if (!s.learn?.solved) out.learn.solved = out.learn.seen.filter((x) => !out.learn.wrong.includes(x));

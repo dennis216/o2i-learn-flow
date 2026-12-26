@@ -1,4 +1,4 @@
-// Ground of the plan-D test world, painted one 640x640 chunk at a time
+// Ground of the plan-D test world, painted one 320x320 chunk at a time
 // straight into pixels from the 4 px material grid. Material borders wobble
 // by a smooth noise so nothing reads as 4 px blocks; colours come from fixed
 // ramps (B2 greens and dirt), never from arithmetic, so the pixels stay in
@@ -12,7 +12,7 @@ import { matPixel, woodPixel } from './ground12';
 import { Shade } from './play/grove';
 import { crag } from './play/rock';
 
-export const CHUNK = 640;
+export const CHUNK = 320;
 
 // The home farm's own ground (farmGround.ts), laid over the island ground;
 // its rim eases into the island's grass pixel by pixel.

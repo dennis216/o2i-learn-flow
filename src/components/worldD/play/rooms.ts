@@ -1,7 +1,7 @@
 // The interiors of round 9: what each building holds, who is in it and what
 // can be done there. Coordinates are the room's own floor pixels.
 import { ROOMS4 } from './rooms4.ts';
-import { rebuild15 } from './rooms15.ts';
+import { hang, rebuild15 } from './rooms15.ts';
 import { POST_IN } from './cast14.ts';
 import { fillAll } from './names.ts';
 import { Room, type RoomDef } from './room.ts';
@@ -127,5 +127,5 @@ for (const [id, l] of Object.entries(POST_IN)) (ROOMS[id].people ??= []).push(..
 rebuild15(ROOMS);
 fillAll(ROOMS);
 const made = new Map<string, Room>();
-export function roomOf(id: string) { let r = made.get(id); if (!r && ROOMS[id]) made.set(id, (r = new Room(ROOMS[id]))); return r ?? null; }
+export function roomOf(id: string) { let r = made.get(id); if (!r && ROOMS[id]) { hang(ROOMS[id]); made.set(id, (r = new Room(ROOMS[id]))); } return r ?? null; }
 void PALE;

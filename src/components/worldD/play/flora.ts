@@ -390,9 +390,18 @@ export const GROWTHS: Record<string, number> = { ...MORE, pine: PINE.length, wil
 /** The needle trees: what they let fall, and what stays green. */
 export const NEEDLED = new Set(['pine', 'larch', 'cedar']);
 /** The tree of this kind, growth and season; f: sway frame. */
+/** Without the empty margin round it: a wood draws a hundred of these a frame. */
+function trim(t: Tree11): Tree11 {
+  const w = t.img.width, h = t.img.height, d = t.img.getContext('2d')!.getImageData(0, 0, w, h).data; let x0 = w, x1 = -1, y0 = h, y1 = -1;
+  for (let y = 0, i = 3; y < h; y++) for (let x = 0; x < w; x++, i += 4) if (d[i]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; }
+  if (x1 < 0) return t;
+  y1 = Math.max(y1, Math.min(h - 1, t.oy)); // down to its foot, which the shadow starts from
+  const c = document.createElement('canvas'); c.width = x1 - x0 + 1; c.height = y1 - y0 + 1; c.getContext('2d')!.drawImage(t.img, -x0, -y0);
+  return { ...t, img: c, ox: t.ox - x0, oy: t.oy - y0 };
+}
 export function tree11(kind: string, v: number, season: number, f = 0, fruit?: string): Tree11 {
   const key = `${kind}|${v % (GROWTHS[kind] ?? 12)}|${season}|${f}|${fruit ?? ''}`; let t = cache.get(key);
-  if (!t) cache.set(key, (t = kind === 'palm' ? palm(v % 3, f) : kind === 'banana' ? banana(v % 3, f) : kind === 'pine' ? pine(v, season, f) : kind === 'willow' ? willow(v, season, f) : kind === 'shrub' ? shrub(v, season) : kind === 'sapling' ? sapling(v, season) : kind === 'dead' ? dead(v, season) : GROW[kind] ? broad(kind, v % GROWTHS[kind], season, f, fruit) : low(kind, v, season)));
+  if (!t) cache.set(key, (t = trim(kind === 'palm' ? palm(v % 3, f) : kind === 'banana' ? banana(v % 3, f) : kind === 'pine' ? pine(v, season, f) : kind === 'willow' ? willow(v, season, f) : kind === 'shrub' ? shrub(v, season) : kind === 'sapling' ? sapling(v, season) : kind === 'dead' ? dead(v, season) : GROW[kind] ? broad(kind, v % GROWTHS[kind], season, f, fruit) : low(kind, v, season))));
   return t;
 }
 

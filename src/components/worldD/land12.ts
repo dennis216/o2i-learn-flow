@@ -13,6 +13,7 @@
 //   farm path     earth                 14   a door to a road
 //   wood path     earth                 18/12 the lake, the ruin, the cabin
 //   front walk    step-stones           11   a gate to a door
+import { BUILD16, FERRY16, WAYS16, YARD16, stays16 } from './land16';
 import { rnd } from './play/flora';
 import { kinOf } from './play/grove';
 import type { Mat, Spot, Steps, Way, Zone } from './ground12';
@@ -125,14 +126,13 @@ const SPOTS: Spot[] = [
   { k: 'bed', x: 2738, y: 3512, rx: 18, ry: 11, box: true, rough: 0.3 }, { k: 'bed', x: 2440, y: 3368, rx: 16, ry: 9, box: true, rough: 0.3 }, { k: 'bed', x: 3866, y: 3654, rx: 15, ry: 9, box: true, rough: 0.3 },
 ];
 const LUSH: Spot[] = ([...LUSH14, ...LUSH15, [2700, 2574, 26, 10], [2760, 2424, 60, 22], [2470, 2440, 44, 50], [2640, 2850, 34, 44], [2854, 2880, 40, 30], [3260, 2760, 22, 160], [3060, 2972, 170, 24], [2420, 3300, 46, 40], [2770, 3400, 22, 110], [2430, 3560, 30, 60], [2850, 3500, 40, 24], [3130, 3400, 44, 14], [3740, 3440, 14, 80], [3880, 3600, 46, 40], [3462, 3180, 60, 50]] as number[][]).map(([x, y, rx, ry]) => ({ k: 'moss', x, y, rx, ry }));
-/** The one great field, always clear: mown, ready for the hoe. */
+/** The one great field, always clear for the hoe: the same grass as round it. */
 export const FIELD12: [number, number, number, number] = [2928, 2656, 3216, 2944];
-const MOWN: [number, number, number, number][] = [FIELD12];
 const touches = (z: { x0: number; y0: number; x1: number; y1: number }, x0: number, y0: number, x1: number, y1: number) => x1 > z.x0 - 30 && x0 < z.x1 + 30 && y1 > z.y0 - 30 && y0 < z.y1 + 30;
 export const ZONES: Zone[] = AREA.map((z) => ({ ...z,
   ways: WAYS.filter((w) => touches(z, Math.min(...w.pts.map((p) => p[0])), Math.min(...w.pts.map((p) => p[1])), Math.max(...w.pts.map((p) => p[0])), Math.max(...w.pts.map((p) => p[1])))).map((w): Way => ({ k: w.k, w: w.w, pts: w.pts, rough: w.rough })),
   spots: SPOTS.filter((s) => touches(z, s.x - s.rx, s.y - s.ry, s.x + s.rx, s.y + s.ry)), lush: LUSH.filter((s) => touches(z, s.x - s.rx, s.y - s.ry, s.x + s.rx, s.y + s.ry)),
-  mown: z.id === 'A' ? MOWN : undefined,
+  wild: z.id === 'A',
   woods: z.id === 'C' ? [[1560, 2500, 104, 58, -0.95], [1856, 2500, 126, 64, -0.9]] : undefined,
 }));
 
@@ -168,7 +168,8 @@ const SET: T[] = [
   [2462, 3640, '*willow', 0], [2560, 3672, '*shrub', 0], [2480, 3676, '*bloom', 0], [2300, 3560, '*oak', 2], [2280, 3300, '*birch', 1], [2296, 3316, '*birch', 2], [2360, 3700, '*oak', 1], [2340, 3716, '*shrub', 2], [2380, 3180, '*maple', 2], [2480, 3150, '*oak', 3], [2300, 3120, '*pine', 0], [2280, 3650, '*bloom', 3], [2560, 3200, '*bloom', 0], [2740, 3230, '*bloom', 3], [2720, 3200, '*maple', 1], [2690, 3620, '*shrub', 1],
 ];
 /** The coach posts: free rides between places once reached on foot. */
-export const POSTS: { id: string; name: [string, string]; x: number; y: number }[] = [
+export const POSTS: { id: string; name: [string, string]; x: number; y: number; /** the step of the story that brings the coach here */ need?: string }[] = [
+  { id: 'misty', name: ['Misty Cape', '雾岬'], x: 306, y: 3454, need: 'c3light' },
   ...POST14 as { id: string; name: [string, string]; x: number; y: number }[], ...POST15, // round 14
   { id: 'farm', name: ['The home farm', '农场'], x: 3040, y: 2624 }, { id: 'town', name: ['The town gate', '小镇西门'], x: 2742, y: 3738 }, { id: 'wood', name: ['The lake wood', '镜湖森林'], x: 1924, y: 2504 },
 ];
@@ -230,7 +231,8 @@ let done = false;
 /** Put the samples into the world's records (once). */
 export function layOut(data: WorldData) {
   if (done) return; done = true;
-  data.buildings.push(...BUILD14, ...BUILD15); data.ferries.push(...FERRY14);
+  data.buildings.push(...BUILD14, ...BUILD15, ...BUILD16); data.ferries.push(...FERRY14, ...FERRY16);
+  data.trees = data.trees.filter((t) => stays16(t[0], t[1])); for (const pts of WAYS16) data.roads.push({ kind: 'trail', name: '', pts } as (typeof data.roads)[number]);
   for (const b of data.buildings) if (FRONT[b.id]) { b.x = FRONT[b.id][0]; b.y = FRONT[b.id][1] - (DROP[b.id] ?? 0); }
   // the ways the map and the walkers know: old ones take their new course
   const gone = new Set(['学院后巷', '学院大台阶', '学院西侧小路', '小巷', '柳塘小径', '东坡丘陵小径', '南坡果园小路', '卧牛石小路', '博物馆前']);
@@ -250,7 +252,7 @@ export function layOut(data: WorldData) {
   for (const p of data.props) if (p.k === 'seastack') [p.x, p.y] = p.x === 160 ? [58, 918] : p.x === 420 ? [226, 1120] : [p.x, p.y];
   for (const [x, y] of [[3256, 3676], [3296, 3682]]) data.props.push({ k: 'stall', x, y });
   for (const [k, x, y] of THINGS14) data.props.push({ k, x, y });
-  for (const [k, x, y, v] of YARD) data.props.push({ k: '+' + k, x, y, h: v ?? 1 });
+  for (const [k, x, y, v] of [...YARD, ...YARD16]) data.props.push({ k: '+' + k, x, y, h: v ?? 1 });
 }
 /** The wood, grown: big trees with company, young ones in the light at its
  * edge, a floor in clumps. Its ways stay in sight: no crown hangs over them. */

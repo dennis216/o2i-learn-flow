@@ -8,15 +8,20 @@ import type { IslandCard } from '@/lib/islandBank';
 import { cue } from '../../islandAudio';
 import type { KeyMap } from './keys.ts';
 import { fill, setMe } from './names.ts';
+import { watch } from './who.ts';
 import { mendTale, settleAuto } from './story.ts';
 import { wholeIsle } from './works.ts';
+import type { Stage } from './stage.ts';
+import type { Scene } from './scenes16.ts';
 
-export type Tab = 'bag' | 'map' | 'quests' | 'craft' | 'pets' | 'learn' | 'settings';
-export type Talk = { who: string; /** something read, not said: a picture and a title in place of the portrait */ note?: { title: [string, string]; icon: string }; lines: [string, string][]; /** who says each line, when they are not all one person's; '' = seen, not said */ by?: string[]; then?: { label: [string, string]; run: () => void }[] };
+export type Tab = 'bag' | 'map' | 'quests' | 'craft' | 'pets' | 'people' | 'learn' | 'settings';
+export type Talk = { who: string; /** what the player says on walking up */ hi?: [string, string]; /** something read, not said: a picture and a title in place of the portrait */ note?: { title: [string, string]; icon: string }; lines: [string, string][]; /** who says each line, when they are not all one person's; '' = seen, not said */ by?: string[]; then?: { label: [string, string]; run: () => void }[] };
 export type QuizAsk = { where: [string, string]; unit?: number; level?: number; review?: boolean; count?: number; seal?: number; need?: number; done?: (right: number) => void; pool?: IslandCard[] };
 export type Panel =
   | { k: 'title' }
-  | { k: 'opening' }
+  | { k: 'scene' }
+  | { k: 'setup' }
+  | { k: 'puzzle'; id: string; done: () => void }
   | { k: 'chapter'; /** the chapter just finished (0: none) */ done: number; /** the one that begins (0: the end) */ n: number }
   | { k: 'book'; tab: Tab }
   | { k: 'chest'; at: string }
@@ -31,7 +36,7 @@ export type Panel =
   | { k: 'choice'; title: [string, string]; body: [string, string]; options: { label: [string, string]; run: () => void }[] };
 export type Toast = { id: number; icon?: string; text: [string, string]; n?: number; at: number; warn?: boolean };
 
-export type Settings = { hand: 'auto' | 'tool'; ui: 1 | 1.15 | 1.3; clock: 1 | 0.5; /** still leaves and lamps, plain panels */ calm: boolean; /** tools work nine tiles at a time */ wide: boolean; keys?: KeyMap };
+export type Settings = { hand: 'auto' | 'tool'; ui: 1 | 1.15 | 1.3; clock: 1 | 0.5; /** still leaves and lamps, plain panels */ calm: boolean; /** tools work nine tiles at a time */ wide: boolean; keys?: KeyMap; /** words in scenes appear at once */ quick?: boolean };
 export class Game {
   s: State;
   panel: Panel | null = null;
@@ -42,13 +47,14 @@ export class Game {
   private subs = new Set<() => void>();
   private n = 0;
   /** hooks the canvas loop fills in */
-  on: { /** dusk falls on the square, and then */ fair?: (then: () => void) => void; /** where someone is just now, for the star on the map */ find?: (id: string) => { x: number; y: number; place: [string, string] | null } | null; /** the farmhouse has been arranged anew */ home?: () => void; night?: (at?: { x: number; y: number }) => void; /** the sea crossing of the opening, and what follows the greeting */ voyage?: () => void; skip?: () => void; met?: () => void; fade?: (mid: () => void) => void; field?: () => void; field2?: () => void; pet?: (k: string) => void; layout?: (id: 'A' | 'B' | 'C' | null) => void; where?: () => string; map?: () => { x: number; y: number; place: string; canvas: HTMLCanvasElement | null; posts: { id: string; name: [string, string]; x: number; y: number; been: boolean }[]; ride: ((id: string) => void) | null } } = {};
+  on: { /** dusk falls on the square, and then */ fair?: (then: () => void) => void; /** where someone is just now, for the star on the map */ find?: (id: string) => { x: number; y: number; place: [string, string] | null } | null; /** the farmhouse has been arranged anew */ home?: () => void; night?: (at?: { x: number; y: number }) => void; /** play a scene, and then */ scene?: (s: Scene, then?: () => void) => void; /** the player's own face, for the words they say */ mug?: () => string; fade?: (mid: () => void) => void; field?: () => void; field2?: () => void; pet?: (k: string) => void; layout?: (id: 'A' | 'B' | 'C' | null) => void; where?: () => string; map?: () => { x: number; y: number; place: string; canvas: HTMLCanvasElement | null; posts: { id: string; name: [string, string]; x: number; y: number; been: boolean }[]; ride: ((id: string) => void) | null } } = {};
   constructor() {
     let raw: string | null = null;
     try { raw = localStorage.getItem(keep.at().save); this.cfg = { ...this.cfg, ...JSON.parse(localStorage.getItem(keep.at().cfg) ?? '{}') }; } catch { /* storage blocked */ }
-    const s = S.read(raw);
+    // left in the middle of the opening: it is told from the start again
+    let s = S.read(raw); if (s?.tale.begun && !s.tale.opened) s = null;
     this.hadSave = !!s;
-    this.s = s ?? S.fresh(); mendTale(this.s); setMe(this.s.me);
+    this.s = s ?? S.fresh(); mendTale(this.s); setMe(this.s.me); watch(() => this.s);
   }
   sub = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f); }; };
   snap = () => this.ver;
@@ -63,7 +69,7 @@ export class Game {
   feats: { k: 'quest' | 'find' | 'secret'; id: string; shown?: number }[] = [];
   save() { try { localStorage.setItem(keep.at().save, JSON.stringify(this.s)); keep.theSite()?.saved(); } catch { /* full or blocked: play on */ } }
   setCfg(c: Partial<Settings>) { Object.assign(this.cfg, c); try { localStorage.setItem(keep.at().cfg, JSON.stringify(this.cfg)); } catch { /* */ } this.touch(); }
-  open(p: Panel | null) { if (this.panel?.k === 'decor' && p?.k !== 'decor') this.on.home?.(); if (p?.k === 'talk') p.talk.lines = p.talk.lines.map(fill); else if (p?.k === 'choice') { p.title = fill(p.title); p.body = fill(p.body); for (const o of p.options) o.label = fill(o.label); } if (p && !this.panel) cue('open'); if (!p && this.panel) cue('close'); this.panel = p; this.touch(); }
+  open(p: Panel | null) { if (p?.k === 'talk' && !p.talk.note) this.sayer = p.talk.who; if (this.panel?.k === 'decor' && p?.k !== 'decor') this.on.home?.(); if (p?.k === 'talk') p.talk.lines = p.talk.lines.map((l, i) => fill(l, p.talk.by ? p.talk.by[i] || undefined : p.talk.note ? undefined : p.talk.who)); else if (p?.k === 'choice') { p.title = fill(p.title); p.body = fill(p.body); for (const o of p.options) o.label = fill(o.label); } if (p && !this.panel) cue('open'); if (!p && this.panel) cue('close'); this.panel = p; this.touch(); }
   toggle(tab: Tab) { if (this.panel?.k === 'book' && this.panel.tab === tab) this.open(null); else if (!this.panel || this.panel.k === 'book') { if (this.panel) cue('page'); this.open({ k: 'book', tab }); } }
   say(line: [string, string], o: { icon?: string; n?: number; warn?: boolean } = {}) {
     const text = fill(line);
@@ -77,7 +83,9 @@ export class Game {
   got(list?: Stack[]) { for (const g of list ?? []) this.say(NAME(g.id), { icon: g.id, n: g.n }); }
   /** Report what an action did; the reason when it did nothing. */
   tell(d: Did) { if (d.ok) this.got(d.got); else if (d.why) { this.say(d.why, { warn: true }); cue('tick'); } this.touch(); return d.ok; }
-  /** at sea, on the way here for the first time */ voyage = false;
+  /** whoever was last spoken with, for the people page */ sayer: string | null = null;
+  /** the step whose scene is on now */ staging: string | null = null;
+  /** where scenes are played (stage.ts) */ stage: Stage | null = null;
   restart() { this.s = S.fresh(); setMe(); this.save(); this.on.field?.(); this.touch(); }
 }
 import { ITEMS } from './items.ts';

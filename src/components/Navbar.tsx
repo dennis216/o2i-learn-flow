@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { AI_CHAT_ENABLED } from '@/lib/aiTutor';
-import { Book, Bot, ChevronDown, FlaskConical, Gamepad2, Languages, LogOut, Menu, MessageCircleQuestion, Shield, Target, User, Users } from 'lucide-react';
+import { Book, Bot, ChevronDown, FlaskConical, Gamepad2, Languages, LogOut, Menu, MessageCircleQuestion, Shield, Target, TreePalm, User, Users } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useState } from 'react';
 import { useTheme } from 'next-themes';
@@ -14,10 +14,11 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 
-// Quick Practice and Arena share one menu entry so the header stays short.
+// Quick Practice and the two games share one menu entry so the header stays short.
 const PRACTICE_LINKS = [
   { to: '/practice', icon: Target, label: ['Quick Practice', '快速练习'] },
   { to: '/arena', icon: Gamepad2, label: ['Arena', '竞技场'] },
+  { to: '/island', icon: TreePalm, label: ['Infinity Island', '无穷岛'] },
 ] as const;
 
 export default function Navbar() {

@@ -596,6 +596,8 @@ export function cue(id: string) {
       chip(m, i * 0.12, 0.8, 0.045, 'sine'),
     );
   else if (id === 'bell') { chip(88, 0, 0.5, 0.05, 'triangle'); chip(88, 0.42, 0.6, 0.045, 'triangle'); }
+  else if (id === 'knock') { for (const at of [0, 0.17, 0.34]) { voice(240, 0.07, 0.16, at, true); chip(43, at, 0.06, 0.07, 'triangle'); } }
+  else if (id === 'star') [76, 83, 88, 95].forEach((m, i) => chip(m, i * 0.28, 1.4, 0.028, 'sine'));
   else if (id === 'horn') { chip(46, 0, 0.9, 0.06, 'sawtooth'); chip(53, 0.02, 0.88, 0.035, 'sawtooth'); }
   else if (id === 'open') pop(520, 880, 0.06);
   else if (id === 'close') pop(780, 460, 0.045);

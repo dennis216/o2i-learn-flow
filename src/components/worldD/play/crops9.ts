@@ -46,197 +46,188 @@ function blossom(p: Px, x: number, y: number, petal: number, heart: number) {
 }
 
 type Draw = (p: Px, s: number, v: number) => void;
+// Round 16: a tile is sixteen pixels. A plant keeps to about thirteen and
+// stands on its stem, so the earth shows round its foot, between the plants
+// of a row and between the rows. No two stand alike: v turns and stretches
+// the leaves a little.
+let turn = 0, big = 1;
+/** A feathered frond: a rib with short leaflets each side, light through it. */
+function frond(p: Px, k: number, len: number, y0: number, r: Ramp) {
+  const a = UP + k * 0.5 + turn;
+  for (let t = 0; t <= len; t++) {
+    const x = Math.cos(a) * t + k * t * t * 0.022, y = y0 + Math.sin(a) * t + t * t * Math.abs(k) * 0.02, w = t < 3 || t > len - 1 ? 0 : t % 2 ? 1 : t > len * 0.35 && t < len * 0.85 ? 2 : 1;
+    for (let d = 1; d <= w; d++) p.set(x - d, y - d * 0.6, d === w ? r[4] : r[3]).set(x + d, y - d * 0.6, r[2]);
+    p.set(x, y, t > len - 2 ? r[4] : t < 3 ? r[0] : r[1]);
+  }
+}
 const DRAW: Record<Crop, Draw> = {
   carrot(p, s) {
     if (s === 0) return seedsOf(p, 0xd8b070, 0x7a5030);
-    if (s === 1) return sprout(p, GREEN, 2);
+    if (s === 1) return void p.line(0, 0, 0, -2, GREEN[1]).line(-1, -3, -3, -5, GREEN[3]).line(1, -3, 3, -5, GREEN[2]).set(-3, -5, GREEN[4]);
     if (s === 6) return;
-    // feathery fronds: a rib with short leaflets each side
-    const n = [0, 0, 3, 5, 6, 6][s], len = [0, 0, 8, 11, 14, 15][s];
-    if (s >= 4) {
-      p.ball(0, 0, s === 5 ? 4.4 : 3, s === 5 ? 3 : 2, ORANGE);
-      if (s === 5) p.line(-2, 0, 1, 0, ORANGE[1]).line(-1, -2, 1, -2, ORANGE[4]);
-    }
-    const y0 = s >= 4 ? -2 : 0;
-    for (let i = 0; i < n; i++) {
-      const k = n === 1 ? 0 : (i / (n - 1)) * 2 - 1, a = UP + k * 0.95, L = len * (1.05 - Math.abs(k) * 0.22);
-      for (let t = 0; t <= L; t++) {
-        const x = Math.cos(a) * t + k * t * t * 0.012, y = y0 + Math.sin(a) * t + (t * t * Math.abs(k)) * 0.016;
-        const w = t > 3 ? Math.max(0, 2.4 - Math.abs(t - L * 0.7) * 0.2) : 0;
-        for (let d = -Math.round(w); d <= Math.round(w); d++) p.set(x + d, y - (Math.abs(d) & 1), d < 0 ? GREEN[3] : d === 0 ? GREEN[1] : GREEN[2]);
-        if (t > L - 2) p.set(x, y, GREEN[4]);
-      }
-    }
-    p.outline(GREEN[0]);
+    const L = [0, 0, 5, 8, 10, 11][s] * big, K = s === 2 ? [-0.8, 0.8, 0] : [-1.15, 1.1, -0.6, 0.6, 0];
+    if (s >= 4) { const f = s === 5; p.ball(0, 0, f ? 3.2 : 2.2, f ? 2.6 : 1.6, ORANGE); if (f) p.line(-1, 0, 1, 0, ORANGE[1]).set(-1, -1, ORANGE[4]); }
+    for (const k of K) frond(p, k, L * (1 - Math.abs(k) * 0.14), s >= 4 ? -2 : 0, GREEN);
   },
   potato(p, s) {
     if (s === 0) return seedsOf(p, 0xc89a60, 0x6a4424);
-    if (s === 1) return sprout(p, DEEP, 3);
-    if (s === 2) return fan(p, 4, 7, 4.4, DEEP);
+    if (s === 1) return sprout(p, DEEP, 2.2);
+    if (s === 2) return fan(p, 3, 5.4 * big, 3.6, DEEP, 1.0);
     if (s === 6) return;
-    bush(p, s === 3 ? 8 : 10, s === 3 ? 5.5 : 7, s === 3 ? -6 : -8, s === 5 ? OLIVE : DEEP, 5, 4.4);
-    if (s === 4) for (const [x, y] of [[-5, -13], [1, -16], [6, -12]]) blossom(p, x, y, 0xf4ecff, 0xf0c040);
-    if (s === 5) { p.ball(-7, -1, 3.6, 2.8, EARTH); p.ball(0, 0, 4.2, 3.2, EARTH); p.ball(7, -1, 3.4, 2.6, EARTH); }
+    p.line(-2, 0, -3, -4, DEEP[0]).line(2, 0, 3, -4, DEEP[0]).line(0, 0, 0, -4, DEEP[1]);
+    bush(p, s === 3 ? 5 : 6, s === 3 ? 3.4 : 4.2, s === 3 ? -6 : -7, s === 5 ? OLIVE : DEEP, 5 + Math.round(big * 20), 3.2);
+    if (s === 4) for (const [x, y] of [[-3, -11], [2, -12]]) blossom(p, x, y, 0xf4ecff, 0xf0c040);
+    if (s === 5) { p.ball(-4, 0, 2.5, 2, EARTH); p.ball(4, 0, 2.3, 1.9, EARTH); p.ball(0, 1, 2.8, 2.1, EARTH); }
   },
   tomato(p, s) {
     if (s === 0) return seedsOf(p, 0xe8d8a0, 0x8a6a40);
-    if (s === 1) return sprout(p, GREEN);
-    if (s === 2) return fan(p, 4, 8, 4, GREEN, 1.1);
-    const top = s === 3 ? -20 : -28;
-    p.bar(5, 1, 4, top - 3, 1.4, WOOD);
-    p.line(0, 0, 2, top + 4, GREEN[1], 2);
-    const N = s === 3 ? 4 : 6;
+    if (s === 1) return sprout(p, GREEN, 2.4);
+    if (s === 2) return fan(p, 3, 6 * big, 3.4, GREEN, 0.95);
+    const top = s === 3 ? -16 : -23;
+    p.bar(3, 1, 3, top - 3, 1, WOOD);
+    p.line(0, 0, 2, top + 3, GREEN[1]);
+    const N = s === 3 ? 3 : 5;
     for (let i = 0; i < N; i++) {
-      const y = -3 - i * ((-top - 5) / N), L = 8.5 - i * 0.55;
-      p.leaf(1, y, UP - 1.25, L, 4.6, GREEN).leaf(1, y - 1, UP + 1.25, L, 4.6, GREEN);
+      const y = -6 - i * ((-top - 7) / N), L = (5.8 - i * 0.35) * big;
+      p.leaf(1, y, UP - 1.2 + turn, L, 3.4, GREEN).leaf(1, y - 2, UP + 1.2 + turn, L, 3.4, GREEN);
     }
-    p.leaf(2, top + 5, UP - 0.3, 5, 3.6, GREEN);
-    if (s === 4) { for (const [x, y] of [[-4, -21], [5, -17], [-5, -11]]) blossom(p, x, y, 0xffe05a, 0xc88a1c); berries(p, [[4, -9], [-3, -15]], 2, GREEN); }
-    if (s === 5) berries(p, [[-5, -7], [5, -10], [-4, -16], [5, -20], [0, -12], [-1, -24]], 2.9, RED);
+    p.leaf(2, top + 4, UP - 0.3, 4, 3, GREEN);
+    if (s === 4) { for (const [x, y] of [[-3, -18], [4, -14]]) blossom(p, x, y, 0xffe05a, 0xc88a1c); berries(p, [[3, -8], [-2, -12]], 1.6, GREEN); }
+    if (s === 5) berries(p, [[-3, -7], [4, -9], [-3, -14], [4, -17], [0, -20]], 2.2, RED);
   },
   corn(p, s) {
     if (s === 0) return seedsOf(p, 0xf4cc50, 0xa87820);
-    if (s === 1) return void p.leaf(0, 0, UP - 0.35, 6, 2.4, GREEN).leaf(0, 0, UP + 0.4, 5, 2.4, GREEN);
-    if (s === 2) return void p.leaf(0, 0, UP - 0.75, 10, 3, GREEN).leaf(0, 0, UP + 0.75, 10, 3, GREEN).leaf(0, 0, UP, 12, 3, GREEN);
-    const top = s === 3 ? -22 : s === 6 ? -24 : -34;
-    p.bar(0, 1, 0, top, 2, GREEN);
+    if (s === 1) return void p.leaf(0, 0, UP - 0.3, 6, 2, GREEN);
+    if (s === 2) return void p.leaf(0, 0, UP - 0.6 + turn, 8, 2.4, GREEN).leaf(0, 0, UP + 0.6 + turn, 8, 2.4, GREEN).leaf(0, 0, UP, 10, 2.4, GREEN);
+    const top = s === 3 ? -19 : s === 6 ? -22 : -31;
+    p.bar(0, 1, 0, top, 1.2, GREEN);
     const N = s === 3 ? 3 : 5;
     for (let i = 0; i < N; i++) {
-      const y = -4 - i * ((-top - 7) / N), d = i % 2 ? 1 : -1, len = 11 - i * 0.7;
+      const y = -5 - i * ((-top - 8) / N), d = i % 2 ? 1 : -1, len = (7.6 - i * 0.4) * big;
       // each blade rises, then bends over
-      p.leaf(d, y, UP + d * 0.85, len * 0.62, 3.2, GREEN);
-      p.leaf(d * (1 + Math.sin(0.85) * len * 0.55), y - Math.cos(0.85) * len * 0.55, UP + d * 1.9, len * 0.62, 3, GREEN);
+      p.leaf(d * 0.5, y, UP + d * 0.75, len * 0.66, 2.4, GREEN);
+      p.leaf(d * (0.5 + Math.sin(0.75) * len * 0.56), y - Math.cos(0.75) * len * 0.56, UP + d * 2, len * 0.6, 2.2, GREEN);
     }
-    p.leaf(0, top + 4, UP - 0.25, 8, 3, GREEN).leaf(0, top + 4, UP + 0.3, 7, 3, GREEN);
-    if (s >= 4) for (const k of [-0.7, -0.25, 0.25, 0.7]) p.line(0, top + 1, k * 6, top - 6, s === 6 ? STRAW[1] : STRAW[3]);
-    if (s === 4) { p.ball(4, -17, 2, 4, GREEN); p.line(5, -22, 6, -23, 0xf0a0a0); }
+    p.leaf(0, top + 4, UP - 0.25, 7, 2.4, GREEN).leaf(0, top + 4, UP + 0.3, 6, 2.4, GREEN);
+    if (s >= 4) for (const k of [-0.6, 0, 0.6]) p.line(0, top + 1, k * 5, top - 5, s === 6 ? STRAW[1] : STRAW[3]);
+    if (s === 4) { p.ball(3, -15, 1.5, 3, GREEN); p.line(4, -19, 5, -20, 0xf0a0a0); }
     if (s === 5)
-      for (const [x, y, d] of [[5, -13, 1], [-4, -20, -1]] as const) {
-        p.ball(x, y, 3.2, 5.6, YELLOW);
-        for (let j = -3; j <= 2; j += 2) p.set(x - 1, y + j, YELLOW[1]).set(x + 1, y + j + 1, YELLOW[1]);
-        p.leaf(x - d, y + 6, UP - d * 0.35, 8, 3, GREEN);
-        p.line(x, y - 6, x + d, y - 7, 0xc8743c);
+      for (const [x, y, d] of [[3.6, -12, 1], [-3.2, -18, -1]] as const) {
+        p.ball(x, y, 2.4, 4.4, YELLOW);
+        for (let j = -2; j <= 2; j += 2) p.set(x, y + j, YELLOW[1]);
+        p.leaf(x - d * 0.6, y + 5, UP - d * 0.3, 6, 2.4, GREEN);
+        p.line(x, y - 5, x + d, y - 6, 0xc8743c);
       }
   },
   strawberry(p, s) {
     if (s === 0) return seedsOf(p, 0xe8c060, 0x8a5a24);
-    if (s === 1) return sprout(p, GREEN);
-    const n = s === 2 ? 4 : 6, L = s === 2 ? 6 : 8.5;
-    fan(p, n, L, 5, GREEN, 1.35);
-    if (s >= 3) for (const k of [-1, 1]) p.leaf(k * 3, 0, UP + k * 1.45, 8, 4.6, GREEN);
-    if (s === 4) for (const [x, y] of [[-5, -8], [1, -11], [6, -7]]) blossom(p, x, y, 0xffffff, 0xf0c040);
+    if (s === 1) return sprout(p, GREEN, 2);
+    // three broad leaflets on each stalk, low over the earth
+    const tri = (x: number, y: number, a: number, L: number) => { p.line(0, 0, x, y, GREEN[0]); for (const k of [-0.95, 0.95, 0]) p.leaf(x, y, a + k, L, 2.8, GREEN); };
+    tri(0, -4, UP + turn, (s === 2 ? 3 : 4) * big);
+    if (s >= 2) { tri(-3, -2, UP - 0.9, (s === 2 ? 2.6 : 3.6) * big); tri(3, -2, UP + 0.9, (s === 2 ? 2.6 : 3.6) * big); }
+    if (s === 4) for (const [x, y] of [[-3, -6], [3, -7]]) blossom(p, x, y, 0xffffff, 0xf0c040);
     if (s === 5)
-      for (const [x, y] of [[-7, -1], [0, 0], [7, -2], [-3, -6], [4, -7]]) {
-        p.ball(x, y, 2.9, 3.3, RED).set(x - 1, y, YELLOW[4]).set(x + 1, y + 1, YELLOW[3]);
-        p.set(x - 1, y - 3, GREEN[3]).set(x, y - 3, GREEN[4]).set(x + 1, y - 3, GREEN[2]);
+      for (const [x, y] of [[-4, 0], [1, 1], [5, -1]]) {
+        p.ball(x, y, 2, 2.5, RED).set(x - 1, y, YELLOW[4]).set(x, y + 1, YELLOW[3]);
+        p.set(x - 1, y - 2, GREEN[3]).set(x, y - 3, GREEN[4]).set(x + 1, y - 2, GREEN[2]);
       }
   },
   pumpkin(p, s) {
     if (s === 0) return seedsOf(p, 0xf4ecd0, 0x9a8a60);
-    if (s === 1) return sprout(p, GREEN, 4);
+    if (s === 1) return sprout(p, GREEN, 3);
     if (s === 6) return;
-    const vine = (big: number) => {
-      p.line(-13, -1, 13, -1, GREEN[1]).line(-13, 0, 13, 0, GREEN[0]);
-      for (const [x, a] of [[-11, -0.9], [-6, 0.3], [6, -0.3], [11, 0.9]] as const) p.leaf(x, -1, UP + a, big, big * 0.95, GREEN);
-    };
-    if (s === 2) return fan(p, 4, 8, 6.4, GREEN, 1.2);
-    vine(s === 3 ? 8 : 8.5);
-    if (s === 3) p.leaf(0, 0, UP, 10, 8, GREEN);
-    if (s === 4) { p.ball(0, -4, 4.5, 4, OLIVE); for (const [x, y] of [[-9, -9], [8, -10]]) { p.ball(x, y, 2.5, 2.2, YELLOW); p.set(x, y, ORANGE[1]); } }
+    if (s === 2) return fan(p, 3, 6 * big, 5, GREEN, 1.0);
+    const vine = (n: number) => { p.line(-7, 0, 7, 0, GREEN[1]).line(-6, 1, 5, 1, GREEN[0]); for (const [x, a] of [[-5, -0.7], [5, 0.7]] as const) p.leaf(x * 0.8, 0, UP + a + turn, n, n * 0.86, GREEN); };
+    vine((s === 3 ? 5.6 : 6) * big);
+    if (s === 3) p.leaf(0, 0, UP, 8, 6, GREEN);
+    if (s === 4) { p.ball(0, -3, 3.4, 3, OLIVE); p.ball(-4, -7, 1.8, 1.6, YELLOW); p.set(-4, -7, ORANGE[1]); }
     if (s === 5) {
       const o = ORANGE;
-      p.ball(-6.5, -6.5, 5, 6.5, o).ball(6.5, -6.5, 5, 6.5, [o[0], o[1], o[1], o[2], o[3]] as unknown as Ramp).ball(-3, -6.5, 4.6, 7.2, o).ball(3.4, -6.5, 4.6, 7.2, [o[0], o[1], o[2], o[2], o[3]] as unknown as Ramp).ball(0, -6.3, 4, 7.4, o);
-      p.bar(0, -13, 2, -17, 1.6, GREEN);
-      p.leaf(2, -14, 0.25, 7, 5, GREEN);
+      p.ball(-3.6, -4, 3.2, 4.4, o).ball(3.8, -4, 3.2, 4.4, [o[0], o[1], o[1], o[2], o[3]] as unknown as Ramp).ball(0, -4, 3.6, 5, o);
+      p.line(-1.6, -8, -2, 0, o[1]).line(2, -8, 2.4, 0, o[1]);
+      p.bar(0, -8, 1, -11, 1, GREEN); p.leaf(1, -9, 0.2, 5, 3.4, GREEN);
     }
   },
   cabbage(p, s) {
     if (s === 0) return seedsOf(p, 0x8a5a3a, 0x3e2616);
-    if (s === 1) return sprout(p, BLUEGREEN, 3.4);
-    if (s === 2) return fan(p, 5, 7.5, 5.6, BLUEGREEN, 1.3);
+    if (s === 1) return sprout(p, BLUEGREEN, 2.4);
+    if (s === 2) return fan(p, 4, 5.4 * big, 4, BLUEGREEN, 1.15);
     if (s === 6) return;
-    const L = s === 3 ? 9 : 11;
-    for (const k of [-1, 1, -0.55, 0.55, 0]) p.leaf(k * 2, -3, UP + k * 1.55, L, 9, BLUEGREEN);
-    for (const k of [-0.7, 0.7]) p.leaf(k * 2, 0, UP + k * 2.2, L * 0.72, 8, BLUEGREEN);
+    const L = (s === 3 ? 5.6 : 6.6) * big;
+    for (const k of [-1, 1, -0.5, 0.5]) p.leaf(k, -2, UP + k * 1.4 + turn, L, 5.4, BLUEGREEN);
+    for (const k of [-0.7, 0.7]) p.leaf(k, -1, UP + k * 2.3, L * 0.8, 5, BLUEGREEN);
     if (s >= 4) {
-      const G = ramp(0x2c5a40, 0x6aa868, 0x98cc80, 0xc8ec9c, 0xf0ffc8), r = s === 5 ? 7 : 4.6;
-      p.ball(0, -5, r, r * 0.9, G);
-      // the wrapped leaves: curved veins over the head
-      for (let t = -1; t <= 1; t += 0.1) { p.set(t * r * 0.75, -5 + r * 0.35 - Math.cos(t * 1.3) * r * 0.5, G[1]); }
-      for (let t = 0; t < r * 0.8; t++) p.set(-t * 0.25, -5 - r * 0.15 - t * 0.7, G[4]);
+      const G = ramp(0x2c5a40, 0x6aa868, 0x98cc80, 0xc8ec9c, 0xf0ffc8), r = s === 5 ? 4.8 : 3.2;
+      p.ball(0, -4, r, r * 0.9, G);
+      for (let t = -1; t <= 1; t += 0.2) p.set(t * r * 0.7, -4 + r * 0.35 - Math.cos(t * 1.3) * r * 0.5, G[1]);
+      for (let t = 0; t < r * 0.7; t++) p.set(-t * 0.25, -4 - r * 0.15 - t * 0.7, G[4]);
     }
   },
   wheat(p, s) {
     if (s === 0) return seedsOf(p, 0xf0d070, 0xa88030);
-    if (s === 1) { for (const x of [-4, 0, 4]) p.line(x, 0, x - 1, -4, GREEN[2]).set(x - 1, -5, GREEN[4]); return void p.outline(GREEN[0]); }
-    if (s === 6) { for (let i = -5; i <= 5; i += 2) p.line(i, 0, i, -3, STRAW[2]).set(i, -4, STRAW[4]); return void p.outline(STRAW[0]); }
-    const h = [0, 0, 9, 15, 20, 21][s], r = s === 5 ? STRAW : s === 4 ? OLIVE : GREEN, R = rnd(9);
-    const X = [-7, 6, -4, 4, -1, 1, -6, 7, -2, 3, 0, -5, 5];
-    X.slice(0, s === 2 ? 7 : 13).forEach((x, i) => {
-      const hh = h - (i % 4) - Math.abs(x) * 0.35, lean = x * 0.16 + (R() - 0.5), y0 = i < 5 ? -2 : 0;
-      p.line(x * 0.75, y0, x + lean, y0 - hh, i < 5 ? r[1] : r[2]);
-      if (s >= 4) for (let k = 0; k < 6; k++) { const yy = y0 - hh - k; p.set(x + lean, yy, r[k % 2 ? 3 : 4]); if (k < 5) p.set(x + lean + (k % 2 ? 1 : -1), yy, r[k % 2 ? 2 : 3]); }
-      else p.set(x + lean, y0 - hh - 1, r[4]);
-    });
-    p.outline(r[0]);
+    if (s === 1) { for (const x of [-4, 0, 4]) p.line(x, 0, x - 1, -3, GREEN[1]).set(x - 1, -4, GREEN[4]); return; }
+    if (s === 6) { for (let i = -4; i <= 4; i += 2) p.line(i, 0, i, -2, STRAW[1]).set(i, -3, STRAW[4]); return; }
+    // three small sheaves from their own roots, earth between them
+    const h = [0, 0, 7, 11, 14, 15][s] * big, r = s === 5 ? STRAW : s === 4 ? OLIVE : GREEN;
+    for (const [fx, fy, n] of [[-1, -3, 3], [-4, 0, 3], [4, 0, 3]] as const) for (let i = 0; i < n; i++) {
+      const k = i - 1, hh = h - Math.abs(k) * 2 - (fx > 0 ? 1 : 0), x1 = fx + k * 1.7 + turn * 8;
+      p.line(fx + k * 0.6, fy, x1, fy - hh, k > 0 ? r[1] : r[2]);
+      if (s >= 4) for (let q = 0; q < 5; q++) { const yy = fy - hh - q; p.set(x1, yy, r[q % 2 ? 3 : 4]); if (q < 4) p.set(x1 + (q % 2 ? 1 : -1), yy, r[q % 2 ? 1 : 3]); }
+      else p.set(x1, fy - hh - 1, r[4]);
+    }
   },
   sunflower(p, s) {
     if (s === 0) return seedsOf(p, 0x4a3a34, 0x1e1614);
-    if (s === 1) return sprout(p, GREEN);
-    if (s === 2) return fan(p, 4, 8, 5, GREEN, 1.1);
+    if (s === 1) return sprout(p, GREEN, 2.6);
+    if (s === 2) return fan(p, 3, 6.4 * big, 4, GREEN, 0.95);
     if (s === 6) return;
-    const top = s === 3 ? -20 : -28;
-    p.bar(0, 1, 0, top, 2, GREEN);
-    for (let i = 0; i < (s === 3 ? 3 : 4); i++) { const y = -4 - i * 6; p.leaf(0, y, UP - 1.3, 9 - i * 0.6, 5.6, GREEN).leaf(0, y - 2, UP + 1.3, 9 - i * 0.6, 5.6, GREEN); }
-    if (s === 3) return void p.ball(0, top, 3.4, 3.4, GREEN);
-    if (s === 4) { p.ball(0, top - 3, 5, 5, GREEN); p.ball(0, top - 4, 3, 3, YELLOW); return; }
-    const cy = top - 4;
-    for (let i = 0; i < 14; i++) p.leaf(Math.cos(i * 0.4488) * 3.4, cy + Math.sin(i * 0.4488) * 3.4, i * 0.4488, 6, 3.2, YELLOW);
-    p.ball(0, cy, 4.6, 4.6, ramp(0x2e1a10, 0x4a2a18, 0x6e4224, 0x8e5c30, 0xb07e44));
-    for (const [x, y] of [[-1, -1], [1, 1], [2, -2], [-2, 2]]) p.set(x, cy + y, 0x2e1a10);
+    const top = s === 3 ? -17 : -25;
+    p.bar(0, 1, 0, top, 1.2, GREEN);
+    for (let i = 0; i < (s === 3 ? 2 : 3); i++) { const y = -6 - i * 6; p.leaf(0, y, UP - 1.2 + turn, (6.4 - i * 0.4) * big, 4, GREEN).leaf(0, y - 2, UP + 1.2 + turn, (6.4 - i * 0.4) * big, 4, GREEN); }
+    if (s === 3) return void p.ball(0, top, 2.4, 2.4, GREEN);
+    if (s === 4) { p.ball(0, top - 2, 3.6, 3.6, GREEN); p.ball(0, top - 3, 2, 2, YELLOW); return; }
+    const cy = top - 3;
+    for (let i = 0; i < 12; i++) p.leaf(Math.cos(i * 0.5236) * 2.6, cy + Math.sin(i * 0.5236) * 2.6, i * 0.5236, 4.6, 2.6, YELLOW);
+    p.ball(0, cy, 3.4, 3.4, ramp(0x2e1a10, 0x4a2a18, 0x6e4224, 0x8e5c30, 0xb07e44));
   },
   blueberry(p, s) {
     if (s === 0) return seedsOf(p, 0x5a6ac0, 0x20285a);
-    if (s === 1) return sprout(p, DEEP);
-    if (s === 2) { p.line(0, 0, -2, -7, WOOD[1]).line(0, -2, 3, -7, WOOD[1]); fan(p, 4, 7, 3.6, DEEP, 1.1, -3); return; }
-    p.line(-2, 1, -4, -5, WOOD[1], 2).line(1, 1, 4, -5, WOOD[1], 2);
-    bush(p, s === 3 ? 8 : 10, s === 3 ? 7 : 8.5, s === 3 ? -10 : -11.5, DEEP, 11, 4);
-    if (s === 4) for (const [x, y] of [[-6, -13], [0, -18], [6, -12], [-2, -8], [3, -14]]) blossom(p, x, y, 0xffe8f4, 0xe890b0);
-    if (s === 5) berries(p, [[-7, -12], [-5, -9], [-1, -17], [1, -15], [6, -13], [7, -10], [0, -8], [-3, -13], [3, -10]], 2.1, BLUE);
+    if (s === 1) return sprout(p, DEEP, 2.2);
+    if (s === 2) { p.line(0, 0, -2, -6, WOOD[1]).line(0, -2, 2, -6, WOOD[1]); fan(p, 3, 5 * big, 3, DEEP, 1.0, -3); return; }
+    p.line(-1, 1, -3, -5, WOOD[1]).line(0, 1, 0, -5, WOOD[2]).line(1, 1, 3, -5, WOOD[1]);
+    bush(p, s === 3 ? 5 : 6, s === 3 ? 4.4 : 5.4, s === 3 ? -8.5 : -10, DEEP, 11 + Math.round(big * 20), 3.2);
+    if (s === 4) for (const [x, y] of [[-4, -11], [0, -15], [4, -10]]) blossom(p, x, y, 0xffe8f4, 0xe890b0);
+    if (s === 5) berries(p, [[-4, -10], [-2, -7], [0, -14], [4, -12], [4, -8], [0, -10]], 1.6, BLUE);
   },
   grape(p, s) {
     if (s === 0) return seedsOf(p, 0x8a5a70, 0x3a1c30);
-    if (s === 1) return sprout(p, GREEN);
-    p.bar(-9, 2, -9, -30, 2, WOOD).bar(9, 2, 9, -30, 2, WOOD).bar(-11, -29, 11, -29, 2, WOOD).bar(-9, -17, 9, -17, 1.2, WOOD);
-    const top = s === 2 ? -14 : -29;
-    p.line(-1, 1, 1, top, WOOD[1], 2);
-    const R = rnd(21), N = s === 2 ? 5 : 15;
+    if (s === 1) return sprout(p, GREEN, 2.4);
+    p.bar(-7, 2, -7, -28, 1, WOOD).bar(7, 2, 7, -28, 1, WOOD).bar(-8, -27, 8, -27, 1, WOOD).bar(-7, -16, 7, -16, 0.6, WOOD);
+    const top = s === 2 ? -13 : -27;
+    p.line(-1, 1, 1, top, WOOD[1]);
+    const R = rnd(21 + Math.round(big * 20)), N = s === 2 ? 4 : 11;
     for (let i = 0; i < N; i++) {
-      const y = s === 2 ? -3 - i * 2.4 : -28 + (i % 5) * 4.6 + R() * 2, x = s === 2 ? (i % 2 ? 2 : -2) : -9 + ((i * 7) % 15) * 1.25;
-      p.leaf(x, y, UP + (R() - 0.5) * 3.4, 6, 5.4, i % 4 === 3 ? DEEP : GREEN);
+      const y = s === 2 ? -4 - i * 2.4 : -26 + (i % 4) * 4.4 + R() * 2, x = s === 2 ? (i % 2 ? 2 : -2) : -6 + ((i * 7) % 11) * 1.2;
+      p.leaf(x, y, UP + (R() - 0.5) * 3.2, 4.6, 4.2, i % 4 === 3 ? DEEP : GREEN);
     }
-    if (s === 4) for (const [x, y] of [[-6, -20], [1, -22], [6, -15]]) p.ball(x, y, 2, 3, OLIVE);
-    if (s === 5)
-      for (const [cx, cy] of [[-6, -21], [1, -23], [7, -17], [-3, -12]])
-        for (const [x, y] of [[-2, 0], [2, 0], [0, 0], [-1, 3], [1.6, 3], [0, 6]]) p.ball(cx + x, cy + y, 1.8, 1.8, PURPLE);
+    if (s === 4) for (const [x, y] of [[-4, -19], [4, -15]]) p.ball(x, y, 1.6, 2.4, OLIVE);
+    if (s === 5) for (const [cx, cy] of [[-4, -20], [3, -21], [0, -13]]) for (const [x, y] of [[-1.5, 0], [1.5, 0], [0, 2.4], [0, 4.6]]) p.ball(cx + x, cy + y, 1.5, 1.5, PURPLE);
   },
   tulip(p, s, v) {
     const C = [RED, YELLOW, PINK, PURPLE][v % 4];
-    if (s === 0) return void p.ball(-4, -2, 2, 2.4, EARTH).ball(3, -4, 2, 2.4, EARTH);
-    if (s === 1) return void p.leaf(0, 0, UP, 5, 2.6, BLUEGREEN);
+    if (s === 0) return void p.ball(-3, -2, 1.6, 2, EARTH).ball(3, -3, 1.6, 2, EARTH);
+    if (s === 1) return void p.leaf(0, 0, UP, 5, 2, BLUEGREEN);
     if (s === 6) return;
-    if (s === 2) return void p.leaf(-1, 0, UP - 0.4, 8, 3.2, BLUEGREEN).leaf(1, 0, UP + 0.4, 8, 3.2, BLUEGREEN);
-    const flower = (x: number, h: number) => {
-      p.bar(x, 0, x, -h, 1, GREEN);
-      p.leaf(x, 0, UP - 0.45, h * 0.72, 3.4, BLUEGREEN).leaf(x, 0, UP + 0.45, h * 0.66, 3.4, BLUEGREEN);
-      if (s === 3) p.ball(x, -h - 1, 2, 2.6, GREEN);
-      else if (s === 4) p.ball(x, -h - 2, 2.4, 3.6, C);
-      else {
-        p.ball(x, -h - 2, 3.8, 3.8, C);
-        p.leaf(x - 2, -h - 1, UP - 0.2, 6, 3, C).leaf(x + 2, -h - 1, UP + 0.2, 6, 3, C).leaf(x, -h, UP, 7, 3.4, C);
-      }
+    if (s === 2) return void p.leaf(-1, 0, UP - 0.35, 7, 2.6, BLUEGREEN).leaf(1, 0, UP + 0.35, 7, 2.6, BLUEGREEN);
+    const flower = (x: number, y0: number, h: number) => {
+      p.line(x, y0, x, y0 - h, GREEN[1]);
+      p.leaf(x, y0, UP - 0.4, h * 0.66, 2, BLUEGREEN).leaf(x, y0, UP + 0.4, h * 0.6, 2, BLUEGREEN);
+      if (s === 3) p.ball(x, y0 - h - 1, 1.4, 2, GREEN);
+      else if (s === 4) p.ball(x, y0 - h - 1, 1.7, 2.6, C);
+      else { p.ball(x, y0 - h - 1, 2.4, 2.4, C); p.leaf(x - 1.4, y0 - h, UP - 0.2, 4.4, 2, C).leaf(x + 1.4, y0 - h, UP + 0.2, 4.4, 2, C); }
     };
-    flower(-6, 9); flower(6, 10); flower(0, 13);
+    flower(0, -3, 11 * big); flower(-4, 0, 8 * big); flower(4, 0, 9 * big);
   },
 };
 void CREAM;
@@ -246,6 +237,7 @@ export function cropArt9(kind: Crop, stage: number, frame = 1, v = 0): Img {
   let a = cache.get(k);
   if (!a) {
     const p = new Px(W, H, OX, OY);
+    turn = [-0.07, 0.05, 0.11, -0.02][v % 4]; big = [1, 0.92, 1.05, 0.97][v % 4];
     DRAW[kind](p, stage === 7 ? 3 : stage, v);
     if (stage === 7)
       // withered: the grown plant in dead browns, drooping a little
