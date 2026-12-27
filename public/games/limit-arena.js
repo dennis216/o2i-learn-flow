@@ -16246,7 +16246,7 @@ function createArenaRuntime({ testing = false, overrides = {} } = {}) {
     R.globalAlpha *= opacity;
     const tablet = isArenaIPad();
     const titleFont = `700 ${tablet ? 14 : 12}px system-ui, sans-serif`;
-    const messageFont = `600 ${compact ? (tablet ? 14 : 12) : (tablet ? 16 : 14)}px system-ui, sans-serif`;
+    const messageFont = `600 ${compact ? (tablet ? 14 : 12) : tablet ? 16 : 14}px system-ui, sans-serif`;
     if (compact) title = "";
     R.font = titleFont;
     const titleWidth = R.measureText(title).width;
@@ -16314,7 +16314,12 @@ function createArenaRuntime({ testing = false, overrides = {} } = {}) {
     R.restore();
   }
 
-  function drawBossFarewell(farewell, headHeight, headHalfWidth, compact = false) {
+  function drawBossFarewell(
+    farewell,
+    headHeight,
+    headHalfWidth,
+    compact = false,
+  ) {
     const x = ((farewell.x - a.cam.x) * G) / A;
     const y = ((farewell.y - a.cam.y) * mt) / D;
     if (x < 0 || x > G || y < 0 || y > mt) return;
@@ -16481,19 +16486,24 @@ function createArenaRuntime({ testing = false, overrides = {} } = {}) {
       R.drawImage(Oe, 0, 0, pe * so, Fe * so));
     const portrait = innerHeight > innerWidth;
     const tabletHeroPicker =
-      !testing && !portrait && isArenaIPad() && document.body.dataset.ov === "select";
-    const o = tabletHeroPicker ? 8 : portrait
-      ? 6
-      : Math.round(
-          zo(ae(t, 12), [
-            [0, -60],
-            [0.4, 46, ue],
-            [0.52, 38],
-            [0.64, 46],
-          ]) / 2,
-        ) *
-          2 -
-        20;
+      !testing &&
+      !portrait &&
+      isArenaIPad() &&
+      document.body.dataset.ov === "select";
+    const o = tabletHeroPicker
+      ? 8
+      : portrait
+        ? 6
+        : Math.round(
+            zo(ae(t, 12), [
+              [0, -60],
+              [0.4, 46, ue],
+              [0.52, 38],
+              [0.64, 46],
+            ]) / 2,
+          ) *
+            2 -
+          20;
     (Y(R, "CALC QUEST", G / 2 + 4, o + 4, {
       pixel: !0,
       size: portrait || tabletHeroPicker ? 32 : 48,
@@ -16522,7 +16532,8 @@ function createArenaRuntime({ testing = false, overrides = {} } = {}) {
             shadow: s.black,
           },
         ),
-      !tabletHeroPicker && t > 0.8 &&
+      !tabletHeroPicker &&
+        t > 0.8 &&
         drawGameDescription(
           i
             ? "AP \u5FAE\u79EF\u5206 AB & BC \xB7 \u6D3B\u4E0B\u53BB \xB7 \u7B54\u9898\u5347\u7EA7 \xB7 \u51FB\u8D25\u9996\u9886"
@@ -18968,8 +18979,11 @@ function createArenaRuntime({ testing = false, overrides = {} } = {}) {
       );
   }
   function fitTouchSetupPanel() {
-    const tabletLandscape = isArenaIPad() && matchMedia("(orientation: landscape)").matches;
-    const phonePortrait = matchMedia("(orientation: portrait) and (max-width: 560px) and (pointer: coarse)").matches;
+    const tabletLandscape =
+      isArenaIPad() && matchMedia("(orientation: landscape)").matches;
+    const phonePortrait = matchMedia(
+      "(orientation: portrait) and (max-width: 560px) and (pointer: coarse)",
+    ).matches;
     if (!tabletLandscape && !phonePortrait) return;
     if (!["select", "gun", "setup"].includes(document.body.dataset.ov)) return;
     const overlay = N("ov");
@@ -18979,10 +18993,11 @@ function createArenaRuntime({ testing = false, overrides = {} } = {}) {
     if (!panel.offsetHeight || !panel.offsetWidth) return;
     const scale = Math.min(
       tabletLandscape ? 1.07 : 1,
-      (overlay.clientWidth - (20)) / panel.offsetWidth,
+      (overlay.clientWidth - 20) / panel.offsetWidth,
       (overlay.clientHeight - 20) / panel.offsetHeight,
     );
-    if (scale > 0) panel.style.setProperty("--touch-setup-scale", String(scale));
+    if (scale > 0)
+      panel.style.setProperty("--touch-setup-scale", String(scale));
   }
   function fitTouchStage() {
     requestAnimationFrame(fitTouchSetupPanel);
@@ -22422,8 +22437,7 @@ function createArenaRuntime({ testing = false, overrides = {} } = {}) {
       if (isPreview) {
         startArenaPreview();
         updateFullscreenLabel();
-      } else if (shouldAutoExpandArena())
-        void enterArenaFullscreen(true);
+      } else if (shouldAutoExpandArena()) void enterArenaFullscreen(true);
       else updateFullscreenLabel();
       let e = performance.now(),
         o = 0;

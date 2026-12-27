@@ -1,3 +1,4 @@
+import { calculusTopic } from '@/lib/calculusLabels';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BookOpen } from 'lucide-react';
@@ -29,7 +30,7 @@ function AnswerHistory({ incorrectOnly }: { incorrectOnly: boolean }) {
   return <ul aria-label={t('Saved answer history', '答题记录')} className="space-y-3">{history.map(answer =>
     <li key={answer.id}><Link to={`/quiz?session=${answer.session_id}&question=${answer.question_id}`} className="block rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
       <Card className="hover:border-primary"><CardContent className="flex flex-wrap items-center justify-between gap-4 p-5">
-        <div className="min-w-0"><p className="break-words font-medium">Topic {answer.topic_code} · {answer.topic_title}</p><p className="text-sm text-muted-foreground">{answer.source === 'arena' ? t('Arena', '竞技场') : t('Practice', '练习')}</p><p className={answer.is_correct ? 'text-green-700' : 'text-destructive'}>{answer.is_correct ? t('Correct', '正确') : t('Incorrect', '错误')}</p><time dateTime={answer.submitted_at} className="text-sm text-muted-foreground">{new Date(answer.submitted_at).toLocaleString(locale)}</time></div>
+        <div className="min-w-0"><p className="break-words font-medium">{t('Topic', '知识点')} {answer.topic_code} · {calculusTopic(t, answer.topic_code, answer.topic_title)}</p><p className="text-sm text-muted-foreground">{answer.source === 'arena' ? t('Arena', '竞技场') : t('Practice', '练习')}</p><p className={answer.is_correct ? 'text-green-700' : 'text-destructive'}>{answer.is_correct ? t('Correct', '正确') : t('Incorrect', '错误')}</p><time dateTime={answer.submitted_at} className="text-sm text-muted-foreground">{new Date(answer.submitted_at).toLocaleString(locale)}</time></div>
         <span className="flex items-center gap-2 text-sm text-primary">{t('View solution', '查看解析')} <ArrowRight className="h-4 w-4" /></span>
       </CardContent></Card>
     </Link></li>

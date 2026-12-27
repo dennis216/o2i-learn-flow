@@ -5,7 +5,7 @@ import { TONE_TILE, type ToneName } from '@/lib/tones';
 
 // The top of every feature page: quiet tone tile, title, at most one sentence, and the page's one main action on the right.
 export default function PageHeader({ icon: Icon, tone, title, description, children }: {
-  icon: LucideIcon; tone: ToneName; title: string; description?: string; children?: ReactNode;
+  icon: LucideIcon; tone: ToneName; title: ReactNode; description?: string; children?: ReactNode;
 }) {
   const { language } = useLanguage();
   return (

@@ -16,7 +16,7 @@ import { selectionRationale, parsePracticeRoute, startPractice, startContinuousP
 import { usePracticeCapture } from '@/hooks/usePracticeCapture';
 import { PRACTICE_CAPTURE_PREFIX } from '@/lib/practiceCapture';
 
-function AccountQuiz({ sessionId, topicId, questionId, courseId, continuous, returnTo, onCourseLoaded, onNextSet }: { sessionId: string; topicId?: string; questionId?: string; courseId?: string; continuous?: boolean; returnTo?: string | null; onCourseLoaded: (path: string | null) => void; onNextSet: (topicId: string | null, courseId?: string | null) => void }) {
+export function AccountQuiz({ rotate, sessionId, topicId, questionId, courseId, continuous, returnTo, onCourseLoaded, onNextSet }: { rotate?: (more: boolean, correct: boolean) => void; sessionId: string; topicId?: string; questionId?: string; courseId?: string; continuous?: boolean; returnTo?: string | null; onCourseLoaded: (path: string | null) => void; onNextSet: (topicId: string | null, courseId?: string | null) => void }) {
   const [session, setSession] = useState<PracticeSession | null>(null);
   const { user } = useAuth();
   const { language, t, locale } = useLanguage();
@@ -81,15 +81,15 @@ function AccountQuiz({ sessionId, topicId, questionId, courseId, continuous, ret
   if (!question) return null;
   return <>
     {rationale && <p aria-label="Selection rationale" className="mb-4 text-sm text-muted-foreground">{rationale}</p>}
-    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-xl font-semibold">{t(`Question ${index + 1} of ${session.questions.length}`, `第 ${index + 1} 题，共 ${session.questions.length} 题`)}</h1><p className="flex items-center gap-2 text-sm"><Clock3 className="h-4 w-4" />{Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')} · {t('Active device time', '用时（本设备）')}</p>{!question.attempt && <Button variant="outline" disabled={busy || !!saveError || tracking.capture.frozen} onClick={tracking.pause}>{tracking.capture.paused ? t('Resume', '继续') : t('Pause', '暂停')}</Button>}</div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-xl font-semibold">{rotate ? question.topic.code : t(`Question ${index + 1} of ${session.questions.length}`, `第 ${index + 1} 题，共 ${session.questions.length} 题`)}</h1><p className="flex items-center gap-2 text-sm"><Clock3 className="h-4 w-4" />{Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')} · {t('Active device time', '用时（本设备）')}</p>{!question.attempt && <Button variant="outline" disabled={busy || !!saveError || tracking.capture.frozen} onClick={tracking.pause}>{tracking.capture.paused ? t('Resume', '继续') : t('Pause', '暂停')}</Button>}</div>
     {!question.attempt && !tracking.capture.complete && <p className="text-sm text-muted-foreground">{t('Timing or selection history is incomplete. This answer will not be used for speed analysis.', '计时或选项记录不完整，这道题不计入速度分析。')}</p>}
-    <Progress className="my-5 h-2" value={session.questions.filter(q => q.attempt).length / session.questions.length * 100} />
+    {!rotate && <Progress className="my-5 h-2" value={session.questions.filter(q => q.attempt).length / session.questions.length * 100} />}
     <Card><CardContent className="space-y-5 p-4 sm:p-7">
       <QuestionBody question={question} selected={selected} disabled={busy || !tracking.ready || !!question.attempt || !!saveError || tracking.capture.frozen || tracking.capture.paused} onSelect={tracking.select} />
       {saveError && <div role="alert" className="space-y-3"><p>{saveError}</p><Button variant="outline" disabled={busy} onClick={() => void checkSaved()}>{t('Check saved answer', '检查已保存的答案')}</Button></div>}
       {busy && <p role="status">{t('Checking the server…', '请稍候…')}</p>}
       <SavedAnswer question={question} courseId={session.course_id} />
-      {question.attempt ? <Button onClick={() => { if (index === session.questions.length - 1) setFinished(true); else setIndex(n => n + 1); }}>{index === session.questions.length - 1 ? t('Finish practice', '完成练习') : t('Next question', '下一题')}<ArrowRight /></Button>
+      {question.attempt ? <Button onClick={() => { if (rotate) return rotate(index + 1 < session.questions.length, !!question.attempt?.is_correct); if (index === session.questions.length - 1) setFinished(true); else setIndex(n => n + 1); }}>{!rotate && index === session.questions.length - 1 ? t('Finish practice', '完成练习') : t('Next question', '下一题')}<ArrowRight /></Button>
         : <Button disabled={busy || !tracking.ready || !selected || tracking.capture.paused} onClick={() => void save()}>{saveError ? t('Retry submission', '重新提交') : t('Submit answer', '提交答案')}</Button>}
     </CardContent></Card>
   </>;
