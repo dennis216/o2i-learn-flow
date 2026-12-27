@@ -34,7 +34,8 @@ export const PARCEL: Look[] = [
 ];
 const home = (g: Game) => {
   const s = g.s; s.tale.on = 1; s.tale.c1meet ??= s.day; s.tale.opened ??= s.day; s.been.post_farm ??= 1;
-  if (!S.count(s, 'oldkey') && !s.tale.c5box) S.grant(s, 'oldkey', 1);
+  // on a new farm the key lies with the story's own things, not in the bag
+  if (s.tale.new17) { if (!s.tale.guide) s.tale.guide = 1; } else if (!S.count(s, 'oldkey') && !s.tale.c5box) S.grant(s, 'oldkey', 1);
 };
 /** Somebody small and furry, for good. */
 export const adopt = (g: Game, kind: string, name?: string) => { const s = g.s; s.pet = kind; s.petName = (name ?? '').replace(/[{}<>]/g, '').trim().slice(0, 12) || undefined; s.tale.pet ??= s.day; g.on.pet?.(kind); g.save(); g.touch(); };

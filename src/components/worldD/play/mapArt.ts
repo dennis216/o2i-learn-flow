@@ -9,7 +9,7 @@ const ALL = GROUND.filter(Boolean).length;
 export const explored = (e: Record<string, unknown>) => { let n = 0; for (const k in e) { const [x, y] = k.split(',').map(Number); if (x >= 0 && y >= 0 && x < FOG.w && y < FOG.h && GROUND[y * FOG.w + x]) n++; } return n / ALL; };
 /** The names of the lands. at: a name is written once any of these is walked. */
 export const REGIONS: { zh: string; en: string; x: number; y: number; at: [number, number][] }[] = [
-  { zh: '我的农场', en: 'Home Farm', x: 2850, y: 2800, at: [[2836, 2604]] }, { zh: '学院小镇', en: 'Academy Town', x: 3220, y: 3300, at: [[3240, 3600], [2900, 3600]] },
+  { zh: '你的农场', en: 'Your Farm', x: 2850, y: 2800, at: [[2836, 2604]] }, { zh: '学院小镇', en: 'Academy Town', x: 3220, y: 3300, at: [[3240, 3600], [2900, 3600]] },
   { zh: '北部高山', en: 'North Peaks', x: 3560, y: 760, at: [[3300, 640], [3700, 800], [3040, 520]] }, { zh: '西部森林', en: 'West Forest', x: 1100, y: 1560, at: [[1350, 1812], [1100, 1700], [1720, 1900]] },
   { zh: '东南雨林', en: 'Rainforest', x: 5000, y: 3200, at: [[5225, 3475], [4700, 2700], [4900, 3000]] }, { zh: '灯塔荒原', en: 'Lighthouse Heath', x: 5120, y: 1240, at: [[5500, 1250], [5000, 1200]] },
   { zh: '海港小镇', en: 'Harbor Town', x: 5400, y: 1600, at: [[5440, 1690], [5200, 1500], [5620, 1870]] },

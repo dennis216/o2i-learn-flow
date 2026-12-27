@@ -40,6 +40,9 @@ export function skin() {
 .ii button:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
 .ii-wood{border:18px solid transparent;border-image:url(${frame(30, 9, WOOD, PAPER)}) 9 fill / 18px stretch;image-rendering:pixelated;background:url(${paper(PAPER)}) 0 0/96px padding-box;pointer-events:auto}
 .ii-plate.ii{inset:auto;left:0;top:0;padding:0 7px;font-size:15px;line-height:21px;white-space:nowrap;color:#fff4cc;background:rgba(52,30,18,.84);box-shadow:0 2px 0 rgba(30,16,8,.55),inset 0 1px 0 rgba(255,232,170,.28);opacity:0;transition:opacity .16s;will-change:transform}
+.ii-board2.ii{text-align:center;padding:1px 9px 2px;border:2px solid #7a4e2c;background:#f0dcac;color:#3c2414;box-shadow:0 2px 0 rgba(30,16,8,.45)}
+.ii-go{display:inline-flex;gap:5px;align-items:center;margin-left:8px;color:#a83c20}
+.ii-go b{font-weight:400;background:#5a3620;color:#fff4cc;padding:0 6px;line-height:18px}
 .ii-tag{border:10px solid transparent;border-image:url(${frame(18, 5, WOOD, PAPER, false)}) 5 fill / 10px stretch;image-rendering:pixelated}
 .ii-tag[aria-pressed=true]{border-image-source:url(${frame(18, 5, WOOD, ramp(0xa87030, 0xe8b850, 0xf8d878, 0xffe494, 0xfff0b8), false)})}
 .ii-dark{border:10px solid transparent;border-image:url(${frame(18, 5, WOOD, DARK, false)}) 5 fill / 10px stretch;image-rendering:pixelated;color:#fbeecb}
@@ -88,6 +91,21 @@ export function skin() {
 .ii-narrow .ii-cols{flex-direction:column!important}
 .ii-narrow .ii-cols>*{width:100%!important;min-width:0!important}
 .ii-sq{flex:1;min-width:0;padding:4px 0!important}
+.ii-task{pointer-events:auto}
+.ii-mini{min-height:30px;padding:0 6px!important;border:6px solid transparent!important;border-image:url(${frame(14, 3, WOOD, PAPER, false)}) 3 fill / 6px stretch!important;font-size:14px!important;line-height:1.25!important;white-space:nowrap}
+.ii-mini:hover,.ii-task:hover{filter:brightness(1.05)}
+.ii-mini[aria-pressed=true]{color:#a83c20!important}
+.ii-link{font-size:13px!important;color:#7c5a34!important;text-decoration:underline;text-underline-offset:3px;min-height:26px}
+.ii-dot{width:8px;height:8px;background:#d8402c;outline:2px solid #fff4d6;transform:rotate(45deg);flex:none;margin:0 2px}
+.ii-lit{animation:iilit 1.6s}
+@keyframes iilit{0%,55%{background:rgba(140,200,88,.55)}100%{background:none}}
+.ii-glow{animation:iiglow 1.3s infinite alternate}
+@keyframes iiglow{from{box-shadow:0 0 0 0 rgba(255,226,122,0)}to{box-shadow:0 0 0 4px rgba(255,226,122,.95)}}
+.ii-want{background:rgba(240,184,64,.28)!important;outline:2px dashed #b8742c;outline-offset:-2px}
+.ii-chip{min-height:32px;padding:0 6px!important;border:6px solid transparent!important;border-image:url(${frame(14, 3, WOOD, PAPER, false)}) 3 fill / 6px stretch!important;font-size:14px!important;white-space:nowrap;opacity:.6}
+.ii-chip[aria-pressed=true]{opacity:1;border-image-source:url(${frame(14, 3, WOOD, ramp(0xa87030, 0xe8b850, 0xf8d878, 0xffe494, 0xfff0b8), false)})!important}
+.ii-narrow .ii-mini{min-height:36px}
+.ii-calm .ii-glow{box-shadow:0 0 0 4px rgba(255,226,122,.95)}
 .ii-calm *{animation:none!important}
 .ii-in{height:44px;padding:0 10px!important;border:3px solid #8a6434!important;background:#fff4d6!important;color:#3c2414!important;font:inherit;outline:none;border-radius:0!important}
 .ii-in:focus{border-color:#d89a3c!important}

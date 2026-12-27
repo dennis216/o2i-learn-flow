@@ -5,7 +5,7 @@ globalThis.ImageData ??= class { constructor(data, width, height) { Object.assig
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({ getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true }) }) };
 import * as S from './sim.ts';
 import { CROP_RULES, ITEMS, RECIPES } from './items.ts';
-const plot = (crop) => { const s = S.fresh(); S.give(s.bag, 'seed_' + crop, 1); assert.ok(S.till(s, s.tiles, '1,1', 0.5).ok); const season = CROP_RULES[crop].seasons[0]; s.day = season * S.SEASON_DAYS + 1; assert.ok(S.sow(s, s.tiles, '1,1', 'seed_' + crop).ok); return s; };
+const plot = (crop) => { const s = S.fresh(); s.tale.first17 = 1; S.give(s.bag, 'seed_' + crop, 1); assert.ok(S.till(s, s.tiles, '1,1', 0.5).ok); const season = CROP_RULES[crop].seasons[0]; s.day = season * S.SEASON_DAYS + 1; assert.ok(S.sow(s, s.tiles, '1,1', 'seed_' + crop).ok); return s; };
 for (const c of Object.keys(CROP_RULES))
   test(c + ' ripens after its days when watered, then is picked', () => {
     const s = plot(c), want = CROP_RULES[c].days.reduce((a, b) => a + b, 0); let n = 0;
@@ -42,3 +42,8 @@ test('the story and the small stories: every person, item and place in them exis
   for (const c of T.CHAPTERS) for (const x of c.stages.flat()) { if (x.who) assert.ok(P.has(x.who), x.id); names(x.goal); for (const l of x.lines ?? []) { names([l[0], l[1]]); if (l[2]) assert.ok(P.has(l[2]) || l[2] === 'me', x.id + ' ' + l[2]); } }
   for (const d of F.SIDES) for (const b of d.beats) { assert.ok(P.has(b.who), d.id); names(b.goal); for (const l of [...b.lines, ...(b.reply ?? [])]) names(l); for (const [i] of [...(b.ask ?? []), ...(b.gift ? [b.gift] : [])]) assert.ok(ITEMS[i], d.id + ' ' + i); assert.equal(!b.ask, !b.reply, d.id); }
 });
+
+test('a new farm begins with nothing: empty bag, no coins, no tools, bare ground', () => { const s = S.fresh(); assert.ok(s.bag.every((b) => !b)); assert.equal(s.gold, 0); assert.deepEqual(s.tiles, {}); for (const id of S.NEEDS) assert.ok(!S.owns(s, id)); });
+test('the grant pays for hoe, can and seeds, and leaves some over', () => { assert.ok(S.GRANT - ITEMS.hoe.buy - ITEMS.can.buy - 6 * ITEMS.seed_carrot.buy > 40); });
+test('the very first crop takes two nights, the next one its usual time', () => { const s = plot('carrot'); delete s.tale.first17; let n = 0; while (!S.ripe(s.tiles['1,1']) && n < 9) { s.tiles['1,1'].st = 'wet'; S.sleep(s, { crows: false }); n++; } assert.equal(n, 2); assert.ok(S.harvest(s, s.tiles, '1,1', () => 0.5).ok); assert.ok(s.tale.first17); });
+test('a farm from before keeps everything and gets none of the new beginning', () => { const s = S.fresh(); s.tale = { opened: 3 }; s.gold = 777; S.give(s.bag, 'hoe', 1); S.give(s.bag, 'wood', 2); const r = S.read(JSON.stringify(s)); assert.ok(!r.tale.new17); assert.ok(!r.tale.guide); assert.equal(r.gold, 777); assert.equal(S.count(r, 'wood'), 2); assert.ok(S.owns(r, 'hoe')); });

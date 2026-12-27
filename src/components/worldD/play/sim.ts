@@ -73,6 +73,7 @@ export type State = {
   tale: Record<string, number>;
   /** the name the player gave in the opening */ me?: string; /** and what they call their companion */ petName?: string;
   tips: Record<string, true>;
+  /** what is followed on the map: a task, one step of it, and a place put down by hand */ track?: string; trackStep?: string; pin?: string;
   house: House;
   /** what people have asked for on the board, and how many were ever pinned up */ asks?: { id: number; who: string; item: string; n: number; w: number }[]; asked?: number;
   stats: { shipped: number; earned: number; harvested: number; mined: number; caught: number; helped?: number };
@@ -103,28 +104,41 @@ export function weatherFor(day: number): Weather {
   if (s === 2) return r < 0.22 ? 'rain' : r < 0.42 ? 'wind' : r < 0.55 ? 'cloud' : 'sun';
   return r < 0.24 ? 'rain' : r < 0.36 ? 'cloud' : r < 0.46 ? 'wind' : 'sun';
 }
+/** A new islander arrives with nothing in the bag: no tools, no seeds, no coins.
+ * `new17` marks a farm begun under these rules; older farms never carry it,
+ * and nothing of theirs is taken away or given again. */
 export function fresh(): State {
   const bag: (Stack | null)[] = Array(BAG).fill(null);
-  ['hoe', 'can', 'scythe', 'axe', 'pick', 'basket'].forEach((id, i) => (bag[i] = { id, n: 1 }));
-  bag[6] = { id: 'seed_carrot', n: 12 };
-  bag[7] = { id: 'seed_strawberry', n: 4 };
-  bag[8] = { id: 'seed_wheat', n: 10 };
-  bag[9] = { id: 'bread', n: 2 };
   return {
-    v: 1, day: 1, min: DAY_START, weather: 'sun', tomorrow: weatherFor(2), gold: 200, energy: ENERGY_MAX, can: CAN_MAX, bag, sel: 0, bin: [],
+    v: 1, day: 1, min: DAY_START, weather: 'sun', tomorrow: weatherFor(2), gold: 0, energy: ENERGY_MAX, can: CAN_MAX, bag, sel: 0, bin: [],
     tiles: {}, debris: {}, placed: {}, trees: [], green: {},
-    animals: { hay: 6, fed: true, egg: 2, duckegg: 1, milk: 1, wool: 0 },
+    animals: { hay: 6, fed: true, egg: 0, duckegg: 0, milk: 0, wool: 0 },
     compost: { fiber: 0, ready: 0 },
     learn: { asked: 0, right: 0, streak: 0, stars: 0, units: {}, daily: { day: 1, right: 0, claimed: false }, wrong: [], seen: [], solved: [], topics: {}, coins: 0 },
-    quests: { harvest: { n: 0 } }, friends: {}, mine: { deepest: 0, seals: [] }, explored: {}, pet: 'golden', pep: 0, kept: [], been: {}, codex: {}, museum: {}, secrets: {}, works: {}, certs: {}, tale: {}, tips: {},
+    quests: { harvest: { n: 0 } }, friends: {}, mine: { deepest: 0, seals: [] }, explored: {}, pet: 'golden', pep: 0, kept: [], been: {}, codex: {}, museum: {}, secrets: {}, works: {}, certs: {}, tale: { new17: 1 }, tips: {},
     house: { level: 1, paper: 'rose', floor: 'plank', put: null, yard: [], own: {} },
     stats: { shipped: 0, earned: 0, harvested: 0, mined: 0, caught: 0 }, log: [],
   };
 }
 
-/** What was left growing by the house: a few beds, each of its own size and
- * shape and each at its own point in the year, with open lawn between and
- * all round them. The first is ripe: something to pick in the first minute.
+/** Coins for settling in, handed over by the teacher on the first morning. */
+export const GRANT = 300;
+/** What the first bed takes. */
+export const NEEDS = ['hoe', 'can'] as const;
+const inAny = (s: State, id: string) => count(s, id) > 0 || Object.values(s.placed).some((p) => p.box?.some((b) => b?.id === id));
+export const owns = (s: State, id: string) => inAny(s, id);
+/** Nobody can be left without a way on. Whatever of the hoe, the can and some
+ * seed is missing, and cannot be paid for, the store lends or gives. */
+export function helpFor(s: State): Stack[] {
+  const out: Stack[] = []; let left = s.gold;
+  for (const id of NEEDS) if (!inAny(s, id)) { if (left >= ITEMS[id].buy!) left -= ITEMS[id].buy!; else out.push({ id, n: 1 }); }
+  const growing = [...Object.values(s.tiles), ...Object.values(s.green)].some((t) => t.crop), seeds = s.bag.some((b) => b && b.id.startsWith('seed_') && inSeason(b.id, s.day)), worth = [...s.bag, ...s.bin].reduce((a, b) => a + (b && ITEMS[b.id].cat !== 'tool' && ITEMS[b.id].cat !== 'seed' ? (ITEMS[b.id].sell ?? 0) * b.n : 0), 0);
+  if (!growing && !seeds && left + worth < 6 * ITEMS.seed_carrot.buy!) out.push({ id: 'seed_carrot', n: 6 });
+  return out;
+}
+
+/** The beds older trial farms began with; kept for the ready-made farms in
+ * development. A new farm is open ground (farmwork.ts, start).
  * C ripe carrot, c one still growing, S/s strawberry, P/p potato sprouting,
  * T turned earth, H a bed already lifted; '.' grass. */
 const BEDS: [number, number, string[]][] = [
@@ -154,9 +168,10 @@ export function room(bag: (Stack | null)[], id: string, n = 1) {
   return left <= 0;
 }
 /** Put things in; what does not fit comes back. */
-export function give(bag: (Stack | null)[], id: string, n = 1): number {
+export function give(bag: (Stack | null)[], id: string, n = 1, from = 0): number {
   for (const b of bag) if (b && b.id === id && n > 0) { const k = Math.min(n, STACK(id) - b.n); b.n += k; n -= k; }
-  for (let i = 0; i < bag.length && n > 0; i++) if (!bag[i]) { const k = Math.min(n, STACK(id)); bag[i] = { id, n: k }; n -= k; }
+  for (let i = from; i < bag.length && n > 0; i++) if (!bag[i]) { const k = Math.min(n, STACK(id)); bag[i] = { id, n: k }; n -= k; }
+  if (from && n > 0) return give(bag, id, n);
   return n;
 }
 export function take(bag: (Stack | null)[], id: string, n = 1): boolean {
@@ -230,6 +245,7 @@ export function water(s: State, f: Field, k: string): Did {
   if (!t || t.sprinkler) return no('Nothing to water here', '这里没有要浇的');
   if (t.st === 'wet') return no('The soil is wet already', '土已经是湿的');
   if (t.st !== 'harvested') t.st = 'wet';
+  if (t.crop) s.tips.g_water = true;
   return { ok: true };
 }
 export const ripe = (t?: Tile) => !!t?.crop && t.stage === 5;
@@ -245,7 +261,7 @@ export function harvest(s: State, f: Field, k: string, r = Math.random): Did {
   for (const g of got) give(s.bag, g.id, g.n);
   if (rule.regrow) { t.stage = 6; t.d = 0; }
   else { t.crop = undefined; t.stage = 0; t.d = 0; t.st = 'harvested'; t.fert = false; t.bare = 0; }
-  s.stats.harvested += n;
+  s.stats.harvested += n; if (s.tale.new17) s.tale.first17 ??= s.day;
   bump(s, 'harvest', n);
   return { ok: true, got };
 }
@@ -324,7 +340,8 @@ function growField(s: State, f: Field, indoors: boolean, R: () => number, news: 
       const rule = CROP_RULES[t.crop!];
       if (!indoors && !rule.seasons.includes(season)) { home(s, t, news); continue; }
       if (t.st === 'wet') {
-        t.d++;
+        // ground that has rested for forty years: the first crop comes up in half the time
+        t.d += s.tale.new17 && !s.tale.first17 && t.stage < 5 ? 2 : 1;
         if (t.stage === 6) { if (t.d >= rule.regrow!) { t.stage = 5; t.d = 0; } }
         else {
           // compost: one night less, taken from the longest wait
@@ -402,7 +419,8 @@ export function buy(s: State, id: string, n = 1): Did {
   if (s.gold < p * n) return no('Not enough coins', '金币不够');
   if (!room(s.bag, id, n)) return no('The bag is full', '背包满了');
   s.gold -= p * n;
-  give(s.bag, id, n);
+  // until the player has learned what the toolbar is, bought things lie in the bag proper
+  give(s.bag, id, n, s.tale.new17 && !s.tale.bar17 ? BAR : 0);
   return { ok: true, got: [{ id, n }] };
 }
 export function sell(s: State, i: number, n: number): Did {
@@ -486,7 +504,7 @@ export function redeem(s: State, i: number): Did {
 // several stand open side by side and none of them ever runs out of time.
 export type Quest = { id: QuestId; zh: string; en: string; dz: string; de: string; goal: number; gold: number; items?: Stack[]; furni?: [string, number]; after?: QuestId; /** its part of the game is not built yet: kept off the list until it is */ later?: true };
 export const QUESTS: Quest[] = [
-  { id: 'harvest', zh: '熟了的胡萝卜', en: 'Ripe carrots', dz: '屋前那块地里的胡萝卜熟了。走过去按 E 收下来，拿着收获篮能一次收一片。', de: 'The carrots by the house are ripe. Walk up and press E; the basket picks a whole patch.', goal: 6, gold: 60, items: [{ id: 'seed_carrot', n: 12 }] },
+  { id: 'harvest', zh: '第一茬收成', en: 'First harvest', dz: '在屋前翻一小块地，种下种子，每天浇水。熟了走过去就能收下来。', de: 'Till a little ground by the house, plant seeds and water them each day. When they’re ripe, walk up and pick them.', goal: 3, gold: 60, items: [{ id: 'seed_carrot', n: 8 }] },
   { id: 'plant', zh: '种下自己的种子', en: 'Seeds of your own', dz: '锄地、播种、浇水各一下。工具一次管九格，按 R 可以换成一格。', de: 'Hoe, sow, water. A tool works nine tiles at once; press R for one.', goal: 9, gold: 60, items: [{ id: 'sprinkler', n: 1 }], after: 'harvest' },
   { id: 'learn', zh: '学习庭院的第一课', en: 'First lesson', dz: '屋子旁边的学习庭院有张桌子，答对 2 道题。做错不扣东西，还有提示。', de: 'Answer 2 problems at the table in the study courtyard. Mistakes cost nothing.', goal: 2, gold: 80, furni: ['desk', 0], after: 'harvest' },
   { id: 'neighbors', zh: '认识镇上的人', en: 'Meet the town', dz: '沿路往东南走到小镇，和 3 位镇民说说话。', de: 'Follow the road southeast to town and talk to 3 people.', goal: 3, gold: 80, items: [{ id: 'bread', n: 2 }], after: 'harvest' },
@@ -540,9 +558,10 @@ export function read(raw: string | null): State | null {
   try {
     const s = JSON.parse(raw ?? 'null') as State | null;
     if (!s || s.v !== 1 || !Array.isArray(s.bag) || typeof s.day !== 'number' || !(s.day > 0)) return null;
-    const base = fresh();
+    const base = fresh(); base.tale = {}; if (s.gold === undefined) base.gold = 200;
     const out = { ...base, ...s, learn: { ...base.learn, ...s.learn }, animals: { ...base.animals, ...s.animals }, compost: { ...base.compost, ...s.compost }, stats: { ...base.stats, ...s.stats }, mine: { ...base.mine, ...s.mine }, house: { ...base.house, ...s.house } };
     out.quests = Object.fromEntries(Object.entries(out.quests).filter(([k]) => QUESTS.some((q) => q.id === k))) as State['quests'];
+    for (const k of ['track', 'trackStep', 'pin'] as const) if (typeof s[k] !== 'string') delete out[k];
     out.me = typeof s.me === 'string' ? s.me.slice(0, 12) : undefined; out.petName = typeof s.petName === 'string' ? s.petName.slice(0, 12) : undefined;
     if (!out.tale.on && !out.tale.begun) out.tale.on = 1; // a farm from before the story: it begins with the next visit to town
     if (!out.tale.begun) out.tale.opened ??= out.day; // or from before the opening was played out: its companion is already home

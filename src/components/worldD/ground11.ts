@@ -12,7 +12,7 @@
 import { FLOOR_OF, rnd } from './play/flora';
 
 export type Mat = 'short' | 'lush' | 'forest' | 'litter' | 'earth' | 'tilled' | 'mud' | 'sandy' | 'gravel' | 'rock' | 'flag' | 'cobble' | 'beach' | 'wet' | 'deck' | 'moss' | 'snow' | 'thaw';
-export const MATS: [Mat, string][] = [['short', '普通短草地'], ['lush', '茂密草地'], ['forest', '森林地面'], ['litter', '落叶地面'], ['earth', '裸露泥土'], ['tilled', '农场耕地'], ['mud', '湿润泥土'], ['sandy', '砂石地面'], ['gravel', '碎石地面'], ['rock', '山地岩石'], ['flag', '石板广场'], ['cobble', '鹅卵石道路'], ['beach', '海滩沙地'], ['wet', '河岸湿地'], ['deck', '木质平台'], ['moss', '苔藓地面'], ['snow', '冬季积雪'], ['thaw', '融雪后的混合地面']];
+export const MATS: [Mat, string][] = [['short', '普通短草地'], ['lush', '茂密草地'], ['forest', '森林地面'], ['litter', '落叶地面'], ['earth', '裸露泥土'], ['tilled', '农场耕地'], ['mud', '湿润泥土'], ['sandy', '砂石地面'], ['gravel', '碎石地面'], ['rock', '山地岩石'], ['flag', '石板广场'], ['cobble', '鹅卵石道路'], ['beach', '海滩沙地'], ['wet', '河岸湿地'], ['deck', '木质平台'], ['moss', '青苔地面'], ['snow', '冬季积雪'], ['thaw', '融雪后的混合地面']];
 
 // -------------------------------------------------------------- noise
 const LAT = new Float32Array(65536); for (let i = 0; i < 65536; i++) LAT[i] = rnd(i & 255, i >> 8, 91);

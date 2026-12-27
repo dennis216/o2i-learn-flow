@@ -7,6 +7,7 @@ type D = (p: Px) => void;
 const berry = (r: Ramp, at: [number, number, number][]): D => (p) => at.forEach(([x, y, k]) => p.ball(x, y, k, k, r));
 const fruitBody = (r: Ramp, rx: number, ry: number, leafy = true): D => (p) => { p.ball(8, 9.5, rx, ry, r); p.line(8, 9.5 - ry, 9, 7 - ry, WOOD[1]); if (leafy) p.leaf(9, 8 - ry, -0.35, 4.5, 2.6, GREEN); };
 const small: Record<string, D> = {
+  handbook: (p) => { p.rect(3, 1, 11, 14, 0x3a1c12).rect(4, 2, 9, 12, 0x2f7a6a).rect(4, 2, 9, 1, 0x5cb09a).rect(3, 2, 2, 12, 0x1e4c44).rect(5, 13, 8, 1, 0xfff4d4).rect(6, 4, 6, 7, 0xf6e6bc); p.rect(8, 5, 3, 1, 0xb8402c).rect(10, 6, 1, 1, 0xb8402c).rect(9, 7, 1, 1, 0xb8402c).rect(9, 9, 1, 1, 0xb8402c).rect(7, 5, 1, 1, 0xb8402c); p.rect(11, 1, 2, 4, 0xe8b430).rect(11, 5, 1, 1, 0xe8b430); },
   carrot: (p) => { p.poly([[4, 7], [8, 4], [11, 7], [4, 15], [2, 15]], ORANGE, 2); p.line(5, 9, 7, 10, ORANGE[1]).line(4, 12, 5, 12, ORANGE[1]); p.leaf(9, 6, UP + 0.2, 5, 2.4, GREEN).leaf(10, 6, UP + 1, 5, 2.4, GREEN); },
   potato: (p) => { p.ball(8, 9, 6.4, 4.8, EARTH); for (const [x, y] of [[5, 8], [9, 7], [10, 11], [6, 11]]) p.set(x, y, EARTH[1]); },
   tomato: (p) => { p.ball(8, 9.5, 5.8, 5.2, RED); for (const a of [-1.2, -0.4, 0.4, 1.2]) p.leaf(8, 5, UP + a * 1.3, 3.4, 1.6, GREEN); },

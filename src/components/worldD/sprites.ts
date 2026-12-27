@@ -10,11 +10,12 @@
 import { treeSprites, type TreeKind, TREE_BOX } from '../islandTrees';
 import type { PropKind } from '@/viewlab/art/townProps';
 import { farmFinish } from './farmFinish';
-import { houseSprite, greenhouseSprite, farmSprite, townSprite, volumeSprite } from '../islandHouseArt';
+import { houseSprite, greenhouseSprite, farmSprite, volumeSprite } from '../islandHouseArt';
 import { WILD } from './play/wild.ts';
 import { ISLE } from './play/isles.ts';
 import { MARK_IDS, markArt, weather, type Mark } from './play/marks.ts';
 import { FARM_DESIGNS } from '@/viewlab/art/farmDesigns';
+import { townHouse } from './play/fronts.ts';
 import type { TownId } from '@/viewlab/art/townDesigns';
 import type { KitSprite } from '../islandKitHouses';
 import type { Building } from './world';
@@ -173,7 +174,7 @@ export function formal(b: Building): Built | null {
     return { img: k.img, ox: k.ox, oy: k.oy, kit: k, foot: k.foot, top: k.top, dy: b.kind === 'r14' ? 0 : Math.round(b.d / 2 - k.anchors.steps.y) };
   }
   const town = TOWN_OF[b.id] ?? TOWN_OF[b.kind];
-  const baseKit = b.id === 'F01' ? houseSprite('A', 2) : b.id === 'F02' ? greenhouseSprite() : b.id.startsWith('F') && farmSprite(b.id) ? farmSprite(b.id) : town ? townSprite(town) : null;
+  const baseKit = b.id === 'F01' ? houseSprite('A', 2) : b.id === 'F02' ? greenhouseSprite() : b.id.startsWith('F') && farmSprite(b.id) ? farmSprite(b.id) : town ? volumeSprite(`town-${town}`, () => townHouse(town), false, 0, true) : null;
   if (!baseKit) return null;
   const kit = farmFinish(b.id,baseKit);
   const dy = town ? Math.round(b.d / 2 - kit.anchors.steps.y) : 0;

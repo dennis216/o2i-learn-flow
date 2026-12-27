@@ -51,6 +51,8 @@ export const PEOPLE: Person[] = [...LOOKS, ...CAST14].map((p) => ({ ...p, en: WH
 /** Two who are only ever remembered: on the photograph, and in what comes back when it is looked at. */
 export const PAST: Person[] = [
   { id: 'gramp', zh: '爷爷', en: 'Grandpa', role: ['', ''], look: { skin: 'tan', hair: 'short', hairC: 'grey', top: 'green', legs: 'brown', hat: 'straw', hatC: 'gold' } },
+  /** the hand who works the plank on every ferry: a uniform and no name of their own */
+  { id: 'crew', zh: '船员', en: 'Deckhand', role: ['', ''], look: { skin: 'tan', hair: 'short', hairC: 'brown', top: 'navy', legs: 'cream', hat: 'cap', hatC: 'cream' } },
   { id: 'kidme', zh: '小时候的你', en: 'You, long ago', role: ['', ''], look: { skin: 'fair', hair: 'short', hairC: 'brown', top: 'sky', legs: 'brown', child: true } },
 ];
 export const personOf = (id: string) => (PEOPLE.find((p) => p.id === id) ?? PAST.find((p) => p.id === id))!;

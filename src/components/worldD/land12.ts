@@ -13,6 +13,7 @@
 //   farm path     earth                 14   a door to a road
 //   wood path     earth                 18/12 the lake, the ruin, the cabin
 //   front walk    step-stones           11   a gate to a door
+import { bridgeRoads, bridgeTrees, overBridges, spanGrid } from './spans';
 import { BUILD16, FERRY16, WAYS16, YARD16, stays16 } from './land16';
 import { rnd } from './play/flora';
 import { kinOf } from './play/grove';
@@ -57,9 +58,7 @@ export function regrade(g: Grid) {
   for (let y = 1488; y < 1532; y += 4) for (let x = 5960; x < 5992; x += 4) { const i = (y >> 2) * g.W + (x >> 2); g.mat[i] = y < 1524 ? 7 : 6; g.flag[i] = y < 1524 ? 8 | (y < 1508 ? 1 : 0) : 0; }
   for (const s of STEPS.slice(0, 7)) { const mid = s.way === 'y' ? (s.y0 + s.y1) / 2 : (s.x0 + s.x1) / 2, hi = s === STEPS[0] || s === STEPS[1] ? 3 : 2; box(s.x0, s.y0, s.x1, s.y1, (i, y, x) => { const up = s.way === 'y' ? y < mid : x >= mid; g.mat[i] = 7; g.flag[i] = 8 | (up ? hi : hi - 1); }); }
   regrade14(g);
-  // the manor's landing on the lake: the round-the-lake boardwalk comes ashore on a proper deck, big enough for a table
-  const plank = (x0: number, y0: number, x1: number, y1: number) => { for (let y = y0; y < y1; y += 4) for (let x = x0; x < x1; x += 4) { const i = (y >> 2) * g.W + (x >> 2); if (g.mat[i] === 15 || g.mat[i] === 16) g.flag[i] = 16 | 1; } };
-  plank(1348, 2124, 1376, 2164); plank(1336, 2160, 1396, 2196);
+  spanGrid(g); // round 17: the crossings (spans.ts)
 }
 const WALLS = [...WALL, ...WALL14];
 const inBox = (x: number, y: number, b: number[]) => x >= b[0] && x < b[2] && y >= b[1] && y < b[3];
@@ -71,19 +70,19 @@ type W = { n?: string; kind?: string; k: Mat; w: number; pts: P2[]; rough?: numb
 const WAYS: W[] = [
   ...WAYS14, ...WAYS15, // round 14
   // ---- the farm's roads
-  { n: '农场—西林', k: 'sandy', w: 26, rough: 0.8, pts: [[2836, 2604], [2760, 2602], [2680, 2607], [2600, 2606], [2520, 2611], [2440, 2606], [2380, 2596], [2290, 2572], [2210, 2546], [2130, 2516]] },
-  { n: '农场—东路', k: 'sandy', w: 26, rough: 0.8, pts: [[2836, 2604], [2920, 2602], [3000, 2603], [3086, 2602], [3150, 2604], [3210, 2611], [3256, 2623], [3282, 2620], [3420, 2590], [3593.8, 2554.8], [3757.3, 2644.2], [4224.3, 2525.8], [4375, 2450], [4562.5, 2100]] },
-  { n: '农场—北麓', k: 'sandy', w: 22, rough: 0.8, pts: [[2908, 2602], [2910, 2560], [2912, 2520], [2914, 2470], [2915, 2380], [2920, 2320], [2982, 1790], [2985, 1760]] },
-  { n: '农场—港镇', k: 'sandy', w: 26, rough: 0.8, pts: [[2836, 2604], [2866, 2630], [2888, 2664], [2894, 2720], [2894, 2820], [2886, 2900], [2886, 2990], [2912, 3060], [2932, 3110], [2934, 3196], [2930, 3240]] },
+  { n: '农场—西林', k: 'sandy', w: 26, rough: 0.8, pts: [[2836, 2604], [2764, 2598], [2692, 2609], [2612, 2601], [2530, 2614], [2446, 2604], [2380, 2596], [2290, 2572], [2210, 2546], [2130, 2516]] },
+  { n: '农场—东路', k: 'sandy', w: 26, rough: 0.8, pts: [[2836, 2604], [2906, 2600], [2986, 2608], [3070, 2600], [3150, 2607], [3210, 2611], [3256, 2623], [3282, 2620], [3420, 2590], [3593.8, 2554.8], [3757.3, 2644.2], [4224.3, 2525.8], [4375, 2450], [4562.5, 2100]] },
+  { n: '农场—北麓', k: 'sandy', w: 22, rough: 0.8, pts: [[2908, 2602], [2914, 2556], [2908, 2512], [2916, 2462], [2912, 2380], [2920, 2320], [2982, 1790], [2985, 1760]] },
+  { n: '农场—港镇', k: 'sandy', w: 26, rough: 0.8, pts: [[2836, 2604], [2866, 2630], [2888, 2664], [2897, 2722], [2888, 2776], [2896, 2838], [2882, 2906], [2885, 2986], [2908, 3052], [2934, 3108], [2928, 3170], [2932, 3240]] },
   // ---- its paths, each from a door
   { k: 'earth', w: 15, pts: [[2632, 2448], [2650, 2476], [2666, 2506], [2670, 2550], [2666, 2598]] }, { k: 'earth', w: 14, pts: [[2498, 2506], [2502, 2550], [2508, 2604]] }, { k: 'earth', w: 12, pts: [[2716, 2490], [2694, 2500], [2668, 2510]] },
   { k: 'flag', w: 17, rough: 0.5, pts: [[2806, 2520], [2807, 2545], [2812, 2570], [2815, 2592]] }, { k: 'flag', w: 12, rough: 0.6, pts: [[2964, 2462], [2962, 2492], [2956, 2522]] }, { k: 'flag', w: 12, rough: 0.6, pts: [[2952, 2566], [2952, 2592]] }, { k: 'earth', w: 13, pts: [[3060, 2576], [3061, 2594]] },
   { k: 'earth', w: 12, pts: [[2884, 2650], [2830, 2650], [2772, 2656], [2724, 2674]] }, { k: 'earth', w: 11, pts: [[2770, 2658], [2766, 2700], [2752, 2742]] }, { k: 'earth', w: 11, pts: [[2888, 2828], [2864, 2828], [2842, 2822]] }, { k: 'earth', w: 12, pts: [[2560, 2606], [2561, 2640], [2561, 2666]] },
   // ---- the wood: one clear way to the lake, one round by the ruin
-  { n: '西林', k: 'earth', w: 19, rough: 1, pts: [[2134, 2516], [2060, 2500], [1980, 2484], [1900, 2480], [1850, 2476], [1790, 2442], [1748, 2396], [1712, 2338], [1692, 2286], [1674, 2240]] },
-  { n: '镜湖环线', k: 'earth', w: 15, rough: 1, pts: [[1632, 2076], [1625, 2050], [1500, 2025], [1362.5, 2125]] },
-  { n: '遗迹小径', kind: 'trail', k: 'earth', w: 13, rough: 1.1, pts: [[1764, 2414], [1700, 2428], [1636, 2456], [1578, 2492], [1540, 2520], [1500, 2560], [1470, 2640], [1452, 2780]] },
-  { n: '湖边小径', kind: 'trail', k: 'earth', w: 12, rough: 1.1, pts: [[1702, 2318], [1650, 2352], [1600, 2366], [1562, 2368]] },
+  { n: '西林', k: 'trail', w: 19, rough: 1, pts: [[2134, 2516], [2060, 2500], [1980, 2484], [1900, 2480], [1850, 2476], [1790, 2442], [1748, 2396], [1712, 2338], [1692, 2286], [1674, 2240]] },
+  { n: '镜湖环线', k: 'trail', w: 15, rough: 1, pts: [[1632, 2076], [1625, 2050], [1500, 2025], [1362.5, 2125]] },
+  { n: '遗迹小径', kind: 'trail', k: 'trail', w: 13, rough: 1.1, pts: [[1764, 2414], [1700, 2428], [1636, 2456], [1578, 2492], [1540, 2520], [1500, 2560], [1476, 2630], [1452, 2700], [1462, 2780]] },
+  { n: '湖边小径', kind: 'trail', k: 'trail', w: 12, rough: 1.1, pts: [[1702, 2318], [1650, 2352], [1600, 2366], [1562, 2368]] },
   // ---- the town: streets, courts, the shore walk
   { n: '柳巷（坡道）', k: 'cobble', w: 26, rough: 0.4, pts: [[2932, 3228], [2934, 3300], [2934, 3426]] }, { k: 'cobble', w: 26, rough: 0.4, pts: [[2934, 3454], [2938, 3520], [2950, 3612]] },
   { n: '工坊路', kind: 'street', k: 'cobble', w: 20, rough: 0.4, pts: [[2868, 3340], [2934, 3346], [3020, 3346], [3090, 3370], [3180, 3416]] },
@@ -105,6 +104,7 @@ const WAYS: W[] = [
   // front walks in the town
   { k: 'flag', w: 12, rough: 0.6, pts: [[3812, 3644], [3806, 3676]] }, { k: 'flag', w: 12, rough: 0.6, pts: [[3712, 3606], [3712, 3626]] }, { k: 'flag', w: 12, rough: 0.6, pts: [[3560, 3340], [3562, 3356]] }, { k: 'flag', w: 14, rough: 0.6, pts: [[2720, 3664], [2720, 3704]] }, 
 ];
+for (const w of WAYS) w.pts = overBridges(w.n ?? '', w.pts); // each way meets its bridges square on
 const SPOTS: Spot[] = [
   ...SPOTS14, ...SPOTS15, // round 14
   // farm: the barn yard is one yard, not a patch at every door
@@ -132,7 +132,7 @@ const touches = (z: { x0: number; y0: number; x1: number; y1: number }, x0: numb
 export const ZONES: Zone[] = AREA.map((z) => ({ ...z,
   ways: WAYS.filter((w) => touches(z, Math.min(...w.pts.map((p) => p[0])), Math.min(...w.pts.map((p) => p[1])), Math.max(...w.pts.map((p) => p[0])), Math.max(...w.pts.map((p) => p[1])))).map((w): Way => ({ k: w.k, w: w.w, pts: w.pts, rough: w.rough })),
   spots: SPOTS.filter((s) => touches(z, s.x - s.rx, s.y - s.ry, s.x + s.rx, s.y + s.ry)), lush: LUSH.filter((s) => touches(z, s.x - s.rx, s.y - s.ry, s.x + s.rx, s.y + s.ry)),
-  wild: z.id === 'A',
+  wild: z.id === 'A', sea: z.id === 'D' || z.id === 'B2',
   woods: z.id === 'C' ? [[1560, 2500, 104, 58, -0.95], [1856, 2500, 126, 64, -0.9]] : undefined,
 }));
 
@@ -240,6 +240,7 @@ export function layOut(data: WorldData) {
   for (const w of WAYS) { if (!w.n) { data.roads.push({ kind: 'alley', name: '', pts: w.pts } as (typeof data.roads)[number]); continue; } const r = data.roads.find((q) => q.name === w.n); if (r) r.pts = w.n === '西海岸路' ? [...w.pts, ...r.pts.slice(-9).filter((p) => p[0] < 2200)] : w.pts; else data.roads.push({ kind: w.kind ?? 'lane', name: w.n, pts: w.pts } as (typeof data.roads)[number]); }
   // below the falls: the steps come down to the footbridge, and a trodden line goes on to the cave
   { const st = data.roads.find((r) => r.name.startsWith('瀑布旁石阶')), hid = data.roads.find((r) => r.name === '瀑布后'); if (st) st.pts = [[3336, 1356], [3352, 1326], [3340, 1276], [3312, 1180]]; if (hid) hid.pts = [[3250, 1487.5], [3312.5, 1437.5], [3336, 1356]]; data.roads.push({ kind: 'hidden', name: '', pts: [[3348, 1334], [3400, 1346], [3452, 1322]] } as (typeof data.roads)[number]); }
+  bridgeRoads(data);
   data.roads.push({ kind: 'street', name: '学院大台阶', pts: [[3276, 3400], [3276, 3560]] } as (typeof data.roads)[number]);
   // the trees about the samples are of the new kind as well, so that no edge
   // of a sample shows as a change of drawing
@@ -253,6 +254,7 @@ export function layOut(data: WorldData) {
   for (const [x, y] of [[3256, 3676], [3296, 3682]]) data.props.push({ k: 'stall', x, y });
   for (const [k, x, y] of THINGS14) data.props.push({ k, x, y });
   for (const [k, x, y, v] of [...YARD, ...YARD16]) data.props.push({ k: '+' + k, x, y, h: v ?? 1 });
+  bridgeTrees(data);
 }
 /** The wood, grown: big trees with company, young ones in the light at its
  * edge, a floor in clumps. Its ways stay in sight: no crown hangs over them. */

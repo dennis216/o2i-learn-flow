@@ -6,6 +6,10 @@
 // and tasks of the real game are not changed: everything played here lives
 // in its own save (play/sim.ts). The player's place is kept in the save's
 // `worldD` field (worldSave.ts), never in the old map's fields.
+import { Way } from './play/way.ts';
+import { hang, type Hung } from './play/boards.ts';
+import { aimNow, guidePost, guideTalk } from './play/guide.ts';
+import { placeOf } from './play/places.ts';
 import { useEffect, useRef, useState } from 'react';
 import { actor, scenery, type Paint } from '../islandPixels';
 import { explorer, still, type Pose } from '../islandWalker';
@@ -14,7 +18,7 @@ import { drawKit, drawKitBody, drawKitFront, castShadow } from '../islandKitHous
 import { recentKey } from '@/lib/islandProgress';
 import * as keep from './play/store.ts';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { plainQuotes } from './play/names.ts';
+import { fill, plainQuotes } from './play/names.ts';
 import { data, loadGrid, M, F, isFace as isFaceM, Solids, Walk, type Grid, type Building, type Prop } from './world';
 import { vnoise, CHUNK, stepMax } from './paint';
 import { plantSprites, TRUNK, TOWN_DECOR, artName, formal, graybox, type Built } from './sprites';
@@ -28,7 +32,7 @@ import { makeHerd, stepHerd, beastFrame, type Beast } from './herd';
 import { drawFarm, drawPetSheet, petActs } from './beastAtlas';
 import type { KitSprite } from '../islandKitHouses';
 import { drawPlant, setShore, shoreAt, waterPlants, wetAt } from './water';
-import { drawDecks, railItems } from './bridges';
+import { bridgeLamps, byBridge, liftAt, railBoxes, railItems, SPANS, spanAt, spanDecks, tread } from './spans';
 import type { Lamp, Pane } from './light';
 import { PET_CYC, START, STRETCH, cycleAt, ease, gaitAt, newTurn, hopShift, poseFrame, restPose, turnTo, wantSpeed, type PetPose } from './petMotion';
 import { readWorldPos, withWorldPos, type WorldPos } from './worldSave';
@@ -43,9 +47,16 @@ import { Stage } from './play/stage.ts';
 import { SCENES } from './play/scenes16.ts';
 import './play/scenes16b.ts';
 import { CRAFT, BOAT, drawAfloat, drawBuoy, pile, type BoatKind } from './play/boats.ts';
-import { findPier, isSea, layPier, quayPier, seaRoute, type Pier } from './play/harbour.ts';
+import { pierDecks, pierLamp, ringPost, ropeCoil, tyre } from './play/piers.ts';
+import { isSea, layPier, quayPier, type Pier } from './play/harbour.ts';
+import { BERTHS, LAIN, PIERS17, touch as knock, type Pose as SeaPose, type Side } from './play/docks.ts';
+import { aboard, onDeck } from './play/hulls.ts';
+import { allCourses, drawFerry, drawPlank, drawWake, poses, Voyage, wayOf, type Lie } from './play/voyage.ts';
+import { LINES } from './play/seatable.ts';
+import { SeaLife } from './play/sealife.ts';
+import { personArt, PERSON_O } from './play/people.ts';
 import { Land } from './ground12';
-import { canon } from './play/keys';
+import { canon, keyName, keyOf } from './play/keys';
 import { isWall, POSTS, STEPS, TRUNK11, woodAt, ZONES, zoneAt } from './land12';
 import { BOATS14, JETTIES14 } from './land14';
 import { Shade, undergrowth, type Tree } from './play/grove';
@@ -69,7 +80,7 @@ import { drawPool, drawPuddles, drawWeather, glints, poolsIn, type Pool, inColou
 import { People, talkTo, type Folk } from './play/folk.ts';
 import { groundOf, LIFE } from './play/town.ts';
 import { call as callName, talkLabel } from './play/who.ts';
-import { doorOf, layField, mineDoor, roomAct, slotTalk } from './play/deeds.ts';
+import { doorOf, layField, mineDoor, openShop, roomAct, slotTalk } from './play/deeds.ts';
 import { spot } from './play/secrets.ts';
 import { SITES } from './play/sites.ts';
 import { DARK, FAIR_POOLS, SQUARE, drawFair, fairFolk, fairPost, strung } from './play/fair.ts';
@@ -92,7 +103,7 @@ const CAP = coarse ? 40 : 64;
 type Face = 'down' | 'up' | 'side';
 type Walker = { x: number; y: number; level: number; face: Face; dir: 1 | -1; moving: boolean; dist: number; idle: number };
 /** the ferries' two ends by name, in the order the boats are listed */
-const PIERS: [[string, string], [string, string]][] = [[['the academy town', '学院小镇'], ['Turtle Isle', '龟岛']], [['the lighthouse', '灯塔码头'], ['Bay Isle', '湾心岛']], [['the academy town', '学院小镇'], ['Star Sand', '星沙洲']], [['the fishing village', '渔村'], ['Coconut Isle', '椰林岛']], [['Mist Cape', '雾岬'], ['Mist Isle', '雾岛']], [['the academy town', '学院小镇'], ['Harbor Town', '海港小镇']], [['the rainforest shore', '雨林海岸'], ['Coconut Isle, south side', '椰林岛南边']]];
+const PIERS = LINES.map((q) => [q.a.name, q.b.name]);
 type Slot = { id: string; x: number; y: number; label: [string, string]; kind: 'study' | 'ferry' | 'door' | 'thing' | 'site'; ferry?: number; r?: number; when?: (s: S.State) => boolean };
 /** Any place behind a door: a furnished room or a level of the mine. */
 type Inside = Room | MineLevel;
@@ -267,7 +278,7 @@ function drawProp(c: CanvasRenderingContext2D, p: Prop, t: number) {
   }
 }
 
-const PLACES_EN: Record<string, string> = { '鹰巢岩': "Eagle's Nest Rock", '废弃木屋': "Forsaken cabin", '林溪河口芦苇荡': "Creek-mouth reeds", '藤蔓岩壁': "Vine wall", '湾心岛（隐秘遗迹岛）': "Mid-Bay Isle", '潮汐水池': "Tide pools", '西南岬观景点': "Southwest cape", '鲸湾礁石岸': "Whale Bay rocks", '雾岛（礁石与海蚀洞岛）': "Mist Isle", '龟岛（野生动物岛）': "Turtle Isle", '星沙洲（小型度假岛）': "Star Sand Isle", '海鸟礁': "Seabird Reef", '河畔水磨坊': "Riverside mill", '风筝坡': "Kite Slope", '沙溪观鸟台': "Bird blind", '林边露营地': "Woodside camp", '野莓坡': "Berry Slope", '茶园梯田': "Tea terraces", '鳟鱼滩': "Trout Shallows", '雨林边缘营地': "Rainforest camp", '北岭垭口': "North Ridge pass", '西坡丘陵': "West hills", '西坡小农庄': "West hill farmstead", '柳塘': "Willow Pond", '平原废弃木屋': "Old cabin on the plain", '卧牛石': "Resting Ox Stone", '芦苇湿地': "Reed marsh", '银溪河湾休息处': "Silver Creek bend", '东坡丘陵': "East hills", '东坡小农庄': "East hill farmstead", '风蚀石群': "Wind-carved stones", '南坡果园': "South orchard", '蓝花坡': "Blueflower Slope", '蛙鸣池': "Frog Pond", '丘顶望台': "Hilltop lookout", '椰林岛（热带植物岛）': "Coconut Isle", 玩家农场: 'My farm', 果园: 'Orchard', 野花草甸: 'Flower meadow', 老石圈: 'Stone circle', 风车丘: 'Windmill hill', 蜂箱坡: 'Beehive slope', 十字路口小神龛: 'Crossroads shrine', 北麓牧场: 'North pasture', 钟楼广场: 'Clock Square', 数学学院: 'Math Academy', 木码头与渔船: 'Old pier', 渔村: 'Fishing village', 河畔公园: 'Riverside park', 海滨步行街: 'Waterfront', 三叠瀑: 'Triple Falls', 天池: 'Sky Pool', 山顶观景台: 'Summit lookout', 山间木屋: 'Mountain cabin', 北岭矿洞: 'North mine', 矿洞入口营地: 'Mine camp', 矿石装车台: 'Loading stage', 高山草甸: 'High meadow', 岩石山顶: 'Rocky top', 银溪峡谷: 'Silver gorge', 山脚松林: 'Pine foot', 千年古树: 'The old tree', 镜湖: 'Mirror Lake', 林间空地: 'Clearing', 蘑菇林: 'Mushroom woods', 林瀑: 'Forest falls', 深林: 'Deep woods', 古代遗迹: 'Ancient ruins', 翠瀑与翠潭: 'Jade falls', 丛林河谷: 'Jungle valley', 鹦鹉林: 'Parrot woods', 灯塔: 'Lighthouse', 长滩: 'Long beach', 隐湾: 'Hidden cove', 芦苇潟湖: 'Reed lagoon', 沙丘: 'Dunes' };
+const PLACES_EN: Record<string, string> = { '鹰巢岩': "Eagle's Nest Rock", '废弃木屋': "Forsaken cabin", '林溪河口芦苇荡': "Creek-mouth reeds", '藤蔓岩壁': "Vine wall", '湾心岛（隐秘遗迹岛）': "Mid-Bay Isle", '潮汐水池': "Tide pools", '西南岬观景点': "Southwest cape", '鲸湾礁石岸': "Whale Bay rocks", '雾岛（礁石与海蚀洞岛）': "Mist Isle", '龟岛（野生动物岛）': "Turtle Isle", '星沙洲（小型度假岛）': "Star Sand Isle", '海鸟礁': "Seabird Reef", '河畔水磨坊': "Riverside mill", '风筝坡': "Kite Slope", '沙溪观鸟台': "Bird blind", '林边露营地': "Woodside camp", '野莓坡': "Berry Slope", '茶园梯田': "Tea terraces", '鳟鱼滩': "Trout Shallows", '雨林边缘营地': "Rainforest camp", '北岭垭口': "North Ridge pass", '西坡丘陵': "West hills", '西坡小农庄': "West hill farmstead", '柳塘': "Willow Pond", '平原废弃木屋': "Old cabin on the plain", '卧牛石': "Resting Ox Stone", '芦苇湿地': "Reed marsh", '银溪河湾休息处': "Silver Creek bend", '东坡丘陵': "East hills", '东坡小农庄': "East hill farmstead", '风蚀石群': "Wind-carved stones", '南坡果园': "South orchard", '蓝花坡': "Blueflower Slope", '蛙鸣池': "Frog Pond", '丘顶望台': "Hilltop lookout", '椰林岛（热带植物岛）': "Coconut Isle", 玩家农场: 'Your farm', 果园: 'Orchard', 野花草甸: 'Flower meadow', 老石圈: 'Stone circle', 风车丘: 'Windmill hill', 蜂箱坡: 'Beehive slope', 十字路口小神龛: 'Crossroads shrine', 北麓牧场: 'North pasture', 钟楼广场: 'Clock Square', 数学学院: 'Math Academy', 木码头与渔船: 'Old pier', 渔村: 'Fishing village', 河畔公园: 'Riverside park', 海滨步行街: 'Waterfront', 三叠瀑: 'Triple Falls', 天池: 'Sky Pool', 山顶观景台: 'Summit lookout', 山间木屋: 'Mountain cabin', 北岭矿洞: 'North mine', 矿洞入口营地: 'Mine camp', 矿石装车台: 'Loading stage', 高山草甸: 'High meadow', 岩石山顶: 'Rocky top', 银溪峡谷: 'Silver gorge', 山脚松林: 'Pine foot', 千年古树: 'The old tree', 镜湖: 'Mirror Lake', 林间空地: 'Clearing', 蘑菇林: 'Mushroom woods', 林瀑: 'Forest falls', 深林: 'Deep woods', 古代遗迹: 'Ancient ruins', 翠瀑与翠潭: 'Jade falls', 丛林河谷: 'Jungle valley', 鹦鹉林: 'Parrot woods', 灯塔: 'Lighthouse', 长滩: 'Long beach', 隐湾: 'Hidden cove', 芦苇潟湖: 'Reed lagoon', 沙丘: 'Dunes' };
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const;
 
 // --------------------------------------------------------- the component
@@ -277,6 +288,7 @@ export default function WorldD() {
   say.current = t;
   const ref = useRef<HTMLCanvasElement>(null);
   const box = useRef<HTMLDivElement>(null);
+  const boards = useRef<HTMLDivElement>(null);
   const plate = useRef<HTMLDivElement>(null), tagA = useRef<HTMLDivElement>(null), tagB = useRef<HTMLDivElement>(null);
   const [game] = useState(() => { const g = new Game(); g.panel = { k: 'title' }; return g; });
   const [ready, setReady] = useState(false), [warm, setWarm] = useState(false);
@@ -306,7 +318,7 @@ export default function WorldD() {
     const plant = plantSprites(pal);
     let grid: Grid;
     let walk: Walk;
-    const solids = new Solids();
+    const solids = new Solids(); for (const b of railBoxes()) solids.add(b); // the bridges' rails
     const keys = new Set<string>();
     let pointer: { x: number; y: number } | null = null;
 
@@ -371,6 +383,7 @@ export default function WorldD() {
     const dressed: { decor: (typeof TOWN_DECOR)[keyof typeof TOWN_DECOR]; id: string }[] = [];
     const farmWalls: [number, number, number, number][] = [];
     const farmDoors: [number, number][] = [];
+    const faceY = new Map<string, number>(), bulk: { id: string; x0: number; x1: number; y0: number; y1: number }[] = []; // each house's front, and the room its picture takes
     const doors = new Map<string, { x: number; y: number }>();
     const kits = new Map<string, KitSprite>(), footOf = new Map<string, Built['foot']>();
     for (const b of data.buildings) {
@@ -385,6 +398,7 @@ export default function WorldD() {
       if (built.kit) doors.set(b.id, { x: b.x + built.kit.anchors.steps.x, y: b.y + built.kit.anchors.steps.y + 3 });
       if (built.town) dressed.push({ decor: TOWN_DECOR[built.town], id: b.id }); else if (ISLE_DECOR[b.id]) dressed.push({ decor: ISLE_DECOR[b.id], id: b.id });
       if (built.mark) doors.set(b.id, { x: b.x, y: b.y + 8 });
+      faceY.set(b.id, b.y + (built.kit ? 0 : b.d / 2)); bulk.push({ id: b.id, x0: b.x - built.img.width / 2, x1: b.x + built.img.width / 2, y0: b.y - built.oy + 12, y1: b.y + 4 });
       put({ x: b.x, y: b.y + (built.kit ? 0 : b.d / 2), kind: 'bld', b, built, top: built.oy + 20, w: built.img.width + 40 });
       for (const [x0, y0, x1, y1] of built.foot) solids.add({ x0: b.x + x0, y0: b.y + y0, x1: b.x + x1, y1: b.y + y1 });
       if (b.x > FARM_AREA.x0 - 60 && b.x < FARM_AREA.x1 + 60 && b.y > FARM_AREA.y0 - 60 && b.y < FARM_AREA.y1 + 60) {
@@ -518,10 +532,14 @@ export default function WorldD() {
     const stand = (x: number, y: number, lv: number, half = 4) => (room ? (room.feet(x, y, half) ? 0 : -1) : walk.feet(x, y, lv, half));
     let cam = { x: me.x - 200, y: me.y - 127 };
     let fade = 0, fadeHeld = 0, fadeTo: (() => void) | null = null;
-    let ride: null | { ax: number; ay: number; bx: number; by: number; t: number; dur: number; to: [number, number]; name: string; ferry: number; path: [number, number][]; len: number; stage: 'on' | 'sail' | 'off'; from: [number, number]; speed: number } = null;
+    let ride: Voyage | null = null; const sea = new SeaLife();
     // the ferries' piers (play/harbour.ts), and where each ferry lies now
     const piers: { a: Pier | null; b: Pier | null }[] = [];
-    const lies: ('a' | 'b')[] = data.ferries.map((_, i) => (CRAFT[i] === 'rowboat' ? 'b' : 'a'));
+    const lies: Lie[] = BERTHS.map((q) => ({ side: 'a', bow: q.a.ways[0].bow })), allPiers = () => [...new Set(piers.flatMap((q) => [q.a, q.b]).filter((p): p is Pier => !!p))];
+    /** the boat hand of each ferry: a job, not one of the island's named people */
+    const crew = (g: CanvasRenderingContext2D, x: number, y: number, v: Voyage) => { const s = Math.sin(v.h), c = Math.cos(v.h), f = v.stage === 'on' || v.stage === 'ashore' ? 'down' : Math.abs(c) > 0.6 ? 'side' : s > 0 ? 'down' : 'up'; g.save(); g.translate(Math.round(x), Math.round(y)); if (f === 'side' && c < 0) g.scale(-1, 1); g.drawImage(personArt('crew', f as Face, -1, false, v.stage === 'ashore' ? 'v' + (Math.floor(v.t * 4) % 2) : ''), -PERSON_O[0], -PERSON_O[1]); g.restore(); };
+    /** on the planks of the boat and not on the pier or the gangplank */
+    const onHull = (v: Voyage, w: { x: number; y: number }) => { const c = Math.cos(v.h), q = Math.sin(v.h); return Math.abs((w.y - v.y) * c - (w.x - v.x) * q) < BOAT[v.k].D - 1; };
     const moored: { k: BoatKind; x: number; y: number; dir: number }[] = [], buoys: [number, number][] = [];
     const slots: Slot[] = [];
     /** The open ground a place in the islanders' day stands for. */
@@ -765,9 +783,12 @@ export default function WorldD() {
       bits = []; fish = null; savePos(); game.save();
     };
     /** Through a door: into room `id`, or out (null). */
+    /** The guide's arrow, prints and leader (play/way.ts). */
+    const way = new Way({ game, me: me as never, folk: () => folk, room: () => (room ? { id: room instanceof MineLevel ? 'mine' : room.id, exit: room instanceof MineLevel ? undefined : room.exit, spots: room.spots } : null), stand: (x, y, lv, q) => stand(x, y, lv, q), near: (x, y, q) => nearWalk(x, y, q), level: (x, y) => walk.level(x, y), door: (id) => doorAt(id), slot: (id) => slots.find((q) => q.id === id) ?? null, mat: (x, y) => walk.material(x, y) });
+    game.on.shop = (k) => openShop(game, k);
     /** Where the story puts someone, whatever their usual day. */
     const storyAt = (id: string): string | null => {
-      const post = stage.on ? null : postOf(s9(), id); if (post) return post;
+      const post = stage.on ? null : guidePost(s9(), id) ?? postOf(s9(), id); if (post) return post;
       const s = s9(), eve = fairPost(s, id);
       // people slip into the square, and out of it again, while nobody is looking
       if (eve) { const p = folk!.all.find((q) => q.id === id)!, far = !!room || Math.abs(SQUARE.x - me.x) > VW / 2 + 130 || Math.abs(SQUARE.y - me.y) > VH / 2 + 130; if (p.at === eve || p.at === null || (far && (p.room !== null || Math.hypot(p.x - me.x, p.y - me.y) > 380))) return eve; }
@@ -790,11 +811,9 @@ export default function WorldD() {
       hour: (h, sky) => { s9().min = h * 60; if (sky) s9().weather = sky as never; },
       doorOf: (id) => doors.get(id)!, drawMe: (g) => { oval(me.x, me.y, 7, 2, 0.3); drawPlayer(me, g); },
       sail: (from, dur) => {
-        const to = piers[5]!.a!, path = seaRoute(grid, from, to.berth); let len = 0; for (let i = 1; i < path.length; i++) len += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
-        room = null; lies[5] = 'b'; ride = { ax: from[0], ay: from[1], bx: to.berth[0], by: to.berth[1], t: 0, dur, to: [to.head[0], to.head[1]], name: '', ferry: 5, path, len, stage: 'sail', from: [me.x, me.y], speed: 0 };
-        sail.x = from[0]; sail.y = from[1]; sail.dir = sail.turn = to.berth[0] < from[0] ? -1 : 1; me.x = from[0]; me.y = from[1]; me.moving = false; cam = { x: me.x - VW / 2, y: me.y - VH / 2 }; clampCam(camBounds());
+        room = null; const c = allCourses().open; ride = new Voyage(5, { side: 'b', bow: 0 }, cue, { P: poses(c.p), to: c.to, time: dur }); sea.start(ride); [me.x, me.y] = ride.deck(aboard(ride.k).stand); me.moving = false; cam = { x: me.x - VW / 2, y: me.y - VH / 2 }; clampCam(camBounds()); void from;
       },
-      sailing: () => !!ride, boat: () => (ride ? { x: sail.x, y: sail.y } : null),
+      sailing: () => !!ride, boat: () => (ride ? { x: ride.x, y: ride.y, at: (u: number, v: number) => ride!.deck([u, v]), face: Math.cos(ride.h) >= 0 ? 1 as const : -1 as const } : null),
       pet: () => pet as never, petAt: (x, y) => { pet.x = x; pet.y = y; pet.level = room ? 0 : walk.level(x, y); pet.path = []; pet.sit = 0; trail.length = 0; petLook.happy = 1.6; },
       pier: () => ({ near: (x, y) => { const q = nearWalk(x, y, 80); return q ? [q.x, q.y] : [x, y]; } }),
       rally: () => { for (const p of folk!.all) if (fairFolk.includes(p.id)) p.at = null; },
@@ -811,12 +830,12 @@ export default function WorldD() {
       const whole = await stage.play(sc.id, (q) => sc.run(q, game));
       if (!alive) return;
       soon(() => {
-        stage.close(); ride = null; lies[5] = 'a'; s.min = was.min; s.weather = was.weather; room = was.room; me.x = was.x; me.y = was.y; me.level = was.level; me.face = was.face; outDoor = was.out; view = undefined as never;
+        stage.close(); ride = null; lies[5] = { side: 'a', bow: BERTHS[5].a.ways[0].bow }; s.min = was.min; s.weather = was.weather; room = was.room; me.x = was.x; me.y = was.y; me.level = was.level; me.face = was.face; outDoor = was.out; view = undefined as never;
         sc.end(game, whole);
         if (first) { const d = doors.get('F01')!, h = homeRoom(s), bed = h.spots.find((q) => q.id === 'bed')!; outDoor = { x: d.x, y: d.y + 12 }; room = h; me.x = bed.x; me.y = bed.y; me.level = 0; me.face = 'down'; }
         for (const p of folk!.all) p.at = null;
         settle(); game.open(null); game.save();
-        if (first && !(s.tale.named && (s.tale.pet || s.tale.petlater))) game.open({ k: 'setup' }); else if (first) { const x = openSteps(s)[0]; if (x) game.say(x.goal, { icon: 'scroll' }); }
+        if (first && !(s.tale.named && (s.tale.pet || s.tale.petlater))) game.open({ k: 'setup' });
         then?.(); game.touch();
       });
     };
@@ -847,7 +866,9 @@ export default function WorldD() {
       field!.sync(bench);
     };
     /** Something to do with E: people first, then things, doors, ripe crops, trees, the pet. */
+    let atDoor: string | null = null; // the door E would open just now
     const offer = (): { label: [string, string]; run: () => void } | null => {
+      atDoor = null;
       if (stage.on) { const q = stage.roam?.spots.map((p) => ({ p, d: Math.hypot(p.x - me.x, p.y - me.y) })).filter((p) => p.d < p.p.r).sort((a, b) => a.d - b.d)[0]?.p; return q && !fade ? { label: q.label, run: () => stage.roam?.pick(q.id) } : null; }
       if (!field || ride || fade) return null;
       if (fish) return { label: fish.state === 'bite' ? ['Pull!', '收竿！'] : ['Wait for a bite…', '等鱼上钩……'], run: () => { if (fish && fish.state !== 'fly') pull(); } };
@@ -855,6 +876,8 @@ export default function WorldD() {
       const who = folk?.near(rid, ax, ay, 24);
       const spot = room ? room.spots.filter((q: Spot) => Math.hypot(q.x - me.x, q.y - me.y) < (q.r ?? 24)).sort((a: Spot, b: Spot) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0] : null;
       if (room && !(room instanceof MineLevel) && me.face === 'down' && Math.hypot(room.exit.x - me.x, room.exit.y - me.y) < 22) return { label: ['Go out', '出门'], run: () => enter(null) };
+      const dr = !room && me.face === 'up' ? nearest() : null; // walking up to a door means wanting in, whoever stands beside it
+      if (dr?.kind === 'door') { atDoor = dr.id; return { label: dr.label, run: () => slotAct(dr) }; }
       if (who && (!(spot && who.seat) || awaited(s, who.id))) return { label: talkLabel(who.id), run: () => chat(who) };
       if (room) {
         if (spot) {
@@ -863,6 +886,7 @@ export default function WorldD() {
           return { label: spot.id === 'hull' && s.works.boat ? ['Look over the boat', '看看小船'] : spot.label, run: () => (who && (!s.friends[who.id]?.talk || mind(game, who.id).length) ? chat(who, [{ label: spot.label, run }]) : run()) };
         }
         if (who) return { label: talkLabel(who.id), run: () => chat(who) };
+        if (!(room instanceof MineLevel) && Math.hypot(room.exit.x - me.x, room.exit.y - me.y) < 20) return { label: ['Go out', '出门'], run: () => enter(null) };
       }
       const [tx, ty] = aimTile(), gr = room ? bench : field.out;
       if (gr && (!room || (room as Room).def?.beds)) {
@@ -874,16 +898,19 @@ export default function WorldD() {
         }
       }
       const st = nearest();
-      if (st) return { label: st.label, run: () => slotAct(st) };
+      if (st) { if (st.kind === 'door') atDoor = st.id; return { label: st.label, run: () => slotAct(st) }; }
       if (!room) {
         const tr = field.treeAt(ax, ay, 19);
         if (tr) { const g5 = S.treeStage(tr, s.day); return { label: g5 === 5 ? ['Pick the fruit', '摘果子'] : ['Look at the tree', '看看果树'], run: () => { me.moving = false; field!.begin('hand', 'basket', () => game.tell(field!.pick(tr))); } }; }
       }
       const pdx = pet.x - me.x, pdy = pet.y - me.y, fdx = me.face === 'side' ? me.dir : 0, fdy = me.face === 'up' ? -1 : me.face === 'down' ? 1 : 0;
       if (petKind !== 'dog' && !noPet() && Math.hypot(pdx, pdy) < 24 && pdx * fdx + pdy * fdy > Math.hypot(pdx, pdy) * 0.5) return { label: ['Pet your companion', '摸摸它'], run: () => { petLook.happy = 1.8; petLook.wake = 0; pet.sit = Math.min(pet.sit, 1); cue('rest'); } };
+      // someone a step away with nothing else at hand: no need to stand just so
+      const by = folk?.near(rid, me.x, me.y, 34);
+      if (by) return { label: talkLabel(by.id), run: () => { me.face = Math.abs(by.x - me.x) > Math.abs(by.y - me.y) ? 'side' : by.y < me.y ? 'up' : 'down'; if (me.face === 'side') me.dir = by.x < me.x ? -1 : 1; chat(by); } };
       return null;
     };
-    const chat = (p: Folk, extra?: { label: [string, string]; run: () => void }[]) => { folk!.look(p, me); p.stay = 6; if (storyTalk(game, p.id)) return; game.open({ k: 'talk', i: 0, talk: talkTo(game, p.id, extra ?? slotTalk(p.id, game)) }); };
+    const chat = (p: Folk, extra?: { label: [string, string]; run: () => void }[]) => { folk!.look(p, me); p.stay = 6; if (guideTalk(game, p.id) || storyTalk(game, p.id)) return; game.open({ k: 'talk', i: 0, talk: talkTo(game, p.id, extra ?? slotTalk(p.id, game)) }); };
     const slotAct = (s: Slot) => {
       if (s.kind === 'site') { SITES.find((q) => q.id === s.id)?.run({ g: game, night: (at) => game.on.night?.(at), travel: (x, y) => { game.open(null); go(() => { const q = nearWalk(x, y, 120); if (!q) return; me.x = q.x; me.y = q.y; me.level = q.level; me.face = 'down'; settle(); savePos(); S.bump(s9(), 'ferry'); game.touch(); }); } }); return; }
       if (s.id === 'M01' && !keeperKnown(s9())) { game.say(['A lamp burns inside, but nobody answers', '里面亮着灯，却没有人应门'], { icon: 'moon' }); return; }
@@ -896,7 +923,7 @@ export default function WorldD() {
       if (s.id === 'icebooth') { icebooth(game); return; }
       if (s.id === 'mailbox') { game.open({ k: 'book', tab: 'quests' }); return; }
       if (s.id.startsWith('post_')) { coach(s.id); return; }
-      if (s.kind === 'ferry') board(s);
+      if (s.kind === 'ferry') ticket(s);
     };
     let pats = 0;
     /** Officer Woof, on Coconut Isle: he stands still for it, and says his piece. */
@@ -925,25 +952,20 @@ export default function WorldD() {
       if (!n) { game.say([`Add fiber from cut weeds (${c.fiber}/5)`, `放点割下来的草纤维（里面有 ${c.fiber}/5）`]); return; }
       S.take(s.bag, id, n); c.fiber += n; game.say([`Compost: ${c.fiber} fiber inside. Every 5 become 2 compost overnight`, `堆肥箱里有 ${c.fiber} 份草，5 份一夜变 2 份堆肥`], { icon: 'fert' }); toolSound('dig'); game.touch();
     };
-    const sail = { x: 0, y: 0, dir: 1, turn: 1 }; // turn: the hull coming round, from one side to the other
-    const boatAt = (i: number) => { if (ride?.ferry === i) return { x: sail.x, y: sail.y, dir: sail.turn }; const p = piers[i]?.[lies[i]]; return p ? { x: p.berth[0], y: p.berth[1], dir: p.berth[0] > p.head[0] ? -1 : 1 } : null; };
+    /** The boats lie where the player is: one that is wanted on this side has come over by the time anybody can see its berth. */
+    const boatAt = (i: number) => { const v = ride?.line === i ? ride : null, [x, y, h] = v ? [v.x, v.y, v.h] as const : wayOf(i, lies[i]).pose; return { x, y, h }; };
+    const settleBoats = (now = false) => { for (let i = 0; i < BERTHS.length; i++) { const L = lies[i], P = BERTHS[i], da = Math.hypot(P.a.step[0] - me.x, P.a.step[1] - me.y), db = Math.hypot(P.b.step[0] - me.x, P.b.step[1] - me.y), side: Side = da < db ? 'a' : 'b'; if (L.side !== side && (now || Math.min(da, db) > 620 && Math.max(da, db) > 620)) lies[i] = { side, bow: P[side].ways[0].bow }; } };
     const board = (s: Slot) => {
-      const f = data.ferries[s.ferry!];
-      const P = piers[s.ferry!], side = s.id.endsWith('b') ? 'b' : 'a', other = side === 'a' ? 'b' : 'a';
-      const from = P[side], to = P[other];
-      if (!from || !to) return;
-      if (lies[s.ferry!] !== side) { lies[s.ferry!] = side; game.say(CRAFT[s.ferry!] === 'rowboat' ? ['The little boat comes over for you', '小船过来接你了'] : ['The ferry comes in for you', '渡船靠过来接你了']); }
-      const path = seaRoute(grid, from.berth, to.berth);
-      let len = 0; for (let i = 1; i < path.length; i++) len += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
-      ride = { ax: from.berth[0], ay: from.berth[1], bx: to.berth[0], by: to.berth[1], t: 0, dur: Math.min(26, Math.max(6, len / 130)), to: [to.head[0], to.head[1]], name: f.name, ferry: s.ferry!, path, len, stage: 'on', from: [me.x, me.y], speed: 0 };
-      sail.x = from.berth[0]; sail.y = from.berth[1]; sail.dir = sail.turn = from.berth[0] > from.head[0] ? -1 : 1;
-      me.moving = false; S.bump(s9(), 'ferry'); game.touch(); cue('bell');
-      savePos();
+      const line = s.ferry!, side: Side = s.id.endsWith('b') ? 'b' : 'a';
+      if (lies[line].side !== side) lies[line] = { side, bow: BERTHS[line][side].ways[0].bow };
+      ride = new Voyage(line, lies[line], cue); sea.start(ride); me.moving = false; S.bump(s9(), 'ferry'); game.touch(); savePos();
     };
+    /** the ticket is shown first: where it goes, how long, and what else sails from here */
+    const ticket = (s: Slot) => { const side: Side = s.id.endsWith('b') ? 'b' : 'a'; game.open({ k: 'ticket', line: s.ferry!, side, go: () => { game.open(null); board(s); } }); };
     /** under way on an ordinary crossing: it may be cut short */
-    const ashore = () => !!ride && !fade && !paused() && !stage.on && ride.stage === 'sail' && ride.t > 1 && ride.t < ride.dur - 1.5;
+    const ashore = () => !!ride && !fade && !paused() && !stage.on && ride.sailing;
     const act = () => {
-      if (ashore()) { go(() => { if (ride) ride.t = ride.dur; }); return; }
+      if (ashore()) { go(() => { ride?.skip(); }); return; }
       if (fade || ride || paused() || field?.swing) return;
       const o = offer();
       if (o) o.run(); else if (!stage.on) swing();
@@ -970,7 +992,7 @@ export default function WorldD() {
     const setPet = (k: string) => { petKind = (PETS as string[]).includes(k) ? (k as PetKind) : 'golden'; petLook.act = 'idle'; petLook.t = 0; };
     game.on.layout = (id) => { layField(s9(), id); field!.sync(); game.save(); game.touch(); };
     let mapPic: HTMLCanvasElement | null = null;
-    game.on.map = () => { const p = room ? outDoor : me; return { x: p.x, y: p.y, place: placeName(), canvas: (mapPic ??= paintMap(grid)), posts: POSTS.filter((q) => !q.need || s9().tale[q.need]).map((q) => ({ ...q, been: !!s9().been['post_' + q.id] })), ride: room || ride || fade ? null : toPost }; };
+    game.on.map = () => { const p = room ? outDoor : me; return { dir: me.face === 'up' ? 0 : me.face === 'down' ? 180 : me.dir > 0 ? 90 : 270, path: room ? null : way.path, x: p.x, y: p.y, place: placeName(), canvas: (mapPic ??= paintMap(grid)), posts: POSTS.filter((q) => !q.need || s9().tale[q.need]).map((q) => ({ ...q, been: !!s9().been['post_' + q.id] })), ride: room || ride || fade ? null : toPost }; };
     game.on.where = () => placeName();
     // the house as it was just arranged: step into it, off anything set down on the player
     game.on.home = () => { if (room?.id !== 'F01') return; const r = homeRoom(s9()); if (r === room) return; room = r; if (!r.feet(me.x, me.y)) { me.x = r.spawn.x; me.y = r.spawn.y; } settle(); };
@@ -985,7 +1007,7 @@ export default function WorldD() {
       let place = '', pd2 = 1e9;
       for (const p of data.places) { const d = Math.hypot(p.x - me.x, p.y - me.y); if (d < pd2 && d < 260 && !UNNAMED.test(p.name)) { pd2 = d; place = p.name; } }
       if (me.x > FARM_AREA.x0 && me.x < FARM_AREA.x1 && me.y > FARM_AREA.y0 && me.y < FARM_AREA.y1) place = '玩家农场';
-      return t(PLACE_EN[place] ?? place, place === '玩家农场' ? '我的农场' : place.replace(/（.*）/, ''));
+      return t(PLACE_EN[place] ?? place, place === '玩家农场' ? '你的农场' : place.replace(/（.*）/, ''));
     };
     /** The tool in motion: drawn at the hand, in step with the body's lean. */
     const drawTool = (g: CanvasRenderingContext2D, behind: boolean) => {
@@ -1020,7 +1042,8 @@ export default function WorldD() {
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
       keys.add(k);
       if (e.repeat) return;
-      if (k === 'r') { game.setCfg({ wide: !game.cfg.wide }); game.say(game.cfg.wide ? ['Tools now cover 3×3 tiles', '工具一次管九格'] : ['Tools now cover one tile', '工具一次管一格']); cue('tick'); }
+      if (k === 'r' && game.s.tale.new17 && !game.s.tale.first17) game.say(['After your first harvest, tools can cover 3×3 tiles', '收过第一茬庄稼，工具就能一次管九格'], { icon: 'hoe' });
+      else if (k === 'r') { game.setCfg({ wide: !game.cfg.wide }); game.say(game.cfg.wide ? ['Tools now cover 3×3 tiles', '工具一次管九格'] : ['Tools now cover one tile', '工具一次管一格']); cue('tick'); }
       else if (k === 'e' || k === 'enter') act();
       else if (k === ' ') { holding = true; swing(); }
       else if (k >= '1' && k <= '9') pick(+k - 1);
@@ -1039,6 +1062,7 @@ export default function WorldD() {
     const touch = (x: number, y: number, on: boolean) => {
       pointer = on ? { x, y } : null;
     };
+    let drag: { x: number; y: number } | null = null;
     const pd = (e: PointerEvent) => {
       if (paused()) return;
       const r = cv.getBoundingClientRect(), vx = ((e.clientX - r.left) / r.width) * VW, vy = ((e.clientY - r.top) / r.height) * VH;
@@ -1053,15 +1077,28 @@ export default function WorldD() {
         const b = room && !(room instanceof MineLevel) && room.def.beds ? bedAt(room.def.beds) : [0, 0];
         aim.t = 0.5; aim.tx = Math.floor((wx - b[0]) / TILE); aim.ty = Math.floor((wy - b[1]) / TILE);
         const q = planNow();
-        if (q?.p.ok || fish) { holding = true; swing(); } else act();
+        if (q?.p.ok || fish) { holding = true; swing(); } else if (offer()) act(); else if (e.pointerType !== 'mouse') drag = { x: e.clientX, y: e.clientY }; else act();
         return;
       }
       if (!fish) touch(vx, vy, true);
     };
     const pm = (e: PointerEvent) => {
-      if (pointer) pd(e);
+      // a finger put down beside the player and then drawn away means: walk
+      if (drag) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) { drag = null; pd(e); } return; }
+      if (pointer) { pd(e); return; }
+      if (e.pointerType !== 'mouse' || room || ride || stage.on || paused() || e.target !== cv) { hover = null; return; }
+      const r = cv.getBoundingClientRect(); hover = houseAt(cam.x + ((e.clientX - r.left) / r.width) * VW, cam.y + ((e.clientY - r.top) / r.height) * VH);
     };
-    const pu = () => { touch(0, 0, false); holding = false; };
+    // a short tap on a house, from farther off than an arm's length, tells what it is for
+    let tapped: { x: number; y: number; t: number; wx: number; wy: number } | null = null;
+    const pu = (e?: Event) => {
+      touch(0, 0, false); holding = false; drag = null;
+      const p = e as PointerEvent | undefined, q = tapped; tapped = null;
+      if (!q || !p || p.clientX === undefined || room || ride || stage.on || paused() || performance.now() - q.t > 280 || Math.hypot(p.clientX - q.x, p.clientY - q.y) > 9 || Math.hypot(q.wx - me.x, q.wy - me.y) < 34) return;
+      const id = houseAt(q.wx, q.wy); if (id) { game.card = game.card === id && !peek ? null : id; peek = null; cue('page'); game.touch(); } else if (game.card) { game.card = null; game.touch(); }
+    };
+    const pt = (e: PointerEvent) => { const r = cv.getBoundingClientRect(); tapped = { x: e.clientX, y: e.clientY, t: performance.now(), wx: cam.x + ((e.clientX - r.left) / r.width) * VW, wy: cam.y + ((e.clientY - r.top) / r.height) * VH }; };
+    cv.addEventListener('pointerdown', pt);
     cv.addEventListener('pointerdown', pd);
     addEventListener('pointermove', pm);
     addEventListener('pointerup', pu);
@@ -1076,12 +1113,45 @@ export default function WorldD() {
       pc.fillRect(x + 64, y + 92, w, h);
     };
     let clock = 0;
+    let hung: Hung[] = [];
+    /** The names over the houses: the nearest few, a little way off the door. */
+    const boardEls: HTMLElement[] = [];
+    const drawBoards = () => {
+      // resting the mouse on a house a moment opens its card; it goes away with the mouse
+      if (hover !== (rest?.id ?? null)) { rest = hover ? { id: hover, t: performance.now() } : null; if (peek && peek === game.card) { game.card = null; game.touch(); } peek = null; }
+      else if (rest && !peek && !game.card && game.cfg.names !== 'off' && !me.moving && performance.now() - rest.t > 800) { peek = game.card = rest.id; game.touch(); }
+      const box2 = boards.current; if (!box2) return; const how = game.cfg.names ?? 'auto', k = cv.clientWidth / VW, list: { q: Hung; o: number; near: boolean }[] = [];
+      if (!room && !ride && !fade && !stage.on && !paused()) {
+        const aim = aimNow(game)?.aim, target = aim && /^[bi]:/.test(aim) ? aim.split(':')[1] : null;
+        for (const q of hung) {
+          const x = q.dx - cam.x, y = q.dy - cam.y; if (x < -10 || y < 40 || x > VW + 10 || y > VH + 40) continue;
+          const d = Math.hypot(q.dx - me.x, (q.dy - me.y) * 1.2), near = atDoor === q.p.id, hot = q.p.id === hover || q.p.id === game.card, far = how === 'always' ? 1e9 : how === 'near' ? 74 : 150;
+          if (how === 'off' ? hot || near : hot || d < far || (how !== 'near' && q.p.id === target)) list.push({ q, o: d, near });
+        }
+        list.sort((a, b) => a.o - b.o); if (how !== 'always') list.length = Math.min(list.length, 4);
+      }
+      const laid: number[][] = [];
+      for (let i = 0; i < Math.max(list.length, boardEls.length); i++) {
+        let el = boardEls[i]; if (!el) { el = document.createElement('div'); el.className = 'ii ii-plate ii-board2'; box2.appendChild(el); boardEls.push(el); }
+        const e = list[i]; if (!e) { el.style.opacity = '0'; continue; }
+        const key = keyName(keyOf('act', game.cfg.keys), t), nm = t(...fill(e.q.p.name)), html = nm + (e.near && !coarse2 ? '|' + key : e.near ? '|' : '');
+        if (el.dataset.k !== html) { el.dataset.k = html; el.textContent = nm; if (e.near) { const u = document.createElement('span'), b = document.createElement('b'); u.className = 'ii-go'; if (!coarse2) { b.textContent = key; u.appendChild(b); } u.appendChild(document.createTextNode(t('Enter', '进入'))); el.appendChild(u); } }
+        const X = Math.round((e.q.dx - Math.round(cam.x)) * k), Y = Math.round((e.q.dy - Math.round(cam.y) - (e.near ? 44 : 52)) * k), w = nm.length * (/[\u2e80-\uffff]/.test(nm) ? 16 : 9) + 18, r2 = [X - w / 2, Y - 24, X + w / 2, Y + 2];
+        if (laid.some((z) => r2[0] < z[2] && r2[2] > z[0] && r2[1] < z[3] && r2[3] > z[1])) { el.style.opacity = '0'; continue; } laid.push(r2);
+        el.style.transform = `translate(${X}px, ${Y}px) translate(-50%, -100%)`; el.style.opacity = '1';
+      }
+    };
+    let hover: string | null = null, rest: { id: string; t: number } | null = null, peek: string | null = null; const coarse2 = matchMedia('(pointer: coarse)').matches;
+    /** The house whose picture lies under a point of the world. */
+    const houseAt = (x: number, y: number) => bulk.filter((q) => x > q.x0 + 4 && x < q.x1 - 4 && y > q.y0 && y < q.y1 && placeOf(q.id)).sort((a, b) => b.y1 - a.y1)[0]?.id ?? hung.find((q) => q.art && Math.abs(q.x + (q.post ? 0 : q.art.ox ? -12 : 12) - x) < 13 && y < q.y + 4 && y > q.y - 40)?.p.id ?? null;
     const pondWater = (x: number, y: number) => {
         if (x>=2719 && x<2745 && y>=2745 && y<2760) return false;
         return shoreAt(x, y) > 2;
     };
     let herd: Beast[] = [];
     let pondPlants: ReturnType<typeof waterPlants> = [];
+    /** On a bridge one stands as high as its deck. */
+    const lifted = (g: CanvasRenderingContext2D, w: { x: number; y: number }, f: () => void) => { const u = ride ? 0 : liftAt(w.x, w.y); if (!u) return f(); g.save(); g.translate(0, -u); f(); g.restore(); };
     const drawPlayer = (w: Walker, g: CanvasRenderingContext2D = ctx) => {
       pc.clearRect(0, 0, 160, 128);
       const step = w.moving ? Math.floor((w.dist / 9) * 4) % 8 : -1;
@@ -1119,6 +1189,7 @@ export default function WorldD() {
         if (strung(s9())) lamps.push(...FAIR_POOLS);
         if (s9().tale.c3light || stage.lit) lamps.push([212, 3600, 74, 'lamp'], [212, 3510, 40, 'lamp']);
         for (const [k, x, y] of FARM_PROPS) if (k === 'lamppost') post(x, y);
+        for (const q of bridgeLamps()) lamps.push([q.x, q.y - 4, 52, 'lamp']);
         for (const b of data.buildings) {
           if (b.graybox) continue;
           for (const [gx, gy, q] of markArt(b.id)?.glow ?? []) lamps.push([b.x + gx, b.y + gy + 18, q, 'lamp']);
@@ -1132,7 +1203,7 @@ export default function WorldD() {
           }
         }
       }
-      const boat: Lamp[] = room ? [] : data.ferries.flatMap((_, i): Lamp[] => { const b = boatAt(i); return b && Math.abs(b.x - ox - VW / 2) < VW ? [CRAFT[i] === 'launch' ? [b.x + 27 * b.dir, b.y - 22, 40, 'boat'] : [b.x + 49 * b.dir, b.y - 30, 58, 'boat']] : []; });
+      const boat: Lamp[] = room ? [] : data.ferries.flatMap((_, i): Lamp[] => { const b = boatAt(i); if (Math.abs(b.x - ox - VW / 2) > VW || CRAFT[i] === 'rowboat') return []; const small = CRAFT[i] === 'launch', [x, y] = onDeck(CRAFT[i], b.x, b.y, b.h, [small ? 27 : 56, 0]); return [[x, y - (small ? 17 : 25), small ? 40 : 58, 'boat']]; });
       const shine = panes.filter((p) => p.x > ox - 60 && p.x < ox + VW + 60 && p.y > oy - 60 && p.y < oy + VH + 60 && atHome(p.id!));
       shadeAt(ctx, L.c, L.up, ox, oy, VW, VH, [...lamps, ...boat, ...shine.map((p): Lamp => [p.x + p.w / 2, p.y + p.h + 12, 20, 'window']), [me.x, me.y - 8, 44, 'me']], shine, game.cfg.calm ? 0.5 : hash(Math.floor(clock * 8), 3), L.gold);
       glints(ctx, L.up, game.cfg.calm ? 0 : clock, wetRows, underBoat, [...lamps, ...boat], ox, oy, VW, VH);
@@ -1152,7 +1223,7 @@ export default function WorldD() {
     const wetRow = new WeakMap<object, number[]>();
     const wetRows = (l: Lamp) => { let r = wetRow.get(l); if (!r) { r = []; if (l[3] === 'boat') { for (let q = 0; q < 34; q++) r.push(Math.round(l[1]) + (l[2] > 50 ? 40 : 30) + q); return r; } for (let y = Math.round(l[1]) + 2; y < l[1] + 84 && r.length < 52; y++) { const m = walk.material(l[0], y); if ((m <= M.reef || m === M.river || m === M.lake) && !(grid.flag[(y >> 2) * grid.W + (Math.round(l[0]) >> 2)] & 16)) r.push(y); else if (r.length) break; } wetRow.set(l, r); } return r; };
     const pooled = new WeakMap<Tile, Pool[]>();
-    const underBoat = (x: number, y: number) => moored.some((b) => Math.abs(b.x - x) < 46 && y > b.y - 34 && y < b.y + 8) || data.ferries.some((_, i) => { const b = boatAt(i); return !!b && Math.abs(b.x - x) < 66 && y > b.y - 48 && y < b.y + 9; });
+    const underBoat = (x: number, y: number) => moored.some((b) => Math.abs(b.x - x) < 46 && y > b.y - 34 && y < b.y + 8) || data.ferries.some((_, i) => { const b = boatAt(i), B = BOAT[CRAFT[i]], c = Math.abs(Math.cos(b.h)), q = Math.abs(Math.sin(b.h)); return Math.abs(b.x - x) < B.L * c + B.D * q + 3 && y > b.y - B.L * q - B.D * c - 34 && y < b.y + B.L * q + B.D * c * 0.6 + B.H; });
     const darks = new Map<HTMLCanvasElement, HTMLCanvasElement>(); let darkIn = false; // on snow a shadow is blue
     /** A sprite's outline in the shadow's colour. */
     const dark = (img: HTMLCanvasElement) => {
@@ -1412,6 +1483,8 @@ export default function WorldD() {
         // the mended clock: eight, noon and six, louder near the college
         { const h = Math.floor(s9().min / 60); if (h !== rung) { fairSky(game); if (s9().works.clock && (h === 8 || h === 12 || h === 18) && h === rung + 1 && !(room instanceof MineLevel)) { cue('bell'); if (!room && Math.hypot(me.x - 3276, me.y - 3380) < 900) game.say([h === 12 ? 'The clock strikes noon' : h === 8 ? 'The clock strikes eight' : 'The clock strikes six', h === 12 ? '钟楼敲响了正午' : h === 8 ? '钟楼敲了八下' : '钟楼敲了六下'], { icon: 'sun' }); } rung = h; } }
       }
+      if (live && !ride && !stage.on) way.lead(dt, (x, y) => x > cam.x - 24 && x < cam.x + VW + 24 && y > cam.y - 8 && y < cam.y + VH + 40);
+      if (!ride && !stage.on) way.step(dt, live); else if (game.way) { game.way = null; game.auto = false; game.touch(); } // aboard there is nothing to walk to
       folk?.step(live || stage.on ? dt : 0, { day: s9().day, min: s9().min, rain: s9().weather === 'rain' }, room?.id ?? null, me, (id) => { const r = roomOf(id); return r ? [r.ox, r.oy] : [0, 0]; }, (x, y, lv) => stand(x, y, lv, 4), (id) => storyAt(id));
       for (const b of bits) {
         if (b.bag !== undefined && (b.bag -= dt) <= 0) {
@@ -1447,6 +1520,7 @@ export default function WorldD() {
           if (l > 6) { vx = dx / l; vy = dy / l; }
         }
       }
+      if (game.auto && !ride && live && !field?.swing) { if (vx || vy) { game.auto = false; game.touch(); } else { const q = way.auto(dt); if (q) [vx, vy] = q; } }
       const run = keys.has('shift');
       const speed = 90 * (run ? 1.75 : 1.25) * (s9().pep > s9().min ? 1.18 : 1);
       const l = Math.hypot(vx, vy);
@@ -1497,43 +1571,15 @@ export default function WorldD() {
       } else me.idle += dt;
       if (stage.on) { stage.step(dt); if (me.moving) me.idle = 0; }
 
-      // the ferry ride
+      // the ferry ride (play/voyage.ts)
       if (ride) {
-        // step aboard, cross, step ashore: people keep their feet on the deck
-        const B = BOAT[CRAFT[ride.ferry]], deck = (q: [number, number]) => [sail.x + q[0] * sail.turn, sail.y + q[1]] as const;
-        ride.t += dt;
-        const walkTo = (ax: number, ay: number, bx: number, by: number, k: number) => { me.x = ax + (bx - ax) * k; me.y = ay + (by - ay) * k; me.moving = true; me.idle = 0; me.dist += dt * 90; if (Math.abs(bx - ax) > Math.abs(by - ay)) { me.face = 'side'; me.dir = bx > ax ? 1 : -1; } else me.face = by > ay ? 'down' : 'up'; };
-        if (ride.stage === 'on') {
-          const [dx, dy] = deck(B.stand), d = Math.hypot(dx - ride.from[0], dy - ride.from[1]) / 90, k = Math.min(1, ride.t / Math.max(0.3, d));
-          walkTo(ride.from[0], ride.from[1], dx, dy, k);
-          const [px, py] = deck(B.pet), g = Math.min(1, dt * 2.6); pet.x += (px - pet.x) * g; pet.y += (py - pet.y) * g; pet.moving = Math.hypot(px - pet.x, py - pet.y) > 2;
-          if (k >= 1) { ride.stage = 'sail'; ride.t = 0; me.moving = false; pet.moving = false; cue('horn'); }
-        } else if (ride.stage === 'sail') {
-          const k = Math.min(1, ride.t / ride.dur), e = k * k * k * (k * (k * 6 - 15) + 10);
-          ride.speed = Math.min(1, 30 * k * k * (1 - k) * (1 - k) * 0.8);
-          let d = e * ride.len, i = 1;
-          while (i < ride.path.length - 1) { const l = Math.hypot(ride.path[i][0] - ride.path[i - 1][0], ride.path[i][1] - ride.path[i - 1][1]); if (d <= l) break; d -= l; i++; }
-          const [ax, ay] = ride.path[i - 1], [bx, by] = ride.path[i], l = Math.hypot(bx - ax, by - ay) || 1, u = Math.min(1, d / l);
-          sail.x = ax + (bx - ax) * u; sail.y = ay + (by - ay) * u;
-          if (Math.abs(bx - ax) > l * 0.25 && e > 0.004 && e < 0.985) sail.dir = bx > ax ? 1 : -1;
-          if (e >= 0.985) { const p = piers[ride.ferry][lies[ride.ferry] === 'a' ? 'b' : 'a']!; sail.dir = p.berth[0] > p.head[0] ? -1 : 1; } // round to its berth
-          sail.turn += Math.max(-dt * 1.7, Math.min(dt * 1.7, sail.dir - sail.turn));
-          [me.x, me.y] = deck(B.stand); [pet.x, pet.y] = deck(B.pet);
-          me.dir = pet.dir = sail.dir as 1 | -1; me.face = pet.face = 'side'; pet.moving = false; pet.sit += dt;
-          if (k >= 1) { ride.stage = 'off'; ride.t = 0; ride.speed = 0; { const p = piers[ride.ferry][lies[ride.ferry] === 'a' ? 'b' : 'a']!; sail.dir = sail.turn = p.berth[0] > p.head[0] ? -1 : 1; [me.x, me.y] = deck(B.stand); } ride.from = [me.x, me.y]; lies[ride.ferry] = lies[ride.ferry] === 'a' ? 'b' : 'a'; cue('bell'); }
-        } else {
-          const d = Math.hypot(ride.to[0] - ride.from[0], ride.to[1] - ride.from[1]) / 90, k = Math.min(1, ride.t / Math.max(0.3, d));
-          walkTo(ride.from[0], ride.from[1], ride.to[0], ride.to[1], k);
-          // the pet jumps down after, onto the planks beside its owner
-          const side = Math.sign(ride.from[0] - ride.to[0]) || 1, px = ride.to[0] + side * 13, py = ride.to[1] - 5, gx = px - pet.x, gy = py - pet.y, gd = Math.hypot(gx, gy), gs = Math.min(gd, dt * 105);
-          if (gd > 0.5) { pet.x += (gx / gd) * gs; pet.y += (gy / gd) * gs; pet.moving = true; if (Math.abs(gx) > 1) pet.dir = gx > 0 ? 1 : -1; }
-          if (k >= 1 && gd < 2) {
-            me.level = walk.level(me.x, me.y); me.moving = false; pet.level = me.level; pet.path = []; pet.x = px; pet.y = py; pet.moving = false;
-            ride = null; trail.length = 0; trail.push([me.x, me.y, me.level]);
-            savePos();
-          }
+        if (!paused() || stage.on) ride.step(dt, me, noPet() || devStage?.hidePet ? null : pet as never);
+        sea.step(dt, ride);
+        if (ride.stage === 'done') {
+          lies[ride.line] = { side: ride.to, bow: ride.end.bow }; me.level = walk.level(me.x, me.y); me.moving = false; pet.level = me.level; pet.path = []; pet.moving = false; if (noPet()) { pet.x = me.x; pet.y = me.y; }
+          ride = null; trail.length = 0; trail.push([me.x, me.y, me.level]); game.touch(); savePos();
         }
-      }
+      } else { sea.step(dt, null); settleBoats(); }
 
       // pet: walk in the player's footprints, pause, sit. Every footprint is a
       // spot the player stood on (and the pet is narrower), so the pet gets
@@ -1734,7 +1780,7 @@ export default function WorldD() {
       const bnd = camBounds();
       const f = 1 - Math.exp(-dt * 13);
       // what is said sits at the foot of the screen: the picture moves up to make room for it
-      const wantRise = stage.on && stage.ui.line ? VH * 0.13 : 0; rise += (wantRise - rise) * Math.min(1, dt * 7);
+      const wantRise = stage.on && stage.ui.line ? VH * 0.13 : game.panel?.k === 'talk' && VH < 260 ? VH * 0.2 : 0; rise += (wantRise - rise) * Math.min(1, dt * 7);
       const eye = stage.on ? stage.eye : null, tx = (eye?.x ?? me.x) - VW / 2, ty = (eye?.y ?? me.y - 12) - VH / 2 + rise;
       cam.x += (tx - cam.x) * (ride || eye ? 1 : f);
       cam.y += (ty - cam.y) * (ride || eye ? 1 : f);
@@ -1772,8 +1818,8 @@ export default function WorldD() {
           }
         if (soil && soil.x0 < ox + VW && soil.x0 + soil.W > ox && soil.y0 < oy + VH && soil.y0 + soil.H > oy) ctx.drawImage(soilNow(), soil.x0, soil.y0);
         field?.flat(ctx, ox, oy, VW, VH);
-        drawAim();
-        const keep = preload(me.x, me.y, ride ? ride.bx - ride.ax : vx, ride ? ride.by - ride.ay : vy);
+        drawAim(); if (!devLook && !stage.on && !ride && !paused()) way.ground(ctx, clock, !!game.cfg.calm);
+        const keep = preload(me.x, me.y, ride ? ride.ahead[0] : vx, ride ? ride.ahead[1] : vy);
         release(keep);
         const tw = performance.now();
         painters!.step(dt > 0.022 ? 2.5 : coarse ? 5 : 6);
@@ -1794,7 +1840,9 @@ export default function WorldD() {
           if (!split) waveSlow = wms > 9;
         }
         ctx.drawImage(waveLayer, waveAt.x, waveAt.y);
-        drawDecks(ctx);
+        sea.under(ctx, clock); if (ride) drawWake(ctx, ride, clock);
+        pierDecks(ctx, allPiers(), ox, oy, VW, VH, winterAt);
+        spanDecks(ctx, ox, oy, VW, VH, winterAt);
         if (s9().weather === 'rain') {
           let once = true; // one chunk's hollows are looked for in a frame
           for (let cy = Math.floor(oy / CHUNK); cy <= Math.floor((oy + VH) / CHUNK); cy++) for (let cx = Math.floor(ox / CHUNK); cx <= Math.floor((ox + VW) / CHUNK); cx++) {
@@ -1807,7 +1855,7 @@ export default function WorldD() {
 
         // objects in view (with margin for tall sprites), y-sorted
         const items: Item[] = [], sun = (frameNo++, sunAt)(s9().min, s9().weather);
-        items.push(...railItems(ox, oy, VW, VH));
+        items.push(...railItems(ox, oy, VW, VH, winterAt, lightAt(s9().min, s9().weather, season).up));
         for (const p of pondPlants) if (p.x > ox - 20 && p.x < ox + VW + 20 && p.y > oy - 10 && p.y < oy + VH + 30) { if (p.k === 'lily') drawPlant(ctx, p, clock); else items.push({ y: p.y, draw: (g) => drawPlant(g, p, clock) }); }
         if (shadowLayer.width !== VW || shadowLayer.height !== VH) { shadowLayer.width = VW; shadowLayer.height = VH; }
         sh.setTransform(1, 0, 0, 1, 0, 0);
@@ -1923,8 +1971,10 @@ export default function WorldD() {
           const a = standArt(s.id);
           items.push({ y: s.id === 'bowls' ? s.y - 14 : s.y - 12, draw: (g) => { if (s.id === 'bowls') { g.drawImage(a.c, s.x - a.ox, s.y - 12 - a.oy); return; } g.fillStyle = 'rgba(20,34,20,.3)'; g.fillRect(s.x - 12, s.y - 13, 26, 3); g.drawImage(a.c, s.x - a.ox, s.y - 12 - a.oy); } });
         }
+        // the signs of the houses
+        for (const q of hung) if (q.art && q.x > ox - 30 && q.x < ox + VW + 30 && q.y > oy - 4 && q.y < oy + VH + 50) items.push({ y: q.z, draw: (g) => { if (q.post) { g.fillStyle = 'rgba(20,34,20,.28)'; g.fillRect(q.x - 5, q.y - 2, 12, 3); g.fillRect(q.x + 2, q.y - 1, 9, 2); } g.drawImage(q.art.c, q.x - q.art.ox, q.y - q.art.oy); } });
         if (field) items.push(...(field.items(field.out, clock, ox, oy, VW, VH, s9().weather === 'wind' ? 0.9 : 0, [[me.x, me.y], [pet.x, pet.y]]) as Item[]));
-        if (folk) for (const p of folk.all) if (p.room === null && !stage.cast.has(p.id) && p.x > ox - 20 && p.x < ox + VW + 20 && p.y > oy - 4 && p.y < oy + VH + 34) items.push({ y: p.y, draw: (g) => folk!.draw(g, p, clock) });
+        if (folk) for (const p of folk.all) if (p.room === null && !stage.cast.has(p.id) && p.x > ox - 20 && p.x < ox + VW + 20 && p.y > oy - 4 && p.y < oy + VH + 34) items.push({ y: p.y, draw: (g) => lifted(g, p, () => folk!.draw(g, p, clock)) });
         // animals in view: a soft shadow, then the animal (fliers cast
         // theirs on the ground beneath them)
         for (const b of herd)
@@ -1942,10 +1992,11 @@ export default function WorldD() {
                 ctx.fillStyle = 'rgba(214,236,246,0.7)'; ctx.fillRect(Math.round(b.x) - 4, Math.round(b.y) - 1, 8, 1);
                 return;
               }
-              if (!b.sheet) oval(b.x, b.y, b.kind === 'cow' ? 9 : b.kind === 'butterfly' ? 1 : 4, b.kind === 'cow' ? 2 : 1, b.kind === 'seagull' ? 0.12 : 0.24); drawBeast(ctx, b);
+              if (!b.sheet) oval(b.x, b.y, b.kind === 'cow' ? 9 : b.kind === 'butterfly' ? 1 : 4, b.kind === 'cow' ? 2 : 1, b.kind === 'seagull' ? 0.12 : 0.24); lifted(ctx, b, () => drawBeast(ctx, b));
             } });
         if (farmFg)
           for (const tf of farmFg.tufts) {
+            if (byBridge(tf.x, tf.y, 6)) continue;
             if (tf.x < ox - 8 || tf.x > ox + VW + 8 || tf.y < oy - 2 || tf.y > oy + VH + 12) continue;
             // a breath of wind passes over each tuft at its own time
             const w = game.cfg.calm ? 0 : Math.sin(clock * 1.3 + tf.s * 40 + tf.x * 0.013);
@@ -1960,14 +2011,23 @@ export default function WorldD() {
         // walkers
         if (openSteps(s9()).some((q) => q.id === 'c2river' || q.id === 'c2mill')) for (const q of JAM) if (q[1] > ox - 60 && q[1] < ox + VW + 60 && q[2] > oy - 40 && q[2] < oy + VH + 60) { const f = furn(q[0], q[3]); items.push({ y: q[2] + 4, draw: (g) => g.drawImage(f.c, q[1] - f.ox, q[2] - f.oy) }); }
         if (stage.on) items.push(...(stage.items() as Item[]));
-        if (!devStage?.hidePet && !devLook && !noPet() && !stage.hideMe) items.push({ y: pet.y, draw: () => { if (ride && ride.stage !== 'on') return; if (petKind === 'dog') oval(pet.x, pet.y, 6, 2, 0.28); drawPet(pet); } });
+        if (!devStage?.hidePet && !devLook && !noPet() && !stage.hideMe) items.push({ y: pet.y, draw: () => { if (ride && ride.stage !== 'on') return; lifted(ctx, pet, () => { if (petKind === 'dog') oval(pet.x, pet.y, 6, 2, 0.28); drawPet(pet); }); } });
         if (devStage) for (const a of devStage.cast(performance.now() / 1000)) items.push({ y: a.y, draw: () => ctx.drawImage(a.img, a.sx, a.sy, a.w, a.h, Math.round(a.x) - a.ox, Math.round(a.y) - a.oy, a.w, a.h) });
         const near = (x: number, y: number, q = 90) => x > ox - q && x < ox + VW + q && y > oy - 40 && y < oy + VH + q;
-        if (!devLook && !stage.hideMe && (!ride || ride.stage !== 'sail')) items.push({ y: ride ? sail.y + 30 : me.y, draw: () => { oval(me.x, me.y, 7, 2, 0.3); drawTool(ctx, true); drawPlayer(me); drawTool(ctx, false); drawPop(); } });
-        data.ferries.forEach((_, i) => { const b = boatAt(i); if (b && near(b.x, b.y)) items.push({ y: b.y, draw: () => drawAfloat(ctx, CRAFT[i], b.x, b.y, b.dir, clock, ride?.ferry === i ? ride.speed : 0, ride?.ferry === i && ride.stage === 'sail' ? () => { if (!noPet()) { oval(pet.x, pet.y, 6, 2, 0.24); drawPet(pet); } stage.deck(ctx); oval(me.x, me.y, 7, 2, 0.3); drawPlayer(me); } : undefined) }); });
+        if (!devLook && !stage.hideMe && !ride) items.push({ y: me.y, draw: () => lifted(ctx, me, () => { oval(me.x, me.y, 7, 2, 0.3); drawTool(ctx, true); drawPlayer(me); drawTool(ctx, false); drawPop(); }) });
+        BERTHS.forEach((_, i) => {
+          const v = ride?.line === i ? ride : null, [x, y, h] = v ? [v.x, v.y, v.h] as const : wayOf(i, lies[i]).pose; if (!near(x, y, 130)) return;
+          items.push({ y, draw: () => drawFerry(ctx, CRAFT[i], x, y, h, clock, v ? { speed: v.speed, roll: v.roll, plank: () => drawPlank(ctx, v.stage === 'land' || v.stage === 'ashore' ? v.B : v.A, v.plank), people: (bob) => {
+            const sit = (w: { x: number; y: number }, f: () => void) => { const on = v.stage !== 'on' && v.stage !== 'ashore' && v.stage !== 'down' || Math.hypot(w.x - v.x, w.y - v.y) < BOAT[v.k].L && (onHull(v, w)); ctx.save(); ctx.translate(0, on ? bob : 0); f(); ctx.restore(); };
+            const all: [number, () => void][] = [[me.y, () => sit(me, () => { oval(me.x, me.y, 7, 2, 0.3); drawPlayer(me); })]]; if (!noPet() && !devStage?.hidePet) all.push([pet.y, () => sit(pet, () => { oval(pet.x, pet.y, 6, 2, 0.24); drawPet(pet); })]);
+            if (!stage.on) { const q = v.deck(aboard(v.k).mate); if (v.k !== 'rowboat') all.push([q[1], () => sit({ x: q[0], y: q[1] }, () => { oval(q[0], q[1], 6, 2, 0.24); crew(ctx, q[0], q[1], v); })]); }
+            all.sort((a, b) => a[0] - b[0]); for (const q of all) q[1](); ctx.save(); ctx.translate(0, bob); stage.deck(ctx); ctx.restore();
+          } } : {}) });
+        });
+        for (const it of sea.items()) if (near(it.x, it.y)) items.push({ y: it.y, draw: () => it.draw(ctx) });
         for (const m of moored) if (near(m.x, m.y)) items.push({ y: m.y, draw: () => drawAfloat(ctx, m.k, m.x, m.y, m.dir, clock, 0) });
         for (const [x, y] of buoys) if (near(x, y)) items.push({ y, draw: () => drawBuoy(ctx, x, y, clock) });
-        for (const q of piers) for (const p of [q.a, q.b]) if (p && near(p.head[0], p.head[1], 180)) for (const [x, y, tall] of p.piles) items.push({ y: y + 1, draw: () => pile(ctx, x, y, clock, tall) });
+        for (const p of allPiers()) if (near(p.head[0], p.head[1], 180)) for (const [x, y, tall] of p.piles) items.push({ y: y + 1, draw: () => pile(ctx, x, y, clock, tall) });
         items.sort((a, b) => a.y - b.y);
         for (const it of items) {
           it.draw(ctx);
@@ -2004,6 +2064,7 @@ export default function WorldD() {
         drawWeather(ctx, s9().weather, season, clock, ox, oy, VW, VH);
       }
 
+      if (!devLook && !stage.on && !ride && !paused() && !fade) { ctx.setTransform(1, 0, 0, 1, -ox, -oy); way.over(ctx, clock, !!game.cfg.calm); }
       if (stage.on) { ctx.setTransform(1, 0, 0, 1, -ox, -oy); stage.over(ctx, ox, oy, VW, VH); }
       if (fade) {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -2023,6 +2084,7 @@ export default function WorldD() {
         el.style.opacity = name ? '1' : '0';
       }
 
+      drawBoards();
       // the two on Coconut Isle always have theirs on show
       {
         const off = paused() || stage.on || !!ride || !!fade, k = cv.clientWidth / VW, he = off ? null : folk?.all.find((p) => p.id === 'n22' && p.room === (room?.id ?? null)), dog = off || room ? null : herd.find((b) => b.tag);
@@ -2038,9 +2100,15 @@ export default function WorldD() {
       hudT += dt;
       if (hudT > 0.12) {
         hudT = 0;
+        if (!paused() && !fade && !stage.on && !ride) way.note();
+        { // the card in the corner never lies over the player
+          const c = box.current?.querySelector('.ii-corner')?.getBoundingClientRect(), r = cv.getBoundingClientRect();
+          if (c && c.height > 60) { const x = r.left + ((me.x - cam.x) / VW) * r.width, y = r.top + ((me.y - 12 - cam.y) / VH) * r.height, m = game.aside ? 70 : 26, over = x < c.right + m && y < r.top + 10 + c.height + m, low2 = x < c.right + 26 && y > r.bottom - 10 - c.height - 26, aside = over && !(low2 && !game.aside); if (aside !== game.aside) { game.aside = aside; game.touch(); } }
+        }
+        if (game.card && !room) { const b = data.buildings.find((q) => q.id === game.card); if (b && Math.hypot(b.x - me.x, b.y - me.y) > 420) { game.card = null; game.touch(); } } else if (game.card && room) { game.card = null; game.touch(); }
         if (!room && !ride && !fade && !stage.on && !paused() && spot(s9(), me.x, me.y)) game.touch();
         if (!room && !ride && !fade && !stage.on && !paused()) for (const p of POSTS) if (Math.abs(p.x - me.x) < 60 && Math.abs(p.y - me.y) < 50 && !s9().been['post_' + p.id] && (!p.need || s9().tale[p.need])) { s9().been['post_' + p.id] = s9().day; cue('bell'); game.say([`Coach stop unlocked: ${p.name[0]}. Rides are free.`, `找到驿站：${p.name[1]}，以后可以免费往返`], { icon: 'star' }); game.touch(); }
-        const o = paused() ? null : offer(), next = { where: (room ? (!(room instanceof MineLevel) && room.def.beds ? 'beds' : 'room') : me.x > FARM_AREA.x0 && me.x < FARM_AREA.x1 && me.y > FARM_AREA.y0 && me.y < FARM_AREA.y1 ? 'farm' : 'out') as Where, place: placeName(), prompt: ashore() ? t('Skip the ride', '直接靠岸') : o ? t(o.label[0], o.label[1]) : '', dbg: debugRef.current ? `${Math.round(me.x)},${Math.round(me.y)} L${me.level} · ${fps} fps · chunks ${chunks.size}/${CAP} · stalls ${stats.sync} (${stats.stallMs.toFixed(0)} ms) · frame ${frameMs.toFixed(1)} ms` : '' };
+        const o = paused() ? null : offer(), next = { where: (room ? (!(room instanceof MineLevel) && room.def.beds ? 'beds' : 'room') : me.x > FARM_AREA.x0 && me.x < FARM_AREA.x1 && me.y > FARM_AREA.y0 && me.y < FARM_AREA.y1 ? 'farm' : 'out') as Where, place: placeName(), prompt: ashore() ? t('Skip the ride', '直接靠岸') : o ? (!coarse2 && nearest()?.kind === 'door' && o.label[0].startsWith('Go in') && !room ? '' : t(o.label[0], o.label[1])) : '', dbg: debugRef.current ? `${Math.round(me.x)},${Math.round(me.y)} L${me.level} · ${fps} fps · chunks ${chunks.size}/${CAP} · stalls ${stats.sync} (${stats.stallMs.toFixed(0)} ms) · frame ${frameMs.toFixed(1)} ms` : '' };
         setHud((h) => (h.place === next.place && h.where === next.where && h.prompt === next.prompt && h.dbg === next.dbg ? h : next));
       }
       if (now - lastSave > 4000 && !fade && !stage.on && !(game.panel?.k === 'title')) { lastSave = now; savePos(); game.save(); }
@@ -2165,6 +2233,7 @@ export default function WorldD() {
       for (const z of ZONES) for (let y = z.y0 + 40; y < z.y1 - 40; y += 7) for (let x = z.x0 + 40; x < z.x1 - 40; x += 9) {
         const h = hash(x, y), X = x + Math.round(h * 5), Y = y + Math.round(hash(y, x) * 4), d = -shoreAt(X, Y); if (d < 1.5 || d > 6 || hash(X >> 6, Y >> 6) < 0.42 || h > 0.42 || grid.flag[(Y >> 2) * grid.W + (X >> 2)] & 24) continue;
         if (data.roads.some((r) => r.box![0] < X + 20 && r.box![2] > X - 20 && r.box![1] < Y + 20 && r.box![3] > Y - 20 && r.pts.some((p, i) => { if (!i) return false; const [ax, ay] = r.pts[i - 1], dx = p[0] - ax, dy = p[1] - ay, t = Math.max(0, Math.min(1, ((X - ax) * dx + (Y - ay) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(X - ax - dx * t, Y - ay - dy * t) < 15; }))) continue;
+        if (byBridge(X, Y, 20, 14)) continue;
         put({ x: X, y: Y, kind: 'tree', t: [X, Y, '*reed', Math.floor(h * 60)], top: 40, w: 50 });
       }
      const site: Site = {
@@ -2182,33 +2251,23 @@ export default function WorldD() {
       painters!.begin(site);
       const farmDone = painters!.farm();
       const plants = waterPlants(2650, 2730, 2850, 2890, [[2732, 2758, 30], [2826, 2820, 26]]);
-      pondPlants = plants;
+      pondPlants = plants.filter((p) => !byBridge(p.x, p.y, 12, 12));
      walk = new Walk(grid, solids);
       falls = findFalls();
       {
-        const laid: Pier[] = [], set = (p: Pier) => { laid.push(p); layPier(grid, p); return p; };
-        if (moorings) { piers.push(...structuredClone(moorings.piers)); moored.push(...moorings.moored); buoys.push(...moorings.buoys); for (const q of piers) for (const p of [q.a, q.b]) if (p) { p.piles = []; set(p); } } else {
-        const ok = (x: number, y: number) => walk.feet(x, y, walk.level(x, y), 8) >= 0 && !(grid.flag[(y >> 2) * grid.W + (x >> 2)] & 16) && !data.props.some((q) => Math.abs(q.x - x) < (q.k === 'seastack' ? 60 : 34) && q.y - y > -14 && q.y - y < (q.k === 'seastack' ? 100 : 44)) && !data.buildings.some((b) => Math.abs(b.x - x) < b.w / 2 + 12 && y > b.y - b.d && y < b.y + b.d / 2 + 20);
-        // a landing must lead somewhere: how much ground can be walked from it
-        const known = new Map<number, number>(), roam = (x0: number, y0: number) => {
-          const key = (x: number, y: number) => (y >> 3) * 4096 + (x >> 3), seen = new Set([key(x0, y0)]), Q: [number, number, number][] = [[x0, y0, walk.level(x0, y0)]];
-          for (let q = 0; q < Q.length && Q.length < 200; q++) { const [x, y, l] = Q[q]; for (const [a, b] of [[8, 0], [-8, 0], [0, 8], [0, -8]]) { const k = key(x + a, y + b); if (seen.has(k)) continue; const m = walk.feet(x + a / 2, y + b / 2, l, 4), n = m < 0 ? -1 : walk.feet(x + a, y + b, m, 4); if (n < 0) continue; seen.add(k); if (known.has(k)) return known.get(k)!; Q.push([x + a, y + b, n]); } }
-          const v = Math.min(1, Q.length / 150); for (const k of seen) known.set(k, v); return v;
-        };
-        for (const f of data.ferries) { const lay = (e: number[]) => { const p = findPier(grid, e[0], e[1], ok, laid, roam); if (p) { laid.push(p); layPier(grid, p); } return p; }; piers.push({ a: lay(f.a), b: f.quayB ? set(quayPier(f.quayB)) : lay(f.b) }); }
-        // a small boat lies closer in
-        piers.forEach((q, i) => { const d = 62 - BOAT[CRAFT[i]].L; if (d > 0) for (const p of [q.a, q.b]) if (p) p.berth[0] += Math.sign(p.head[0] - p.berth[0]) * d; });
-        for (const j of JETTIES14) piers.push({ a: set(quayPier(j)), b: null });
-        // the ferries' lanes: nothing is moored where a ferry goes through
-        const lanes = piers.map((q) => (q.a && q.b ? seaRoute(grid, q.a.berth, q.b.berth) : []));
-        const inLane = (x: number, y: number, w: number) => lanes.some((L) => L.some((q, n) => { if (!n) return false; const [ax, ay] = L[n - 1], c = Math.ceil(Math.hypot(q[0] - ax, q[1] - ay) / 12) || 1; for (let i = 0; i <= c; i++) if (Math.abs(ax + ((q[0] - ax) * i) / c - x) < 62 + w && Math.abs(ay + ((q[1] - ay) * i) / c - y) < 50) return true; return false; }));
-        // small craft by the piers and the fishing village, floats on the fishing ground
-        const free = (x: number, y: number, w: number) => { for (let i = -w; i <= w; i += 8) for (let j = -10; j <= 24; j += 8) if (!isSea(grid, x + i, y + j)) return false; return laid.every((p) => Math.abs(p.berth[0] - x) > 66 + w || Math.abs(p.berth[1] - y) > 44) && moored.every((m) => Math.abs(m.x - x) > w + 44 || Math.abs(m.y - y) > 36); };
-        const tie = (k: BoatKind, x: number, y: number, dir: number) => { const w = BOAT[k].L + 6; for (let r = 0; r < 200; r += 12) for (let a = 0; a < 12; a++) { const X = Math.round(x + Math.cos(a * 0.524) * r), Y = Math.round(y + Math.sin(a * 0.524) * r); if (free(X, Y, w) && (r > 170 || !inLane(X, Y, w))) { moored.push({ k, x: X, y: Y, dir }); return; } } };
-        for (const p of laid) if (!piers.some((q, i) => CRAFT[i] === 'rowboat' && (q.a === p || q.b === p))) tie('rowboat', p.x + (p.dir === 's' ? (p.berth[0] > p.x ? -46 : 46) : 0), p.y + (p.dir === 's' ? p.len * 0.55 : 40), p.x % 32 ? 1 : -1);
-        for (const [x, y, d, k] of [[3440, 3900, 1], [3830, 3930, -1, 'trawler'], [4390, 3990, 1, 'sail'], [4560, 4010, -1], [4180, 4120, 1, 'trawler'], ...BOATS14] as typeof BOATS14) tie(k ?? 'fishing', x, y, d);
-        for (const [x, y] of [[3560, 4080], [3700, 4110], [4300, 4140], [4640, 4180], [2300, 4420], [5700, 1960], [460, 1130], [3300, 4150]]) if (isSea(grid, x, y) && !inLane(x, y, 6)) buoys.push([x, y]);
+        const set = (p: Pier) => { p.piles = []; layPier(grid, p); return p; };
+        for (const p of PIERS17) set(p);
+        BERTHS.forEach((q) => piers.push({ a: q.a.pier, b: q.b.pier })); for (const j of JETTIES14) piers.push({ a: set(quayPier(j)), b: null });
+        if (moorings) { moored.push(...moorings.moored); buoys.push(...moorings.buoys); } else {
+        // nothing is moored where a ferry lies or passes
+        const lanes: SeaPose[] = [], lain = LAIN(); for (const c of Object.values(allCourses())) lanes.push(...poses(c.p)); for (const q of BERTHS) for (const e of [q.a, q.b]) for (const w of e.ways) lanes.push(...w.out, w.in);
+        const inLane = (k: BoatKind, x: number, y: number) => lain.some((o) => knock(k, [x, y, 0], o.k, o.pose, 22)) || lanes.some((q) => Math.abs(q[0] - x) < 130 && Math.abs(q[1] - y) < 90 && knock(k, [x, y, 0], 'ferry', q, 12));
+        const free = (x: number, y: number, w: number) => { for (let i = -w; i <= w; i += 8) for (let j = -10; j <= 24; j += 8) if (!isSea(grid, x + i, y + j)) return false; return moored.every((m) => Math.abs(m.x - x) > w + 50 || Math.abs(m.y - y) > 40); };
+        const tie = (k: BoatKind, x: number, y: number, dir: number, far = 200) => { const w = BOAT[k].L + 6; for (let r = 0; r < far; r += 10) for (let a = 0; a < 12; a++) { const X = Math.round(x + Math.cos(a * 0.524) * r), Y = Math.round(y + Math.sin(a * 0.524) * r); if (free(X, Y, w) && !inLane(k, X, Y)) { moored.push({ k, x: X, y: Y, dir }); return; } } };
+        for (const [x, y, d, k, far] of [[3390, 3862, 1], [3300, 3880, -1, 'sail'], [3790, 4010, -1, 'rowboat'], [3770, 4058, 1, 'rowboat'], [4240, 4010, 1, 'sail'], [4580, 4006, -1], [4170, 4070, 1, 'trawler'], [4540, 4002, 1, 'rowboat'], [1440, 4640, -1, 'rowboat'], [2010, 4420, 1, 'rowboat'], [5060, 4420, 1, 'rowboat'], [5440, 2310, 1, 'rowboat'], [5900, 1560, 1, 'rowboat'], ...BOATS14] as [number, number, number, BoatKind?, number?][]) tie(k ?? 'fishing', x, y, d, far);
+        for (const [x, y] of [[3560, 4080], [3830, 4130], [4300, 4140], [4640, 4180], [2300, 4420], [5700, 1960], [460, 1130], [3300, 4150]]) if (isSea(grid, x, y) && !lanes.some((q) => Math.hypot(q[0] - x, q[1] - y) < 80)) buoys.push([x, y]);
         }
+        settleBoats(true);
       }
       painters!.start(grid);
       // the ground where the player is, first of all
@@ -2224,6 +2283,7 @@ export default function WorldD() {
         for (const q of data.props) if (q.k === 'plot') for (let x = q.x; x <= q.x + q.w!; x += 16) for (let y = q.y; y <= q.y + q.h!; y += 16) block(x, y, 14);
         for (const [k, x, y] of FARM_PROPS) if (k === 'gazebo') block(x, y, 30);
         for (const q of piers) for (const p of [q.a, q.b]) if (p) block(p.x, p.y, 26);
+        for (const b of SPANS) for (let t = b.a - 16; t <= b.b + 16; t += 10) for (const q of [-b.w / 2 - 4, 0, b.w / 2 + 8]) { const [x, y] = b.axis === 'x' ? [t, b.c + q] : [b.c + q, t]; block(x, y, 10); }
         for (const f of falls) block(f.x, f.y, 60);
         const g2 = grid, free = (x: number, y: number) => { if (zoneAt(x, y, -20)) return false; if (x > FARM_AREA.x0 - 20 && x < FARM_AREA.x1 + 20 && y > FARM_AREA.y0 - 20 && y < FARM_AREA.y1 + 20) return false; if (near[(y >> 4) * 400 + (x >> 4)]) return false; for (const [dx, dy] of [[0, 0], [-16, 0], [16, 0], [0, -12], [0, 8]]) { const i = ((y + dy) >> 2) * g2.W + ((x + dx) >> 2); if (g2.flag[i] & (8 | 16 | 32 | 64) || isFaceM(g2.mat[i])) return false; } return true; };
         for (const q of strew((x, y) => { const m = g2.mat[(y >> 2) * g2.W + (x >> 2)]; return m === M.grass && woods.at(x, y) > 0.42 ? M.forest : m; }, free)) {
@@ -2283,7 +2343,7 @@ export default function WorldD() {
       }
       // what can be done with E out of doors: the piers, the doors, the
       // study courtyard's desk, the farm's boxes
-      data.ferries.forEach((f, i) => { for (const e of ['a', 'b'] as const) { const p = piers[i][e]; if (p) slots.push({ id: 'ferry' + i + e, x: p.head[0], y: p.head[1], kind: 'ferry', ferry: i, r: 26, label: (([en, zh]) => [(CRAFT[i] === 'rowboat' ? 'Row to ' : 'Ferry to ') + en + ' (free)', (CRAFT[i] === 'rowboat' ? '划小船去' : '坐船去') + zh + '（免费）'] as [string, string])(PIERS[i][e === 'a' ? 1 : 0]) }); } });
+      BERTHS.forEach((q, i) => { for (const e of ['a', 'b'] as const) { const [en, zh] = PIERS[i][e === 'a' ? 1 : 0], row = CRAFT[i] === 'rowboat'; slots.push({ id: 'ferry' + i + e, x: q[e].step[0], y: q[e].step[1], kind: 'ferry', ferry: i, r: 26, label: [(row ? 'Boat to ' : 'Ferry to ') + en, (row ? '划小船去' : '坐船去') + zh] }); } });
       for (const b of data.buildings) {
         const id = doorOf(b.id), d = doorAt(b.id);
         if (!id || !d) continue;
@@ -2297,6 +2357,7 @@ export default function WorldD() {
       { const b = data.buildings.find((q) => q.id === 'B21'), q = b && nearWalk(b.x, b.y + 10, 30); if (q) slots.push({ id: 'icebooth', x: q.x, y: q.y, kind: 'thing', r: 22, label: ['Ice cream', '冰淇淋'] }); }
       slots.push({ id: 'bin', x: 2890, y: 2632, kind: 'thing', r: 22, label: ['Shipping box', '出售箱'] }, { id: 'compost', x: 2994, y: 2676, kind: 'thing', r: 22, label: ['Compost', '堆肥箱'] }, { id: 'bowls', x: 2738, y: 2582, kind: 'thing', r: 20, label: ['Fill the food bowls', '给宠物添粮添水'] }, { id: 'mailbox', x: 2782, y: 2592, kind: 'thing', r: 18, label: ['Mail and tasks', '信箱：看任务'] });
       for (const s of slots) if (s.id === 'bin' || s.id === 'compost') solids.add({ x0: s.x - 12, y0: s.y - 20, x1: s.x + 13, y1: s.y - 11 });
+      hung = hang((id) => doorAt(id), (id) => faceY.get(id) ?? 0, (x, y, q) => nearWalk(x, y, q));
       // where the player was
       const saved = loadPos();
       {
@@ -2345,7 +2406,7 @@ export default function WorldD() {
       debug: (on: boolean) => setDebug(on),
       resetProf: () => { prof.wave = prof.work = prof.frame = prof.slow = 0; for (const k of Object.keys(stepMax) as (keyof typeof stepMax)[]) stepMax[k] = 0; },
       keys: (k: string[], on: boolean) => k.forEach((x) => (on ? keys.add(x) : keys.delete(x))),
-      act,
+      act, spots: () => (stage.on ? stage.roam?.spots.map((q) => ({ id: q.id, x: q.x, y: q.y, r: q.r })) ?? null : null), state: () => ({ room: room ? (room instanceof MineLevel ? 'mine' : room.id) : null }), way: () => ({ path: way.path, goal: way.target }),
       facts: () => allFacts({ piers, moored, buoys }),
       tile: (k: number) => { const c = chunks.get(k); if (!c) return null; const n = document.createElement('canvas'); n.width = n.height = CHUNK; n.getContext('2d')!.drawImage(c, 0, 0); return n.toDataURL(); },
       roomFeet: (x: number, y: number) => !!room && room.feet(x, y, 4),
@@ -2362,7 +2423,7 @@ export default function WorldD() {
       },
       route: (x0: number, y0: number, x1: number, y1: number) => findPath(x0, y0, walk.level(x0, y0), x1, y1, 1500000, 320, 4, 4),
       level: (x: number, y: number) => walk.level(x, y),
-      foot: (x: number, y: number, l: number) => walk.feet(x, y, l), flag: (x: number, y: number) => grid!.flag[walk.idx(x, y)],
+      grid: () => grid, voyage: () => (ride ? { stage: ride.stage, x: ride.x, y: ride.y, h: ride.h, v: ride.speed, gone: ride.gone, k: ride.k, line: ride.line } : null), lies: () => lies.map((q) => ({ ...q })), foot: (x: number, y: number, l: number) => walk.feet(x, y, l), flag: (x: number, y: number) => grid!.flag[walk.idx(x, y)],
       save: savePos,
       overview: (scale = 8) => {
         const out = document.createElement('canvas');
@@ -2397,7 +2458,7 @@ export default function WorldD() {
   return (
     <div ref={box} style={{ position: 'fixed', inset: 0, zIndex: 2000, background: '#0c0807', overflow: 'hidden', touchAction: 'none', userSelect: 'none' }}>
       <canvas ref={ref} style={{ imageRendering: 'pixelated', display: 'block' }} />
-      <div ref={plate} className="ii ii-plate" aria-hidden /><div ref={tagA} className="ii ii-plate" aria-hidden /><div ref={tagB} className="ii ii-plate" aria-hidden />
+      <div ref={plate} className="ii ii-plate" aria-hidden /><div ref={tagA} className="ii ii-plate" aria-hidden /><div ref={tagB} className="ii ii-plate" aria-hidden /><div ref={boards} aria-hidden />
       {debug && <div style={{ position: 'absolute', left: 8, bottom: 8, font: '11px ui-monospace, monospace', color: '#fff', background: 'rgba(10,20,30,.72)', padding: '4px 8px', pointerEvents: 'none', zIndex: 9 }}>{hud.dbg}</div>}
       <Ui g={game} ready={ready} prompt={hud.prompt} place={hud.place} where={hud.where} touch={{ use: (on) => api.current?.use(on), act: () => api.current?.act() }} />
     </div>
