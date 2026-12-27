@@ -2,7 +2,7 @@
 // level grid when the map loads (planks, walkable at the shore's level), the
 // ferry lies at its head, and a crossing follows open water round the islands.
 import { F, M, isFace, type Grid } from '../world.ts';
-export type Pier = { x: number; y: number; dir: 's' | 'e' | 'w'; len: number; level: number; land: [number, number]; head: [number, number]; berth: [number, number]; piles: [number, number, boolean][] };
+export type Pier = { x: number; y: number; dir: 's' | 'e' | 'w'; len: number; level: number; land: [number, number]; head: [number, number]; berth: [number, number]; piles: [number, number, boolean][]; /** no wider at its end: boats lie along it */ slim?: boolean };
 const at = (g: Grid, x: number, y: number) => (Math.max(0, Math.min(g.H - 1, y >> 2)) * g.W + Math.max(0, Math.min(g.W - 1, x >> 2)));
 export const isSea = (g: Grid, x: number, y: number) => g.mat[at(g, x, y)] <= M.reef && !(g.flag[at(g, x, y)] & F.bridge);
 
@@ -43,8 +43,8 @@ export function layPier(g: Grid, p: Pier) {
   const dx = p.dir === 'e' ? 1 : p.dir === 'w' ? -1 : 0, dy = p.dir === 's' ? 1 : 0;
   for (let k = 0; k <= p.len; k += 2) for (let s = -HW; s < HW; s += 2) put(p.x + dx * k + (dy ? s : 0), p.y + dy * k + (dx ? s : 0));
   // a wider head to stand about on and fish from
-  for (let k = p.len - 20; k <= p.len; k += 2) for (let s = -HW * 2; s < HW * 2; s += 2) put(p.x + dx * k + (dy ? s : 0), p.y + dy * k + (dx ? s : 0));
-  for (let k = 26; k <= p.len; k += 22) for (const s of [-1, 1]) { const w = k > p.len - 22 ? HW * 2 : HW; p.piles.push(dy ? [p.x + s * w, p.y + k, k > p.len - 22] : [p.x + dx * k, p.y + (s > 0 ? w : -w + 4), s > 0 || k > p.len - 22]); }
+  if (!p.slim) for (let k = p.len - 20; k <= p.len; k += 2) for (let s = -HW * 2; s < HW * 2; s += 2) put(p.x + dx * k + (dy ? s : 0), p.y + dy * k + (dx ? s : 0));
+  for (let k = 26; k <= p.len; k += 22) for (const s of [-1, 1]) { const w = k > p.len - 22 && !p.slim ? HW * 2 : HW; p.piles.push(dy ? [p.x + s * w, p.y + k, k > p.len - 22] : [p.x + dx * k, p.y + (s > 0 ? w : -w + 4), s > 0 || k > p.len - 22]); }
 }
 
 /** A pier built where a plan puts it, off a stone quay (land14.ts). */

@@ -7,6 +7,7 @@ import * as S from './sim.ts';
 import { furn } from './furn.ts';
 import { cannot, FLOORS, homeRoom, keep, packed, PAPERS, PIECES, standing, store, unpack } from './home.ts';
 import { cue } from '../../islandAudio';
+import { mark } from './guide.ts';
 type T = (en: string, zh: string) => string;
 const pics = new Map<string, string>();
 const pic = (k: string, v: number) => { const q = k + v; let u = pics.get(q); if (!u) pics.set(q, (u = furn(k, v).c.toDataURL())); return u; };
@@ -30,7 +31,7 @@ export default function Decor({ g, t }: { g: Game; t: T }) {
   });
   const world = (e: React.PointerEvent) => { const r = cv.current!.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * W + OX - back.ox, ((e.clientY - r.top) / r.height) * H + OY - back.oy]; };
   useEffect(() => { const b = box.current!; b.scrollTo((b.scrollWidth - b.clientWidth) / 2, 0); }, [z, size.w]);
-  const save = (l: S.Stood[]) => { keep(g.s, l); g.save(); };
+  const save = (l: S.Stood[]) => { mark(g.s, 'decor'); keep(g.s, l); g.save(); };
   const hit = (x: number, y: number) => { let best = -1; put.forEach((p, i) => { const f = furn(p.k, p.v), a = p.x - f.ox, b = p.y - f.oy; if (x < a || y < b || x > a + f.c.width || y > b + f.c.height) return; if (best < 0) best = i; else { const o = furn(put[best].k, put[best].v); if (!!o.flat === !!f.flat ? p.y > put[best].y : o.flat) best = i; } }); return best; };
   const move = (i: number, x: number, y: number) => setPut((l) => l.map((p, j) => (j === i ? { ...p, x: Math.round(x / 2) * 2, y: Math.round(y / 2) * 2 } : p)));
   const settle = () => { // let go: it stays, or slides back to where it came from

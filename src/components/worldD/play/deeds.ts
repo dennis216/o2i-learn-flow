@@ -22,8 +22,8 @@ export const doorOf = (b: string) => (b === 'F16' ? 'mine1' : ROOMS[b] ? b : nul
 const SEEDS = (s: State) => (Object.keys(CROP_RULES) as Crop[]).map((c) => 'seed_' + c).sort((a, b) => +S.inSeason(b, s.day) - +S.inSeason(a, s.day));
 type Shop = { name: T2; who: string; stock: (s: State) => string[]; kind?: 'smith' | 'star' };
 const SHOPS: Record<string, Shop> = {
-  shop: { name: ['General store', '杂货店'], who: 'bao', stock: (s) => [...SEEDS(s), 'sapling_apple', 'sapling_orange', 'sapling_peach', 'sapling_pear', 'sapling_cherry', 'fert', 'hay', 'wood', 'stone'] },
-  smith: { name: ['Blacksmith', '铁匠铺'], who: 'gard', stock: () => ['copperbar', 'ironbar', 'copper', 'iron', 'coal', 'stone'], kind: 'smith' },
+  shop: { name: ['General store', '杂货店'], who: 'bao', stock: (s) => ['hoe', 'can', 'scythe', 'axe', 'pick', 'basket', ...SEEDS(s), 'sapling_apple', 'sapling_orange', 'sapling_peach', 'sapling_pear', 'sapling_cherry', 'fert', 'hay', 'wood', 'stone'] },
+  smith: { name: ['Blacksmith', '铁匠铺'], who: 'gard', stock: () => ['copperbar', 'ironbar', 'copper', 'iron', 'coal', 'stone', 'hoe', 'pick', 'axe', 'scythe'], kind: 'smith' },
   bakery: { name: ['Bakery', '面包店'], who: 'pip', stock: () => ['bread'] },
   eatery: { name: ['Restaurant', '海鲜餐厅'], who: 'rosa', stock: () => ['soup', 'salad', 'bread'] },
   tackle: { name: ['Tackle shop', '渔具店'], who: 'nan', stock: () => ['rod'] },
@@ -78,7 +78,7 @@ export function roomAct(spot: Spot, room: Room | MineLevel, c: Ctx) {
     case 'eatery': at('rosa', 'eatery'); return;
     case 'tackle': at('nan', 'tackle'); return;
     case 'inn': g.open({ k: 'choice', title: ['Sit an hour by the fire?', '在炉火边坐一小时？'], body: ['Tea is on the house. One hour will pass.', '茶不收钱，时间会过去一小时。'], options: [{ label: ['Sit down', '坐一会儿'], run: () => { s.min += 60; g.open(null); cue('rest'); g.say(['The rain sounds nice from in here', '在屋里听外头的声音真舒服'], { icon: 'heart' }); g.touch(); } }, { label: ['Not now', '先不了'], run: () => g.open(null) }] }); return;
-    case 'ferrydesk': g.open({ k: 'talk', i: 0, talk: { who: 'hale', lines: [['Ferries leave from the piers: Turtle Isle and Star Sand from the harbor, Coconut Isle from the fishing village.', '船从码头开：港口去龟岛和星沙洲，渔村去椰林岛。'], ['Bay Isle from the lighthouse pier, Mist Isle from Misty Cape. All free, and no schedule: the boat leaves when you board.', '湾心岛从灯塔码头走，雾岛从雾岬走。不收钱，也没有时刻表，你一上船就开。']] } }); return;
+    case 'ferrydesk': g.open({ k: 'talk', i: 0, talk: { who: 'hale', lines: [['From the Academy Town pier you can sail to Turtle Isle, Star Sand and Harbor Town. Coconut Isle is a hop from the fishing village or the rainforest shore.', '学院小镇码头有船去龟岛、星沙洲和海港小镇。椰林岛从渔村或雨林海岸过去都很近。'], ['Bay Isle from the lighthouse pier, Mist Isle from Misty Cape. All free, and no schedule: the boat leaves when you board.', '湾心岛从灯塔码头走，雾岛从雾岬走。不收钱，也没有时刻表，你一上船就开。']] } }); return;
     case 'crates': g.open({ k: 'quiz', ask: { where: ['Counting the cargo', '清点货箱'], unit: 1, need: 1, done: (n) => { if (n && !s.log.includes('crate' + s.day)) { s.log.push('crate' + s.day); S.give(s.bag, 'wood', 5); g.say(NAME5, { icon: 'wood', n: 5 }); } } } }); return;
     default: if (!roomAct2(id, room.id, c)) g.say(['Nothing to do here', '这里没什么可做的']);
   }

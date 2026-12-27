@@ -27,7 +27,7 @@ export type World = {
   path: (x0: number, y0: number, x1: number, y1: number) => [number, number][]; level: (x: number, y: number) => number;
   /** the player, wherever they are being drawn */ drawMe: (g: CanvasRenderingContext2D) => void;
   hour: (h: number, weather?: string) => void; doorOf: (b: string) => { x: number; y: number };
-  sail: (from: [number, number], dur: number) => void; sailing: () => boolean; boat: () => { x: number; y: number } | null;
+  sail: (from: [number, number], dur: number) => void; sailing: () => boolean; boat: () => { x: number; y: number; at: (u: number, v: number) => [number, number] } | null;
   pet: () => { x: number; y: number; face: Face; dir: 1 | -1; dist: number }; petAt: (x: number, y: number) => void; pier: () => { near: (x: number, y: number) => [number, number] };
   /** those asked to the square go there */ rally: () => void;
   spark: (x: number, y: number, n: number, cols: string[], v?: number) => void;
@@ -36,7 +36,7 @@ type Task = { f: (dt: number) => boolean; ok: () => void; no: (e: unknown) => vo
 export type Prop = { y: number; draw: (g: CanvasRenderingContext2D, t: number) => void };
 export class Stage {
   on = false; id = ''; ui = blank(); cast = new Map<string, Actor>(); props = new Map<string, Prop>();
-  /** what the camera looks at: a point, somebody, or nobody (the player) */ eye: { x: number; y: number } | null = null; private follow: string | null = null;
+  /** what the camera looks at: a point, somebody, or nobody (the player) */ private eyeAt: { x: number; y: number } | null = null; get eye() { return this.eyeAt; } /** letting go also ends whatever glide was still under way */ set eye(v) { this.eyeAt = v; if (!v) { this.pan = null; this.follow = null; } } private follow: string | null = null;
   /** a full-screen picture painted afresh each frame, in the world's own pixels */ plate: null | ((g: CanvasRenderingContext2D, w: number, h: number, t: number) => void) = null; plateIn = 0;
   /** a wash over all of it: memory */ wash: null | 'memory' = null;
   /** the mainland, when that is where we are */ set: SetScene | null = null; roam: null | { spots: RoamSpot[]; pick: (id: string) => void } = null;
@@ -66,7 +66,7 @@ export class Stage {
     if (this.meEmo && (this.meEmo.t -= dt) <= 0) this.meEmo = null; if (this.petEmo && (this.petEmo.t -= dt) <= 0) this.petEmo = null;
     for (const a of this.cast.values()) { if (a.emo && (a.emo.t -= dt) <= 0) a.emo = null; if (a.hop > 0) a.hop = Math.max(0, a.hop - dt); }
     this.plateIn = Math.max(0, Math.min(1, this.plateIn + (this.plate ? dt : -dt) * 1.4));
-    { const b = this.w.boat(); if (b) for (const a of this.cast.values()) if (a.aboard) { a.x = b.x + a.aboard[0]; a.y = b.y + a.aboard[1]; } }
+    { const b = this.w.boat(); if (b) for (const a of this.cast.values()) if (a.aboard) { [a.x, a.y] = b.at(a.aboard[0], a.aboard[1]); } }
     if (this.pan) { const p = this.pan; p.t = Math.min(p.d, p.t + dt); const k = p.t / p.d, e = k * k * (3 - 2 * k); this.eye = { x: p.a[0] + (p.b[0] - p.a[0]) * e, y: p.a[1] + (p.b[1] - p.a[1]) * e }; if (p.t >= p.d) this.pan = null; }
     else if (this.follow) { const a = this.at(this.follow); this.eye = { x: a.x, y: a.y - 12 }; }
     for (const t of [...this.tasks]) { if (t.f(dt)) { this.tasks = this.tasks.filter((q) => q !== t); t.ok(); } }

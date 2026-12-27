@@ -48,7 +48,7 @@ export const CHAPTERS: Chapter[] = [
       ] },
     ],
     [
-      { id: 'c1crop', at: 'F01', goal: ['Bring in the ripe carrots by the house', '收下屋前熟了的胡萝卜'], auto: (s) => !!s.quests.harvest?.done },
+      { id: 'c1crop', at: 'F01', goal: ['Grow and harvest a first crop by the house', '在屋前种下并收获第一茬作物'], auto: (s) => !!s.quests.harvest?.done },
       { id: 'c1learn', at: [2948, 2548], goal: ['Solve two problems at the table in the study courtyard', '在学习庭院答对两道题'], auto: (s) => !!s.quests.learn?.done || s.learn.right >= 2 },
     ],
     [

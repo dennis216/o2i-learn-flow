@@ -29,7 +29,7 @@ const pointsOf = (a: string, b: string): Pt[] => {
 };
 /** One stretch of a walk: in a room, or (null) out of doors. */
 type Stretch = { room: string | null; pts: Pt[] };
-export type Folk = { id: string; /** in a room not looked into yet */ far?: boolean; room: string | null; x: number; y: number; lv: number; hx: number; hy: number; face: Face; dir: 1 | -1; step: number; dist: number; t: number; tx: number; ty: number; at: string | null; seat: boolean; alpha: number; on?: Seat | null; want?: string; busy?: number; stay: number; wait: number; trip: Stretch[] | null; leg: number };
+export type Folk = { id: string; /** led by the guide, not by the clock */ lead?: boolean; /** in a room not looked into yet */ far?: boolean; room: string | null; x: number; y: number; lv: number; hx: number; hy: number; face: Face; dir: 1 | -1; step: number; dist: number; t: number; tx: number; ty: number; at: string | null; seat: boolean; alpha: number; on?: Seat | null; want?: string; busy?: number; stay: number; wait: number; trip: Stretch[] | null; leg: number };
 const rnd = Math.random, PACE = 34;
 /** A walk across a room's floor, 4 px at a time (breadth first). */
 function across(r: Room, x0: number, y0: number, x1: number, y1: number): Pt[] {
@@ -48,7 +48,7 @@ function across(r: Room, x0: number, y0: number, x1: number, y1: number): Pt[] {
 export class People {
   all: Folk[];
   private day = -1; private inside: string | null = null;
-  constructor(private ground: (at: string) => { x: number; y: number; level: number } | null) {
+  constructor(readonly ground: (at: string) => { x: number; y: number; level: number } | null) {
     this.all = Object.keys(LIFE).map((id) => ({ id, room: 'home', x: 0, y: 0, lv: 0, hx: 0, hy: 0, face: 'down', dir: 1, step: -1, dist: 0, t: 1 + rnd() * 4, tx: 0, ty: 0, at: null, seat: false, alpha: 1, stay: 0, wait: 0, trip: null, leg: 0 }));
   }
   /** Where in a room this person belongs: their own post, or a visitor's place. */
@@ -134,6 +134,7 @@ export class People {
     const fresh = now.day !== this.day; this.day = now.day; this.inside = room;
     if (room) for (const p of this.all) if (p.far && p.room === room && !p.trip) this.settle(p, p.at!, offset);
     for (const p of this.all) {
+      if (p.lead) continue;
       const list = dayOf(p.id, now.day, now.rain), s = list[stopAt(list, now.min)], at = bout?.(p.id, now.min) ?? s[1];
       if (fresh || p.at === null) {
         // a new morning, or a game just loaded: still under way if the walk is long enough

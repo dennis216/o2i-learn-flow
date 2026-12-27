@@ -9,16 +9,16 @@ export type CropRule = { days: [number, number, number, number, number]; regrow?
 /** days: nights from seed to sprout, to seedling, to growing, to flower,
  * to ripe. All of them only pass on watered nights. */
 export const CROP_RULES: Record<Crop, CropRule> = {
-  carrot: { days: [1, 1, 1, 0, 1], yield: [1, 2], seasons: [0, 2], sell: 28, seed: 12, zh: '胡萝卜', en: 'Carrot' },
-  potato: { days: [1, 1, 1, 1, 1], yield: [2, 3], seasons: [0, 2], sell: 24, seed: 20, zh: '土豆', en: 'Potato' },
+  carrot: { days: [1, 1, 1, 0, 1], yield: [1, 2], seasons: [0, 2], sell: 28, seed: 8, zh: '胡萝卜', en: 'Carrot' },
+  potato: { days: [1, 1, 1, 1, 1], yield: [2, 3], seasons: [0, 2], sell: 24, seed: 14, zh: '土豆', en: 'Potato' },
   strawberry: { days: [1, 1, 2, 1, 1], regrow: 3, yield: [1, 3], seasons: [0, 1], sell: 36, seed: 45, zh: '草莓', en: 'Strawberry' },
   cabbage: { days: [1, 1, 2, 1, 1], yield: [1, 1], seasons: [0, 2, 3], sell: 74, seed: 30, zh: '卷心菜', en: 'Cabbage' },
-  tulip: { days: [1, 1, 1, 0, 1], yield: [1, 1], seasons: [0], sell: 30, seed: 14, zh: '郁金香', en: 'Tulip' },
+  tulip: { days: [1, 1, 1, 0, 1], yield: [1, 1], seasons: [0], sell: 30, seed: 10, zh: '郁金香', en: 'Tulip' },
   tomato: { days: [1, 1, 2, 1, 1], regrow: 3, yield: [2, 3], seasons: [1, 2], sell: 26, seed: 35, zh: '番茄', en: 'Tomato', support: true },
   corn: { days: [1, 2, 2, 1, 1], regrow: 4, yield: [2, 2], seasons: [1, 2], sell: 34, seed: 40, zh: '玉米', en: 'Corn' },
   blueberry: { days: [1, 2, 2, 1, 1], regrow: 3, yield: [3, 4], seasons: [1], sell: 22, seed: 50, zh: '蓝莓', en: 'Blueberry' },
   sunflower: { days: [1, 1, 2, 1, 1], yield: [1, 1], seasons: [1, 2], sell: 62, seed: 28, zh: '向日葵', en: 'Sunflower' },
-  wheat: { days: [1, 1, 1, 0, 1], yield: [2, 3], seasons: [0, 1, 2], sell: 14, seed: 8, zh: '小麦', en: 'Wheat' },
+  wheat: { days: [1, 1, 1, 0, 1], yield: [2, 3], seasons: [0, 1, 2], sell: 14, seed: 5, zh: '小麦', en: 'Wheat' },
   pumpkin: { days: [1, 2, 2, 2, 1], yield: [1, 1], seasons: [2], sell: 150, seed: 55, zh: '南瓜', en: 'Pumpkin' },
   grape: { days: [1, 2, 2, 1, 1], regrow: 3, yield: [2, 3], seasons: [1, 2], sell: 40, seed: 60, zh: '葡萄', en: 'Grape', support: true },
 };
@@ -32,12 +32,12 @@ export const FRUITS: Record<Fruit, { zh: string; en: string; sell: number; sapli
 };
 const I = (id: string, cat: Cat, zh: string, en: string, dz: string, de: string, o: Partial<Item> = {}): Item => ({ id, cat, zh, en, d: [de, dz], ...o });
 const list: Item[] = [
-  I('hoe', 'tool', '锄头', 'Hoe', '翻开草地，做成能播种的土。', 'Turns grass into soil you can plant in.'),
-  I('can', 'tool', '水壶', 'Watering can', '给作物浇水，水用不完。', 'Waters crops. It never runs dry.'),
-  I('scythe', 'tool', '镰刀', 'Scythe', '割草、收小麦。', 'Cuts weeds and harvests wheat.'),
-  I('axe', 'tool', '斧头', 'Axe', '劈开地上的树枝和木桩。', 'Splits fallen branches and stumps.'),
-  I('pick', 'tool', '镐子', 'Pickaxe', '敲碎石头和矿石；也能把翻开的土填平。', 'Breaks stones and ore; also levels tilled soil.'),
-  I('basket', 'tool', '收获篮', 'Harvest basket', '一次收下身边所有成熟的作物。', 'Picks every ripe crop within reach.'),
+  I('hoe', 'tool', '锄头', 'Hoe', '翻开草地，做成能播种的土。', 'Turns grass into soil you can plant in.', { buy: 60 }),
+  I('can', 'tool', '水壶', 'Watering can', '给作物浇水，水用不完。', 'Waters crops. It never runs dry.', { buy: 60 }),
+  I('scythe', 'tool', '镰刀', 'Scythe', '割草、收小麦。', 'Cuts weeds and harvests wheat.', { buy: 40 }),
+  I('axe', 'tool', '斧头', 'Axe', '劈开地上的树枝和木桩。', 'Splits fallen branches and stumps.', { buy: 80 }),
+  I('pick', 'tool', '镐子', 'Pickaxe', '敲碎石头和矿石；也能把翻开的土填平。', 'Breaks stones and ore; also levels tilled soil.', { buy: 80 }),
+  I('basket', 'tool', '收获篮', 'Harvest basket', '一次收下身边所有成熟的作物。', 'Picks every ripe crop within reach.', { buy: 120 }),
   ...(Object.keys(CROP_RULES) as Crop[]).flatMap((k) => {
     const c = CROP_RULES[k], n = c.days.reduce((a, b) => a + b, 0);
     return [

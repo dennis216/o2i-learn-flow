@@ -70,8 +70,24 @@ export class FarmWork {
   /** First day: the orchard stands, the lawn has weeds and stones on it. */
   start() {
     const s = this.g.s;
-    if (!s.trees.length) s.trees = ORCHARD.map(([x, y, kind], i) => ({ x, y, kind, age: 30, fruit: [3, 1, 3, 2, 0, 3, 1, 2, 3, 0][i] }));
-    if (s.day === 1 && !Object.keys(s.debris).length && !Object.keys(s.tiles).length) { S.starter(s, 184, 167); this.litter(16, 7); }
+    // nobody has tended the orchard for years: leaves, some blossom, nothing to pick yet
+    if (!s.trees.length) s.trees = ORCHARD.map(([x, y, kind], i) => ({ x, y, kind, age: 30, fruit: s.tale.new17 ? [0, 1, 0, 0, 1, 0, 1, 0, 0, 1][i] : [3, 1, 3, 2, 0, 3, 1, 2, 3, 0][i] }));
+    if (s.day === 1 && !Object.keys(s.debris).length && !Object.keys(s.tiles).length) { if (s.tale.new17) { this.wild(); this.litter(12, 7); } else { S.starter(s, 184, 167); this.litter(16, 7); } }
+  }
+  /** The ground a new islander finds: open lawn by the well, and round it, thinly, what forty years leave behind. */
+  private wild() {
+    const s = this.g.s, R = S.rng(17), kinds: S.Debris[] = ['weed', 'weed', 'twig', 'weed', 'stone', 'weed', 'twig', 'stone', 'weed', 'stump'];
+    let n = 0;
+    for (let tries = 0; n < 26 && tries < 900; tries++) {
+      const cx = 169 + R() * 34, cy = 165 + R() * 18, k = 1 + Math.floor(R() * 3), kind = kinds[Math.floor(R() * kinds.length)];
+      for (let j = 0; j < k && n < 26; j++) {
+        const tx = Math.floor(cx + (R() - 0.5) * 3), ty = Math.floor(cy + (R() - 0.5) * 2.4), key = S.tk(tx, ty);
+        // room for a first bed is left clear
+        if (tx >= 183 && tx <= 191 && ty >= 166 && ty <= 172) continue;
+        if (s.debris[key] || !this.lawn(tx, ty)) continue;
+        s.debris[key] = j ? (kind === 'stump' ? 'twig' : kind) : kind; n++;
+      }
+    }
   }
   litter(n: number, seed: number) {
     const s = this.g.s, R = S.rng(seed), so = this.out.soil;
@@ -160,7 +176,7 @@ export class FarmWork {
    * time for the plain field work, unless the player asked for one. */
   plan(id: string | undefined, tx: number, ty: number): Plan | null {
     const p = this.one(id, tx, ty);
-    if (!id || !this.g.cfg.wide || !(['hoe', 'can', 'scythe', 'basket', 'fert'].includes(id) || (ITEMS[id].cat === 'seed' && !id.startsWith('sapling_')))) return p;
+    if (!id || !this.g.wide || !(['hoe', 'can', 'scythe', 'basket', 'fert'].includes(id) || (ITEMS[id].cat === 'seed' && !id.startsWith('sapling_')))) return p;
     const list = AROUND.map(([i, j]) => [tx + i, ty + j, this.one(id, tx + i, ty + j)] as const).filter((q) => q[2]?.ok && q[2].kind === (p?.kind ?? q[2].kind));
     if (!list.length) return p;
     return { kind: list[0][2]!.kind, ok: true, wide: list.map((q) => [q[0], q[1]]), run: () => {
@@ -235,7 +251,7 @@ export class FarmWork {
       return { kind: 'pick', ok: !!t && !t.crop, run: () => { if (t?.crop && t.stage !== 7) return { ok: false, why: ['A crop is growing here', '这里的作物还在长'] }; if (!t) { toolSound('clink'); return; } const d = done(S.clearTile(s, gr.f, k, 'pick')); if (d.ok) { toolSound('dig'); fx.burst(x, y + 3, 10, dirt); } return d; } };
     }
     if (id === 'basket') {
-      const row = this.g.cfg.wide ? [[0, 0]] /* plan() goes over all nine */ : this.face[0] ? [[0, -1], [0, 0], [0, 1]] : [[-1, 0], [0, 0], [1, 0]], hit = row.map(([a, b]) => S.tk(tx + a, ty + b)).filter((q) => S.ripe(gr.f[q]));
+      const row = this.g.wide ? [[0, 0]] /* plan() goes over all nine */ : this.face[0] ? [[0, -1], [0, 0], [0, 1]] : [[-1, 0], [0, 0], [1, 0]], hit = row.map(([a, b]) => S.tk(tx + a, ty + b)).filter((q) => S.ripe(gr.f[q]));
       if (tree) return { kind: 'hand', ok: S.treeStage(tree, s.day) === 5, run: () => this.pick(tree) };
       return { kind: 'hand', ok: hit.length > 0, run: () => { if (!hit.length) return { ok: false, why: ['Nothing ripe here', '这里没有成熟的作物'] }; const at = this.lag; for (const [n, q] of hit.entries()) { this.lag = at + n * 0.08; const d = this.reap(gr, q); this.lag = at; if (!d.ok) return d; this.g.got(d.got); } if (at <= 0) cue('pick'); } };
     }

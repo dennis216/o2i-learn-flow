@@ -141,7 +141,7 @@ export class Walk {
     if (x>=2721 && x<2743 && y>=2745 && y<2760 && level===1 && !this.solids.hit(x,y)) return 1;
     if (f & F.block) return -1;
     if (this.solids.hit(x, y)) return -1;
-    if (f & F.bridge) return level; // a bridge keeps the level it was entered at
+    if (f & F.bridge) { const lv = f & 7; return Math.abs(lv - level) <= 1 ? lv : level; } // a bridge leads from one bank's level to the other's
     const lv = f & 7;
     if (lv === level) return lv;
     // Changing level: by stairs, or on a gentle slope (no cliff on either side)

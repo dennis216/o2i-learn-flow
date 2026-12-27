@@ -9,8 +9,8 @@
 //     bank along everything that is kept open.
 import { FLOOR_OF, NEEDLED, rnd } from './play/flora';
 
-export type Mat = 'earth' | 'sandy' | 'gravel' | 'mud' | 'pave' | 'cobble' | 'flag' | 'deck' | 'moss' | 'litter' | 'bed';
-export const MATS: [Mat | 'short' | 'lush' | 'forest' | 'snow' | 'wall' | 'steps', string][] = [['short', '普通草地'], ['lush', '茂密草地'], ['forest', '林下草地'], ['earth', '泥土小路'], ['sandy', '沙土主路'], ['gravel', '碎石'], ['mud', '湿泥'], ['bed', '花圃土'], ['cobble', '小镇街道'], ['pave', '广场铺装'], ['flag', '入口步石'], ['wall', '挡土墙'], ['steps', '石阶'], ['deck', '木平台'], ['moss', '苔藓'], ['snow', '积雪']];
+export type Mat = 'earth' | 'sandy' | 'gravel' | 'mud' | 'pave' | 'cobble' | 'flag' | 'deck' | 'moss' | 'litter' | 'bed' | 'trail';
+export const MATS: [Mat | 'short' | 'lush' | 'forest' | 'snow' | 'wall' | 'steps', string][] = [['short', '普通草地'], ['lush', '茂密草地'], ['forest', '林下草地'], ['earth', '泥土小路'], ['sandy', '沙土主路'], ['gravel', '碎石'], ['mud', '湿泥'], ['bed', '花圃土'], ['cobble', '小镇街道'], ['pave', '广场铺装'], ['flag', '入口步石'], ['wall', '挡土墙'], ['steps', '石阶'], ['deck', '木平台'], ['moss', '青苔'], ['snow', '积雪']];
 
 const LAT = new Float32Array(65536); for (let i = 0; i < 65536; i++) LAT[i] = rnd(i & 255, i >> 8, 91);
 const lat = (x: number, y: number) => LAT[(x & 255) + ((y & 255) << 8)];
@@ -87,10 +87,25 @@ function snow(x: number, y: number, tone: number): number {
   for (let j = 0; j <= 1; j++) for (let i = 0; i <= 1; i++) { const gx = Math.floor(x / cw) - i, gy = Math.floor(y / ch) - j; if (lat(gx * 7 + 3, gy * 13) > 0.34) continue; const L = 14 + Math.floor(lat(gx, gy * 3) * 22), u = x - gx * cw - Math.floor(lat(gx * 5, gy) * 20); if (u < 0 || u >= L) continue; const q = u / L, v = y - gy * ch - 4 - Math.floor(lat(gy * 5, gx) * 8) + Math.round(Math.sin(q * Math.PI) * 3), w = q > 0.2 && q < 0.8; if (v === 0) return S[4]; if (v === 1) return w ? S[clamp(tone - 1, 0, 4)] : base; if (v === 2 && q > 0.34 && q < 0.66) return S[clamp(tone - 1, 0, 4)]; }
   return base;
 }
-function soil(x: number, y: number, P: R, tone: number, se: number, grit = 0.3): number {
-  const p = mark(x, y, PEB, 19, 15, grit * 0.6, 51); if (p) return p > 0 ? mixc(P[4], 0xd8d0c0, 0.4) : P[0];
-  if (mark(x, y, DASH, 17, 11, grit, 23)) return P[clamp(tone - 1, 0, 4)];
-  const c = P[clamp(tone, 0, 4)]; return se === 3 ? mixc(c, 0xb8c4d2, 0.35) : c;
+const ROOTM = [['..ll......', 'llddll....', 'dd..ddlll.', '......dddl', '.........d'], ['.....lll..', '..lllddd..', 'lldd......', 'dd........'], ['ll.....', 'ddll...', '..ddll.', '....dd.']], CRUMB = [['l'], ['d'], ['ld'], ['l', 'd']];
+/** Round 17: earth by use. t: 0 at its edge, 1 along the middle, where feet
+ * have packed it pale; the sides stay darker and hold the loose stones; a
+ * wide road keeps the marks of wheels, a narrow one a few blades. */
+function soil(x: number, y: number, P: R, tone: number, se: number, grit = 0.3, t = 0.6, half = 8): number {
+  const side = clamp(1 - t * 1.5), wob = (vn(x, y, 21, 6) - 0.5) * 0.5 + (vn(x, y, 7, 16) - 0.5) * 0.22, u = t + wob;
+  const p = mark(x, y, PEB, 17, 13, grit * (0.22 + side * 0.85), 51); if (p) return p > 0 ? mixc(P[4], 0xd8d0c0, 0.4) : P[0];
+  const cr = mark(x, y, CRUMB, 7, 6, 0.1 + side * 0.32, 77); if (cr) return cr > 0 ? P[clamp(tone + 1, 0, 4)] : P[clamp(tone - 1, 0, 4)];
+  let c = u < 0.16 ? mixc(P[1], P[2], 0.35) : u < 0.3 ? mixc(P[1], P[2], 0.75) : u < 0.62 ? P[2] : u < 0.92 ? P[3] : mixc(P[3], P[4], 0.45); if (tone < 2) c = mixc(c, P[1], 0.4);
+  if (half > 10) { const w = Math.abs(t - 0.52 + (vn(x, y, 60, 9) - 0.5) * 0.16) * half; if (w < 1.5 && vn(x, y, 24, 19) > 0.38) c = mixc(c, P[1], w < 0.8 ? 0.55 : 0.3); }
+  else if (se < 3 && t > 0.6 && vn(x, y, 30, 27) > 0.66) { const g = mark(x, y, TUFTS, 9, 8, 0.32, 63); if (g) return g > 0 ? G4[se][3] : G4[se][1]; }
+  if (side > 0.35 && se < 3) { const g = mark(x, y, TUFTS, 11, 9, 0.34 * side, 67); if (g) return g > 0 ? G4[se][2] : G4[se][0]; }
+  const m = mark(x, y, DASH, 19, 12, grit * 0.8, 23); if (m) return mixc(c, P[1], 0.45); return se === 3 ? mixc(c, 0xb8c4d2, 0.35) : c;
+}
+/** A path under trees: dark mould, leaves of the year before, roots across it. */
+function trail(x: number, y: number, se: number, t: number): number {
+  const r = mark(x, y, ROOTM, 34, 21, 0.4, 83); if (r) return r > 0 ? 0x9a7a52 : 0x3a2a1c;
+  const l = mark(x, y, LEAFM, 8, 6, 0.2 + (1 - t) * 0.5, 9); if (l) { const c = LEAFC[2][Math.floor(lat(x >> 3, y >> 2) * 4)]; return l > 0 ? mixc(c, HUMUS[3], 0.4) : HUMUS[0]; }
+  const u = t + (vn(x, y, 17, 6) - 0.5) * 0.6; if (se === 3) return mixc(u > 0.5 ? 0xaebdce : 0x98a6b8, HUMUS[3], 0.25); return u < 0.2 ? HUMUS[1] : u < 0.62 ? HUMUS[2] : u < 0.95 ? HUMUS[3] : mixc(HUMUS[3], HUMUS[4], 0.6);
 }
 // ------------------------------------------------------------ laid stone
 let sE = 0, sId = 0, sX = 0, sY = 0;
@@ -100,6 +115,38 @@ function course(x: number, y: number, w: number, h: number, s: number) {
   sE = y - r * h === h - 1 || X === a ? 0 : 1; sId = lat(k * 11 + s, r * 13 + 5); sX = a - off + w / 2; sY = r * h + h / 2;
 }
 const slabTone = (id: number) => (id < 0.2 ? 2 : id > 0.84 ? 4 : 3);
+/** Stones of several sizes that still close up: a bay is left whole or cut in
+ * two, three or four, never like its neighbour. sX, sY: the stone's middle;
+ * sU, sV: from its upper and left edge; sB: from its lower right. */
+let sU = 0, sV = 0, sB = 0;
+function ashlar(x: number, y: number, w: number, h: number, s: number) {
+  const r = Math.floor(y / h), off = Math.floor(lat(r * 7 + s, 3) * w), X = x + off, i = Math.floor(X / w), v = y - r * h, u = X - i * w, k = lat(i * 5 + s, r * 9 + 1), c = Math.round(w * (0.36 + lat(i, r * 3 + s) * 0.28)), d = Math.round(h * (0.42 + lat(i * 3 + s, r) * 0.16));
+  let x0 = 0, x1 = w, y0 = 0, y1 = h, n = 0;
+  if (k < 0.2) { /* whole */ } else if (k < 0.46) { if (u < c) x1 = c; else { x0 = c; n = 1; } } else if (k < 0.6) { if (v < d) y1 = d; else { y0 = d; n = 1; } }
+  else if (k < 0.8) { if (u < c) { x1 = c; if (v < d) y1 = d; else { y0 = d; n = 1; } } else { x0 = c; n = 2; } } else if (k < 0.92) { if (u >= c) { x0 = c; if (v < d) { y1 = d; n = 1; } else { y0 = d; n = 2; } } else x1 = c; }
+  else { if (u < c) x1 = c; else { x0 = c; n = 1; } if (v < d) y1 = d; else { y0 = d; n += 2; } }
+  sV = u - x0; sU = v - y0; sB = Math.min(x1 - 1 - u, y1 - 1 - v); sE = sB === 0 ? 0 : 1; sId = lat(i * 11 + n * 37 + s, r * 13 + n * 5 + 5); sX = i * w - off + (x0 + x1) / 2; sY = r * h + (y0 + y1) / 2;
+}
+const WARM: R = [0x6e6250, 0x8f826e, 0xa69a84, 0xb7ab95, 0xc5baa4, 0xd8cfbb], PALE: R = [0x6f6a60, 0x908a7e, 0xa8a294, 0xb9b3a5, 0xc7c1b3, 0xd9d5c8], COOL: R = [0x5a5f64, 0x7b8184, 0x949a9a, 0xa6acaa, 0xb6bcb8, 0xcdd2cd];
+/** Paving. kind: a square of large mixed slabs, a street, or a lane of small
+ * worn stones with grass between. t: 0 at the edge, 1 in the middle, where it
+ * has been walked smooth. sea: 0 dry .. 1 at the water's edge. */
+export function paving(kind: 'square' | 'street' | 'lane', x: number, y: number, se: number, t: number, sea = 0): number {
+  if (kind === 'square') ashlar(x, y, 30, 20, 7); else if (kind === 'street') ashlar(x, y, 23, 15, 3); else ashlar(x, y, 14, 10, 29);
+  const id = sId, P = sea > 0 ? COOL : id > 0.62 ? PALE : WARM, worn = clamp(t * 1.2) * (vn(x, y, 34, 71) - 0.25), wet = sea > 0 ? sea + (vn(x, y, 24, 72) - 0.5) * 0.9 : 0;
+  if (!sE) { // the joint: earth, moss where few people step, sand by the sea
+    const damp = vn(x, y, 19, 73) + (1 - t) * 0.3 + sea * 0.25; if (se < 3 && damp > (kind === 'lane' ? 0.62 : 0.86)) return damp > (kind === 'lane' ? 0.8 : 0.98) ? MOSS[1] : mixc(MOSS[1], P[1], 0.5); return chill(mixc(P[1], P[2], 0.55), se); }
+  let c = P[id < 0.13 ? 2 : id > 0.88 ? 4 : 3]; if (id > 0.3 && id < 0.42) c = mixc(c, 0xb49a78, 0.24); else if (id > 0.5 && id < 0.6) c = mixc(c, 0x8e9698, 0.22);
+  if (worn > 0.18) c = mixc(c, P[4], 0.5); const chip = lat(Math.round(sX) + 9, Math.round(sY)); // a corner gone, a crack across
+  if (chip > 0.8 && sV + sU < 3) return chill(P[1], se); if (chip < 0.12 && sB > 1 && Math.abs(sV - sU * 1.3 - 3 + (lat(x, y >> 1) > 0.5 ? 1 : 0)) < 0.8) return chill(mixc(c, P[1], 0.6), se);
+  if (sU === 0 || sV === 0) c = mixc(c, P[5], sU === 0 ? 0.42 : 0.24); else if (sB === 1) c = mixc(c, P[1], 0.24);
+  const sp = mark(x, y, CRUMB, 9, 7, 0.16, 91); if (sp) c = mixc(c, sp > 0 ? P[5] : P[1], 0.3);
+  if (wet > 0.62 && se < 3) c = mixc(c, 0x4a5a60, 0.34); else if (sea > 0 && wet > 0.4 && mark(x, y, PEB, 13, 9, 0.3, 93) > 0) c = 0xe4e8e2; if (sea > 0.3 && se < 3 && vn(x, y, 15, 74) > 0.78) c = mixc(c, MOSS[1], 0.45);
+  if (kind === 'lane' && se < 3 && t < 0.5) { const g = mark(x, y, TUFTS, 13, 10, 0.3 * (1 - t), 95); if (g) return g > 0 ? G4[se][3] : G4[se][1]; }
+  return chill(c, se);
+}
+/** Which stone of a lane this is, so that an edge follows whole stones. */
+const sLane = (x: number, y: number) => { ashlar(x, y, 14, 10, 29); return sX * 0.37 + sY * 1.9; };
 let cE = 0, cId = 0, cX = 0, cY = 0;
 function cells(x: number, y: number, w: number, h: number, jit: number, s: number) {
   const gx = Math.floor(x / w), gy = Math.floor(y / h); let a = 1e9, b = 1e9;
@@ -131,12 +178,15 @@ export function matPixel(m: (typeof MATS)[number][0], x: number, y: number, se =
       const P = m === 'earth' ? EARTH : SANDY;
       if (se === 3) { // trodden snow; the wide road shows two dark ruts
         if (half > 11 && Math.abs(d + half * 0.52) < 1.6 && lat(x >> 3, y >> 3) > 0.3) return 0x9c9186; const k = mark(x, y, DASH, 15, 10, 0.4, 23); return k ? 0xaebdce : 0xc9d5e2; }
-      const mid = d < -Math.max(4, half * 0.5) + (vn(x, y, 22, 6) - 0.5) * 5; return soil(x, y, P, mid ? 3 : 2, se, m === 'sandy' ? 0.34 : 0.24);
+      return soil(x, y, P, 2, se, m === 'sandy' ? 0.4 : 0.3, clamp(-d / Math.max(5, half)), half);
     }
     case 'bed': { const v = ((y % 6) + 6) % 6; return se === 3 ? (v < 2 ? 0xb4c2d2 : G4[3][2]) : v === 0 ? HUMUS[1] : v === 3 ? HUMUS[3] : HUMUS[2]; }
     case 'mud': { const p = vn(x, y * 1.6, 22, 5); return p > 0.74 ? (se === 3 ? 0xb8cce0 : p > 0.8 && (y & 3) === 0 && lat(x >> 3, y) > 0.6 ? 0xa8bcbc : 0x6a7472) : p > 0.7 ? MUD[0] : soil(x, y, MUD, 2, se, 0.2); }
-    case 'gravel': { cells(x, y, 5, 4, 0.5, 2); const c = cE < 0.7 ? STONE[1] : STONE[cId < 0.25 ? 2 : cId > 0.8 ? 4 : 3]; return chill(mixc(c, 0xb8a888, 0.25), se); }
-    case 'pave': case 'cobble': { if (m === 'pave') course(x, y, 15, 9, 7); else course(x, y, 9, 7, 3); return chill(sE ? STONE[slabTone(sId)] : mixc(STONE[1], STONE[3], 0.42), se); }
+    case 'gravel': { // loose stones of three sizes in their own dust
+      const t = clamp(-d / Math.max(5, half)) + (vn(x, y, 19, 76) - 0.5) * 0.6, big = vn(x, y, 26, 75) > 0.56 && t < 0.75; if (big) cells(x, y, 8, 6, 0.6, 2); else cells(x, y, 5, 4, 0.55, 2); const dust = mixc(STONE[2], 0xb8a888, 0.55); if (cId < 0.3 + t * 0.4) return chill(mark(x, y, CRUMB, 8, 6, 0.3, 53) < 0 ? STONE[1] : mixc(dust, STONE[4], clamp(t) * 0.35), se);
+      const up = y < cY, c = cE < 0.8 ? STONE[1] : STONE[(cId < 0.55 ? 3 : cId > 0.86 ? 5 : 4) - (up ? 0 : 1)]; return chill(mixc(c, 0xb8a888, 0.16), se); }
+    case 'pave': case 'cobble': return paving(m === 'pave' ? 'square' : half < 10 ? 'lane' : 'street', x, y, se, clamp(-d / Math.max(6, half)));
+    case 'trail': return trail(x, y, se, clamp(-d / Math.max(5, half)));
     case 'flag': { cells(x, y, 12, 8, 0.42, 7); return chill(cE < 1.1 ? STONE[1] : STONE[slabTone(cId)], se); }
     case 'deck': { const b = Math.floor(y / 7), v = y - b * 7, sx = (x + Math.floor(lat(b, 3) * 40)) % 46; return v === 6 || sx === 0 ? DECK[0] : v === 0 ? DECK[4] : lat(b, Math.floor(x / 46)) > 0.6 ? DECK[3] : DECK[2]; }
     case 'moss': { const k = mark(x, y, TUFTS, 8, 6, 0.5, 5); return se === 3 ? snow(x, y, 2) : MOSS[2 + (k > 0 ? 1 : k < 0 ? -1 : 0)]; }
@@ -166,7 +216,7 @@ function moulder(x: number, y: number, wood: number, se = 1): number {
 // --------------------------------------------------------------- the land
 export type Way = { k: Mat; w: number; pts: [number, number][]; rough?: number };
 export type Spot = { k: Mat; x: number; y: number; rx: number; ry: number; rough?: number; box?: boolean };
-export type Zone = { id: string; x0: number; y0: number; x1: number; y1: number; rim: number; ways: Way[]; spots: Spot[]; lush?: Spot[]; /** open grass with things growing in it */ wild?: boolean; woods?: [number, number, number, number, number][] };
+export type Zone = { id: string; x0: number; y0: number; x1: number; y1: number; rim: number; ways: Way[]; spots: Spot[]; lush?: Spot[]; /** open grass with things growing in it */ wild?: boolean; /** by the sea: damp, moss and salt in its paving */ sea?: boolean; woods?: [number, number, number, number, number][] };
 export type Stand = { x: number; y: number; k: string; v: number };
 /** A built thing of stone in the ground: steps (way: 'y' down the page, 'x' across). */
 export type Steps = { x0: number; y0: number; x1: number; y1: number; way: 'x' | 'y' };
@@ -180,7 +230,8 @@ export type Ctx = {
   face?: (x: number, y: number) => boolean;
   steps?: Steps[];
 };
-const Q = 2, RANK: Record<string, number> = { litter: 0, moss: 0, mud: 1, earth: 2, bed: 2.5, sandy: 3, gravel: 4, flag: 5, cobble: 6, pave: 7, deck: 8 };
+const LOOSE = new Set<Mat>(['earth', 'sandy', 'trail', 'gravel', 'mud']);
+const Q = 2, RANK: Record<string, number> = { litter: 0, moss: 0, trail: 1, mud: 1, earth: 2, bed: 2.5, sandy: 3, gravel: 4, flag: 5, cobble: 6, pave: 7, deck: 8 };
 export class Land {
   private W: number; private H: number; private kinds: Mat[]; private D: Float32Array[]; private half: Float32Array[]; private rough: Map<Mat, number> = new Map();
   private woodF: Float32Array; private cano: Float32Array; private floor: Float32Array; private pinef: Float32Array; private petal: Float32Array; private bank: Float32Array; private trod: Float32Array; private wall: Float32Array; private lushF: Float32Array; private open: Uint8Array; private rim: Float32Array;
@@ -194,7 +245,7 @@ export class Land {
     const box = (x0: number, y0: number, x1: number, y1: number, f: (i: number, x: number, y: number) => void) => { const a = Math.max(0, Math.floor((x0 - ox) / Q)), b = Math.min(W - 1, Math.ceil((x1 - ox) / Q)), d = Math.max(0, Math.floor((y0 - oy) / Q)), e = Math.min(H - 1, Math.ceil((y1 - oy) / Q)); for (let j = d; j <= e; j++) for (let i = a; i <= b; i++) f(j * W + i, ox + i * Q, oy + j * Q); };
     for (const w of z.ways) {
       const K = this.kinds.indexOf(w.k), D = this.D[K], HF = this.half[K], P = bend(w.pts), R0 = w.w / 2, rg = w.rough ?? 1; this.rough.set(w.k, Math.max(this.rough.get(w.k) ?? 0, rg));
-      for (let s = 1; s < P.length; s++) { const [ax, ay] = P[s - 1], [bx, by] = P[s], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1, m = R0 + 26; box(Math.min(ax, bx) - m, Math.min(ay, by) - m, Math.max(ax, bx) + m, Math.max(ay, by) + m, (i, x, y) => { const t = clamp(((x - ax) * dx + (y - ay) * dy) / l2), d = Math.hypot(x - ax - dx * t, (y - ay - dy * t) * 1.1) - R0 * (1 + (vn(x, y, 70, 4) - 0.5) * 0.22 * rg); if (d < D[i]) { D[i] = d; HF[i] = R0; } if (d < this.trod[i]) this.trod[i] = d; }); }
+      for (let s = 1; s < P.length; s++) { const [ax, ay] = P[s - 1], [bx, by] = P[s], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1, m = R0 + 26; box(Math.min(ax, bx) - m, Math.min(ay, by) - m, Math.max(ax, bx) + m, Math.max(ay, by) + m, (i, x, y) => { const t = clamp(((x - ax) * dx + (y - ay) * dy) / l2), d = Math.hypot(x - ax - dx * t, (y - ay - dy * t) * 1.1) - R0 * (1 + ((vn(x, y, 78, 4) - 0.5) * 0.62 + (vn(x, y, 27, 24) - 0.5) * 0.34) * rg); if (d < D[i]) { D[i] = d; HF[i] = R0; } if (d < this.trod[i]) this.trod[i] = d; }); }
     }
     for (const q of z.spots) {
       const K = this.kinds.indexOf(q.k), D = this.D[K], HF = this.half[K]; this.rough.set(q.k, Math.max(this.rough.get(q.k) ?? 0, q.rough ?? 1));
@@ -231,12 +282,17 @@ export class Land {
       if (k === 'pave' || k === 'cobble') { // straight kerbs of longer stones, then the courses
         const d = d0 + (vn(x, y, 40, 1) - 0.5) * 2; if (d >= 0) continue;
         if (se === 3 && d > -5 + (vn(x, y, 11, 3) - 0.5) * 4) return d > -2 ? G4[3][3] : G4[3][1];
-        if (d > -4) { if (d > -1) return chill(STONE[1], se); const j = ((x + y * 2) % 23 + 23) % 23 === 0; return chill(j ? STONE[2] : STONE[4], se); }
-        const c1 = matPixel(k, x, y, se); return lee ? mixc(c1, 0x4a4438, 0.28) : c1;
+        if (k === 'cobble' && half < 10 && se < 3) { /* a lane has no kerb: its last stones lie loose in the grass */ const e = d + (lat(Math.round(sLane(x, y)), 7) * 5); if (e > -1) continue; if (e > -2.2) return mixc(STONE[1], G4[se][1], 0.5); }
+        else if (d > -4) { if (d > -1) return chill(STONE[1], se); const j = ((x + y * 2) % 23 + 23) % 23 === 0; return chill(j ? STONE[2] : STONE[4], se); }
+        const hb = z.sea ? clamp(1 - bk / 46) * 0.8 + 0.05 : 0, c1 = paving(k === 'pave' ? 'square' : half < 10 ? 'lane' : 'street', x, y, se, clamp(-d / Math.max(6, half)), hb); return lee ? mixc(c1, 0x4a4438, 0.28) : c1;
       }
       if (k === 'flag') { cells(x, y, 12, 8, 0.42, 7); const e = cE, sx = cX, sy = cY, id = cId, dS = this.at(F, clamp(sx, z.x0, z.x1 - 1), clamp(sy, z.y0, z.y1 - 1)); if (dS + (id * 5 - 2) * rough < -1 && e >= 1.1) { const c1 = STONE[slabTone(id)]; return se === 3 ? (lat(Math.round(sx), Math.round(sy)) > 0.62 ? G4[3][2] : chill(c1, 3)) : lee ? mixc(c1, 0x4a4438, 0.25) : c1; } continue; }
       if (k === 'moss' || k === 'litter') { if (se < 3 && this.edge(F, x, y, 1.4) < 0) return matPixel(k, x, y, se); continue; }
       if (k === 'deck') { if (d0 < 0) { if (se < 3) return matPixel('deck', x, y, se); const n = vn(x, y * 1.7, 26, 8) * 0.65 + vn(x, y, 8, 9) * 0.35 + (d0 > -5 ? 0.16 : 0), j = ((y % 7) + 7) % 7; /* boards swept by feet, snow left at the edges and in the joints */ return n > 0.6 ? G4[3][n > 0.66 ? 3 : 1] : j === 6 && n > 0.36 ? G4[3][1] : mixc(matPixel('deck', x, y, 1), 0xa8b8cc, 0.2); } if (d0 < 2) return se === 3 ? (vn(x, y, 9, 4) > 0.42 ? G4[3][1] : 0x8c8c9c) : 0x3c2c1c; continue; }
+      if (LOOSE.has(k) && d0 > -9 && d0 < 9) { // the verge: tongues of grass reach in, bare places are trodden out beyond it
+        const fr = vn(x, y, 15, 81) * 0.62 + vn(x, y, 5, 82) * 0.38, hang = d0 + (fr - 0.5) * 17 * Math.min(1, half / 9) * Math.min(1, rough + 0.2); if (hang > 0 && d0 < 0) { if (trod < -half * 0.75) { /* the crown of the road stays bare */ } else { const c1 = lawn(x, y, se, se === 3 ? 2 : fr > 0.7 ? 1 : 2, fr > 0.74 ? 0.5 : 0, false); return hang < 1.3 && se < 3 ? mixc(G4[se][0], G4[se][1], 0.5) : c1; } }
+        if (d0 >= 0 && hang < -1 && se < 3) { const c1 = matPixel(k, x, y, se, -0.6, half); return hang > -2.2 ? mixc(c1, G4[se][1], 0.5) : mixc(c1, G4[se][2], 0.16); }
+      }
       const e = this.edge(F, x, y, rough); if (e >= 0) { if (se === 3 && e < 2.2 && trod >= -1) return G4[3][4]; continue; }
       const under = this.kinds.some((_, o) => o < q && this.at(this.D[o], x, y) < -3);
       if (!under) {
